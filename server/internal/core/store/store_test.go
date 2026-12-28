@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -52,6 +53,34 @@ func TestSequenceNumbersAreGaplessPerSession(t *testing.T) {
 		}
 		same(t, backlog(t, s, session, 0), log)
 	}
+}
+
+func TestAFollowedBacklogEndsAtTheFirstDamagedLine(t *testing.T) {
+	s := open(t, t.TempDir())
+	id := create(s, "damaged").ID
+	for range 3 {
+		add(s, id, "", message("hello"))
+	}
+	path := s.home.LogPath(id)
+	log := must(os.ReadFile(path))
+	second := bytes.IndexByte(log, '\n') + 1
+	log[second] = '!'
+	check(t, os.WriteFile(path, log, 0o600))
+	followed := must(s.Follow(ctx, id, 0))
+	defer followed.Live.Close()
+	var seen []uint64
+	var failures []error
+	for event, err := range followed.Backlog {
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		seen = append(seen, event.Seq)
+	}
+	if !slices.Equal(seen, []uint64{1}) || len(failures) != 1 {
+		t.Fatalf("events %v, errors %v", seen, failures)
+	}
+	wantKind(t, failures[0], core.Corrupt)
 }
 
 func TestAnEventIsInTheLogBeforeASubscriberSeesIt(t *testing.T) {

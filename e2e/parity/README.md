@@ -61,6 +61,6 @@ node e2e/parity/soak.mjs target/release/calin 480 > soak.jsonl
 ```
 
 For the given minutes, ten workers start tasks, send messages, read pages, open sockets and
-terminals, and archive. Each line gives the server's resident memory, threads, open files and
+terminals, and archive. Each line gives the server's processor time, resident memory, threads, open files and
 child processes. A number that keeps growing after the first hour is a leak. An error is counted
 and the worker goes on with a new task. Needs Linux.

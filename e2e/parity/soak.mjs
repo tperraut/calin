@@ -10,7 +10,8 @@ function usage(pid) {
   const status = readFileSync("/proc/" + pid + "/status", "utf8");
   const field = name => Number(new RegExp("^" + name + ":\\s+(\\d+)", "m").exec(status)[1]);
   const processes = execFileSync("ps", ["-g", String(pid), "-o", "pid="], { encoding: "utf8" }).trim().split("\n");
-  return { rss_mb: Math.round(field("VmRSS") / 102.4) / 10, threads: field("Threads"),
+  const ticks = readFileSync("/proc/" + pid + "/stat", "utf8").split(") ")[1].split(" ");
+  return { cpu_s: (Number(ticks[11]) + Number(ticks[12])) / 100, rss_mb: Math.round(field("VmRSS") / 102.4) / 10, threads: field("Threads"),
     files: readdirSync("/proc/" + pid + "/fd").length, children: processes.length - 1 };
 }
 

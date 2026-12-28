@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 
@@ -85,28 +86,32 @@ func (ids RepoIDs) parseLine(line []byte, sessionID string, expectedSeq uint64) 
 }
 
 // readRange reads the events in bytes start to end of a log, where start is the offset of the
-// event numbered firstSeq.
-func (ids RepoIDs) readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*proto.Event, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, core.Storage(err)
-	}
-	defer file.Close()
-	lines := newLineReader(io.NewSectionReader(file, start, end-start))
-	var events []*proto.Event
-	for {
-		line, _, err := lines.next()
-		if err == io.EOF {
-			return events, nil
+// event numbered firstSeq. It ends after the first error.
+func (ids RepoIDs) readRange(path, sessionID string, firstSeq uint64, start, end int64) iter.Seq2[*proto.Event, error] {
+	return func(yield func(*proto.Event, error) bool) {
+		if start >= end {
+			return
 		}
+		file, err := os.Open(path)
 		if err != nil {
-			return nil, err
+			yield(nil, core.Storage(err))
+			return
 		}
-		event, err := ids.parseLine(line, sessionID, firstSeq+uint64(len(events)))
-		if err != nil {
-			return nil, err
+		defer file.Close()
+		lines := newLineReader(io.NewSectionReader(file, start, end-start))
+		for seq := firstSeq; ; seq++ {
+			line, _, err := lines.next()
+			if err == io.EOF {
+				return
+			}
+			var event *proto.Event
+			if err == nil {
+				event, err = ids.parseLine(line, sessionID, seq)
+			}
+			if !yield(event, err) || err != nil {
+				return
+			}
 		}
-		events = append(events, event)
 	}
 }
 

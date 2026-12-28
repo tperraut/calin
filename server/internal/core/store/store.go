@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"iter"
 	"os"
 	"time"
 
@@ -50,6 +51,13 @@ type EventDraft struct {
 // event exactly once.
 type Subscription struct {
 	Backlog []*proto.Event
+	HeadSeq uint64
+	Live    *Live[*proto.Event]
+}
+
+// Followed is a Subscription whose Backlog is still in the log. An error ends the Backlog.
+type Followed struct {
+	Backlog iter.Seq2[*proto.Event, error]
 	HeadSeq uint64
 	Live    *Live[*proto.Event]
 }
@@ -174,20 +182,30 @@ func (s *Store) Append(ctx context.Context, sessionID string, draft EventDraft) 
 // Subscribe gives everything after afterSeq: the backlog from the log, then live events. The
 // caller closes the subscription's Live.
 func (s *Store) Subscribe(ctx context.Context, sessionID string, afterSeq uint64) (*Subscription, error) {
+	followed, err := s.Follow(ctx, sessionID, afterSeq)
+	if err != nil {
+		return nil, err
+	}
+	subscription := &Subscription{HeadSeq: followed.HeadSeq, Live: followed.Live}
+	for event, err := range followed.Backlog {
+		if err != nil {
+			followed.Live.Close()
+			return nil, err
+		}
+		subscription.Backlog = append(subscription.Backlog, event)
+	}
+	return subscription, nil
+}
+
+// Follow is Subscribe for a long session: Backlog reads each event when it is asked for.
+func (s *Store) Follow(ctx context.Context, sessionID string, afterSeq uint64) (*Followed, error) {
 	cut, err := call(ctx, s, func() (*cut, error) { return s.cut(sessionID, afterSeq) })
 	if err != nil {
 		return nil, err
 	}
-	subscription := &Subscription{HeadSeq: cut.headSeq, Live: cut.live}
-	if cut.start < cut.end {
-		// Appends may land meanwhile: the cut fixed the byte range, so it is read without a turn.
-		subscription.Backlog, err = s.imports[sessionID].readRange(s.home.LogPath(sessionID), sessionID, afterSeq+1, cut.start, cut.end)
-		if err != nil {
-			cut.live.Close()
-			return nil, err
-		}
-	}
-	return subscription, nil
+	// Appends may land meanwhile: the cut fixed the byte range, so it is read without a turn.
+	return &Followed{HeadSeq: cut.headSeq, Live: cut.live,
+		Backlog: s.imports[sessionID].readRange(s.home.LogPath(sessionID), sessionID, afterSeq+1, cut.start, cut.end)}, nil
 }
 
 // Conversation is the session's events as a client needs them to show the conversation: every one

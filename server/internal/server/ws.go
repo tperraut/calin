@@ -155,17 +155,18 @@ func (c *eventClient) subscribe(m *proto.ClientSubscribe) proto.ServerMsg {
 }
 
 func (c *eventClient) followSession(ctx context.Context, topic, sessionID string, after uint64) {
-	subscription, err := c.store.Subscribe(ctx, sessionID, after)
+	subscription, err := c.store.Follow(ctx, sessionID, after)
 	if err != nil {
 		c.refuse(ctx, topic, err)
 		return
 	}
 	defer subscription.Live.Close()
 	frame := func(e *proto.Event) proto.ServerMsg { return &proto.ServerEvent{Topic: topic, Event: *e} }
-	backlog := subscription.Backlog
-	subscription.Backlog = nil
-	for i, event := range backlog {
-		backlog[i] = nil
+	for event, err := range subscription.Backlog {
+		if err != nil {
+			c.refuse(ctx, topic, err)
+			return
+		}
 		if !c.queue(ctx, frame(event)) {
 			return
 		}
