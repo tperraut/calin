@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"log/slog"
 	"slices"
 
 	"calin/internal/proto"
@@ -33,4 +34,21 @@ func (d *driver) keepPullRequest(pull proto.PullRequest) {
 		return
 	}
 	d.pullRequests[at] = pull
+}
+
+// startShip starts the background work of a ship, for the Ship action and for a workflow's `ship`
+// node alike. A blank title is the session's own. Its end calls runShipped first.
+//
+//lint:ignore U1000 the port of `driver/run.rs` calls it
+func (d *driver) startShip(_, _ *string, _ bool) {
+	slog.Error("could not ship", "session", d.id, "err", notPorted("shipping"))
+}
+
+// samePullRequest is true when two values describe the same pull request in the same state,
+// whenever each was observed.
+//
+//lint:ignore U1000 the ports of `delivery.rs` and `watch.rs` call it
+func samePullRequest(a, b proto.PullRequest) bool {
+	a.UpdatedAt, b.UpdatedAt = 0, 0
+	return a == b
 }

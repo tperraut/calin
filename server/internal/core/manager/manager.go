@@ -38,14 +38,15 @@ type Manager struct {
 	tokens core.Tokens
 	limits core.LimitBoard
 
-	queue       *queue
-	drivers     drivers
-	background  *background
-	trackers    trackers
-	autoResumes timers
-	overloads   overloads
-	retrying    retrying
-	endpoint    toolEndpoint
+	queue        *queue
+	drivers      drivers
+	background   *background
+	trackers     trackers
+	autoResumes  timers
+	overloads    overloads
+	retrying     retrying
+	endpoint     toolEndpoint
+	githubStatus githubStatus
 	// worktreeSlots holds one value per read of a session's worktrees.
 	worktreeSlots chan struct{}
 }

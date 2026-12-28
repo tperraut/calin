@@ -112,7 +112,7 @@ func TestARestartTouchesNoImportedTaskAndEveryCommandOnOneIsRefused(t *testing.T
 	left := f.leaveBehind()
 	f.shutdown()
 	for _, id := range left.sessions() {
-		writeFile(t, core.NewHome(f.dir).SessionDir(id), importedFile, "{}")
+		writeFile(t, core.NewHome(f.dir).SessionDir(id), "imported.json", "{}")
 	}
 	sessions, repo := filepath.Join(f.dir, "sessions"), left.repo.Path
 	before := []map[string]string{content(t, sessions), content(t, repo)}

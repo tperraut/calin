@@ -4,17 +4,14 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"calin/internal/core"
 )
 
-// importedFile marks a session copied from the Rust server's data directory (Go server spec,
+// isImported is true for a session copied from the Rust server's data directory (Go server spec,
 // section 4). Its worktrees and branches still belong to that server.
-const importedFile = "imported.json"
-
 func (m *Manager) isImported(sessionID string) (bool, error) {
-	_, err := os.Lstat(filepath.Join(m.store.Home().SessionDir(sessionID), importedFile))
+	_, err := os.Lstat(m.store.Home().ImportedPath(sessionID))
 	switch {
 	case err == nil:
 		return true, nil
