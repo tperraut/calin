@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"calin/internal/testkit"
@@ -61,12 +62,66 @@ func pid(t *testing.T, s string) int {
 	}
 	return n
 }
+func waitCode(t *testing.T, p *Terminal) *int32 {
+	t.Helper()
+	code, err := p.Wait(t.Context())
+	check(t, err)
+	return code
+}
+
+func TestCanceledWait(t *testing.T) {
+	p := spawn(t, sh("read go; exit 7"))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := p.Wait(ctx)
+	equal(t, err, context.Canceled)
+	check(t, p.Write(t.Context(), []byte("\n")))
+	equal(t, *waitCode(t, p), int32(7))
+	p.signal = func() { t.Error("signalled a reaped leader") }
+	p.Kill()
+}
+
+func TestCloseAfterRefusedKill(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &Terminal{closed: make(chan struct{}), finished: make(chan struct{})}
+		p.signal = func() {}
+		time.AfterFunc(time.Minute, func() { close(p.finished) })
+		start := time.Now()
+		p.Close()
+		equal(t, time.Since(start), 5*time.Second)
+	})
+}
+
+func TestWriteCopiesInput(t *testing.T) {
+	p := &Terminal{input: make(chan []byte, 1)}
+	data := []byte("hello")
+	check(t, p.Write(t.Context(), data))
+	data[0] = 'j'
+	equal(t, string(<-p.input), "hello")
+}
+
+func TestDescriptors(t *testing.T) {
+	count := func() int {
+		fds, err := os.ReadDir("/dev/fd")
+		check(t, err)
+		return len(fds)
+	}
+	spawn(t, sh("exit")).Close()
+	before := count()
+	for range 3 {
+		p := spawn(t, sh("exit"))
+		all(p)
+		p.Close()
+	}
+	equal(t, count(), before)
+}
+
 func TestShared(t *testing.T) {
 	p := spawn(t, sh("read go; exit 4"))
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if c := p.Wait(); c == nil || *c != 4 {
+			if c, err := p.Wait(t.Context()); err != nil || c == nil || *c != 4 {
 				t.Error("wrong exit code")
 			}
 		})
@@ -77,12 +132,12 @@ func TestShared(t *testing.T) {
 func TestExitZero(t *testing.T) {
 	p := spawn(t, sh("printf 'hello %s' world"))
 	equal(t, all(p), "hello world")
-	equal(t, *p.Wait(), int32(0))
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 }
 func TestNonzero(t *testing.T) {
 	p := spawn(t, sh("echo bye; exit 3"))
-	equal(t, *p.Wait(), int32(3))
+	equal(t, *waitCode(t, p), int32(3))
 	equal(t, all(p), "bye\r\n")
 }
 func TestCWD(t *testing.T) {
@@ -92,7 +147,7 @@ func TestCWD(t *testing.T) {
 	c.Cwd = cwd
 	p := spawn(t, c)
 	equal(t, strings.TrimSpace(all(p)), cwd)
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 }
 func TestInput(t *testing.T) {
 	t.Setenv("CALIN_INSTANCE", "go")
@@ -103,7 +158,7 @@ func TestInput(t *testing.T) {
 	p := spawn(t, c)
 	check(t, p.Write(t.Context(), []byte("typed\n")))
 	equal(t, strings.Contains(all(p), "got:typed:from-config::::\r\n"), true)
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 }
 func TestTermEnv(t *testing.T) {
 	c := sh(`echo "$TERM/$COLORTERM"`)
@@ -121,7 +176,7 @@ func TestResize(t *testing.T) {
 	check(t, p.Resize(0, 5000))
 	check(t, p.Write(t.Context(), []byte("\n")))
 	until(t, p, "1000 1\r\n")
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 }
 func TestInitialSize(t *testing.T) {
 	c := sh("stty size")
@@ -134,7 +189,7 @@ func TestKill(t *testing.T) {
 	equal(t, testkit.Alive(child), true)
 	start := time.Now()
 	p.Kill()
-	equal(t, p.Wait(), nil)
+	equal(t, waitCode(t, p), nil)
 	equal(t, time.Since(start) < 2*time.Second, true)
 	equal(t, testkit.Alive(child), false)
 	equal(t, testkit.Alive(p.PID()), false)
@@ -157,13 +212,13 @@ func TestJobGroup(t *testing.T) {
 		equal(t, v.session, p.PID())
 	}
 	p.Kill()
-	equal(t, p.Wait(), nil)
+	equal(t, waitCode(t, p), nil)
 	equal(t, testkit.Alive(child), false)
 }
 func TestExitCleanup(t *testing.T) {
 	p := spawn(t, sh(`trap "" HUP; sleep 1000 & echo "child:$!."; exit 7`))
 	child := pid(t, until(t, p, "."))
-	equal(t, *p.Wait(), int32(7))
+	equal(t, *waitCode(t, p), int32(7))
 	equal(t, testkit.Alive(child), false)
 	all(p)
 }
@@ -201,7 +256,7 @@ func TestSlowReader(t *testing.T) {
 	equal(t, len(expected) > 5000000, true)
 	equal(t, out.Len(), len(expected))
 	equal(t, bytes.Equal(out.Bytes(), expected), true)
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 }
 func TestBlockedInput(t *testing.T) {
 	p := spawn(t, sh("stty raw -echo; echo ready; exec sleep 1000"))
@@ -220,7 +275,7 @@ func TestBlockedInput(t *testing.T) {
 	}
 	equal(t, stalled, true)
 	p.Kill()
-	equal(t, p.Wait(), nil)
+	equal(t, waitCode(t, p), nil)
 	equal(t, all(p), "")
 	equal(t, p.Write(t.Context(), input), ErrClosed)
 }
@@ -236,7 +291,7 @@ func TestDetachedTTY(t *testing.T) {
 		until(t, p, "detached")
 	}
 	check(t, p.Write(t.Context(), []byte("\n")))
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 	start := time.Now()
 	equal(t, strings.Contains(all(p), "bye"), true)
 	equal(t, time.Since(start) < 5*time.Second, true)
@@ -247,7 +302,7 @@ func TestDetachedWriter(t *testing.T) {
 	child := pid(t, until(t, p, "."))
 	defer syscall.Kill(child, syscall.SIGKILL)
 	check(t, p.Write(t.Context(), []byte("\n")))
-	equal(t, *p.Wait(), int32(0))
+	equal(t, *waitCode(t, p), int32(0))
 	start := time.Now()
 	n := 0
 	for v := range p.Output {
