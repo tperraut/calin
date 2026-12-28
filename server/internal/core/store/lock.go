@@ -17,8 +17,12 @@ const lockPatience = 250 * time.Millisecond
 
 // lockHome takes the data directory for this process: two of them appending to the same logs would
 // each hand out the same sequence numbers.
-func lockHome(home core.Home) (*os.File, error) {
-	file, err := os.OpenFile(home.LockPath(), os.O_CREATE|os.O_WRONLY, 0o666)
+func lockHome(home core.Home, strict bool) (*os.File, error) {
+	flags := os.O_CREATE | os.O_WRONLY
+	if strict {
+		flags |= syscall.O_NOFOLLOW
+	}
+	file, err := os.OpenFile(home.LockPath(), flags, 0o666)
 	if err != nil {
 		return nil, core.Storage(err)
 	}
@@ -30,6 +34,10 @@ func lockHome(home core.Home) (*os.File, error) {
 			return file, nil
 		case errors.Is(err, syscall.EINTR):
 		case !errors.Is(err, syscall.EWOULDBLOCK):
+			if strict {
+				file.Close()
+				return nil, core.Storage(err)
+			}
 			// Some file systems cannot lock. Starting anyway beats refusing to run.
 			slog.Warn("cannot lock the data directory; make sure only one server uses it", "err", err)
 			return file, nil

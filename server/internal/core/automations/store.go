@@ -14,7 +14,7 @@ import (
 	"calin/internal/proto"
 )
 
-type file struct {
+type File struct {
 	Version     uint32   `json:"version"`
 	Automations []Stored `json:"automations"`
 }
@@ -59,7 +59,7 @@ func Load(home core.Home) *Store {
 		}
 		return s
 	}
-	var f file
+	var f File
 	if err = core.CheckObject(data, []string{"version", "automations"}); err == nil {
 		err = json.Unmarshal(data, &f)
 	}
@@ -176,7 +176,7 @@ func (s *Store) Change(change func(*[]Stored) error) error {
 	if len(next) == 0 && len(s.state) == 0 || reflect.DeepEqual(next, s.state) {
 		return nil
 	}
-	if err := core.WriteJSON(s.path, file{1, next}); err != nil {
+	if err := core.WriteJSON(s.path, File{1, next}); err != nil {
 		return err
 	}
 	s.state = clone(next)

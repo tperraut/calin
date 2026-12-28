@@ -225,7 +225,10 @@ pub struct Session {
     /// A root covers the whole task. A child counts only its own time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub active_time: Option<ActiveTime>,
+    pub active_time: Option<Box<ActiveTime>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub imported: Option<bool>,
 }
 
 /// How an agent exists: its own process, or a subagent reported by a parent process.

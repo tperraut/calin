@@ -170,7 +170,7 @@ func TestALineOfAnotherSessionOrPlaceIsCorrupt(t *testing.T) {
 		{id, 3, "expected seq 2, found 3"},
 	} {
 		event.SessionID, event.Seq = c.session, c.seq
-		if _, err := parseLine([]byte(wire(event)), id, 2); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := RepoIDs(nil).parseLine([]byte(wire(event)), id, 2); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("got %v, want %s", err, c.want)
 		}
 	}

@@ -524,6 +524,7 @@ impl Writer {
             pinned: false,
             attention: None,
             active_time: None,
+            imported: None,
             parent_session_id: new
                 .dispatch
                 .as_ref()
@@ -916,6 +917,7 @@ impl Writer {
             pinned: false,
             attention: None,
             active_time: None,
+            imported: None,
             parent_session_id: None,
             root_session_id: session_id.to_owned(),
             head_seq: 0,

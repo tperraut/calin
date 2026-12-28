@@ -22,7 +22,8 @@ const (
 // Store is safe for concurrent use. One caller at a time holds the index and the log files, in
 // the order they asked: that is what makes sequence numbers gapless and replay exact.
 type Store struct {
-	home core.Home
+	home    core.Home
+	imports map[string]RepoIDs
 	// turn is full while a caller holds everything below. Its waiters are served in order.
 	turn     chan struct{}
 	closed   bool
@@ -64,10 +65,22 @@ type Feed struct {
 // Open opens the store under home, creating it if needed and bringing the index in line with the
 // logs.
 func Open(home core.Home) (*Store, error) {
+	return openStore(home, nil)
+}
+
+func Import(home core.Home, copyFiles func(invalidate func(string) error) error) error {
+	s, err := openStore(home, copyFiles)
+	if err != nil {
+		return err
+	}
+	return s.Close()
+}
+
+func openStore(home core.Home, copyFiles func(invalidate func(string) error) error) (*Store, error) {
 	if err := os.MkdirAll(home.SessionsDir(), 0o777); err != nil {
 		return nil, core.Storage(err)
 	}
-	lock, err := lockHome(home)
+	lock, err := lockHome(home, copyFiles != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +89,17 @@ func Open(home core.Home) (*Store, error) {
 		lock.Close()
 		return nil, err
 	}
+	if copyFiles != nil {
+		invalidate := func(id string) error { return db.transaction(func() error { return deleteSession(db, id) }) }
+		if err := copyFiles(invalidate); err != nil {
+			db.close()
+			lock.Close()
+			return nil, err
+		}
+	}
 	s := &Store{
 		home:    home,
+		imports: make(map[string]RepoIDs),
 		turn:    make(chan struct{}, 1),
 		lock:    lock,
 		db:      db,
@@ -86,7 +108,7 @@ func Open(home core.Home) (*Store, error) {
 	}
 	s.timer = time.AfterFunc(time.Hour, s.flushUpserts)
 	s.timer.Stop()
-	if err := s.catchUp(); err != nil {
+	if err := s.catchUp(copyFiles != nil); err != nil {
 		db.close()
 		lock.Close()
 		return nil, err
@@ -159,7 +181,7 @@ func (s *Store) Subscribe(ctx context.Context, sessionID string, afterSeq uint64
 	subscription := &Subscription{HeadSeq: cut.headSeq, Live: cut.live}
 	if cut.start < cut.end {
 		// Appends may land meanwhile: the cut fixed the byte range, so it is read without a turn.
-		subscription.Backlog, err = readRange(s.home.LogPath(sessionID), sessionID, afterSeq+1, cut.start, cut.end)
+		subscription.Backlog, err = s.imports[sessionID].readRange(s.home.LogPath(sessionID), sessionID, afterSeq+1, cut.start, cut.end)
 		if err != nil {
 			cut.live.Close()
 			return nil, err
@@ -190,13 +212,13 @@ func (s *Store) Conversation(ctx context.Context, sessionID string, full bool) (
 		return nil, err
 	}
 	// The selection says where each event is, so the log is read without a turn.
-	return found.read(s.home.LogPath(sessionID), sessionID)
+	return found.read(s.home.LogPath(sessionID), sessionID, s.imports[sessionID])
 }
 
 // FoldLog gives apply the session's events in order, up to the one numbered through. It fails with
 // a [core.Corrupt] error when the log ends before.
 func (s *Store) FoldLog(sessionID string, through uint64, apply func(*proto.Event)) error {
-	return foldLog(s.home.LogPath(sessionID), sessionID, through, apply)
+	return s.imports[sessionID].foldLog(s.home.LogPath(sessionID), sessionID, through, apply)
 }
 
 // SubscribeSessions gives every session, newest first, and the updates that follow: one when a

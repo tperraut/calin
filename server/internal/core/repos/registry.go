@@ -50,7 +50,7 @@ func (ids *identifiers) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-type file struct {
+type RegistryFile struct {
 	Version  uint32       `json:"version"`
 	Repos    []registered `json:"repos"`
 	Declared identifiers  `json:"declared,omitempty"`
@@ -60,7 +60,7 @@ type file struct {
 type Registry struct {
 	path            string
 	mu              sync.Mutex
-	file            file
+	file            RegistryFile
 	catalog         catalog
 	defaultBranches map[string]*string
 	ids             core.IDs
@@ -74,7 +74,7 @@ type Registry struct {
 
 func Load(path string) *Registry {
 	r := &Registry{path: path, cloning: map[string]bool{}, problems: map[string]string{}, reserved: map[string]int{}}
-	f := file{Declared: identifiers{}, Home: identifiers{}}
+	f := RegistryFile{Declared: identifiers{}, Home: identifiers{}}
 	data, err := os.ReadFile(path)
 	if err == nil {
 		err = core.CheckObject(data, []string{"version", "repos"}, "declared", "home")
@@ -86,7 +86,7 @@ func Load(path string) *Registry {
 		if !os.IsNotExist(err) {
 			slog.Warn("cannot read the repo registry; starting with none", "path", path, "error", err)
 		}
-		f = file{Declared: identifiers{}, Home: identifiers{}}
+		f = RegistryFile{Declared: identifiers{}, Home: identifiers{}}
 	}
 	r.file = f
 	r.defaultBranches = readDefaultBranches(context.Background(), f.Repos)

@@ -190,6 +190,7 @@ type Session struct {
 
 	// A root covers the whole task. A child counts only its own time.
 	ActiveTime *ActiveTime `json:"active_time,omitzero"`
+	Imported   *bool       `json:"imported,omitzero"`
 }
 
 // How an agent exists: its own process, or a subagent reported by a parent process.

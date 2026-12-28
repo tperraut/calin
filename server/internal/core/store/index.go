@@ -39,7 +39,7 @@ const sessionColumns = `id, title, prompt, status, runner, branch, parent_sessio
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), 
      pinned, effort, role, auto_resume, advisor, 
      EXISTS (SELECT 1 FROM agents a WHERE a.session_id = sessions.id 
-             AND a.kind = 'subagent' AND a.status = 'running'), selected_model`
+             AND a.kind = 'subagent' AND a.status = 'running'), selected_model, (SELECT 1 FROM imported WHERE id=sessions.id)`
 
 const agentColumns = `id, session_id, parent_agent_id, kind, role, runner, model, status, 
      cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role`
@@ -72,6 +72,9 @@ func prepareIndex(db *database) error {
 		if err := recreate(db); err != nil {
 			return err
 		}
+	}
+	if err := db.script("CREATE TEMP TABLE imported (id TEXT PRIMARY KEY)"); err != nil {
+		return err
 	}
 	return createPriceTables(db)
 }
@@ -432,7 +435,7 @@ func allowedTools(db *database, sessionID string) ([]string, error) {
 
 func repoInUse(db *database, repoID string) (bool, error) {
 	return db.queryOne(`SELECT 1 FROM session_repos r JOIN sessions s ON s.id = r.session_id 
-         WHERE r.repo_id = ?1 AND s.status NOT IN ('done', 'failed', 'cancelled') LIMIT 1`,
+         WHERE r.repo_id = ?1 AND s.id NOT IN (SELECT id FROM imported) AND s.status NOT IN ('done', 'failed', 'cancelled') LIMIT 1`,
 		func(*row) {}, text(repoID))
 }
 
@@ -467,6 +470,10 @@ func sessionFromRow(r *row) proto.Session {
 	}
 	attention := ownAttention(status, *reason,
 		openWork{question: r.boolean(20), permission: r.boolean(21), background: r.boolean(27)})
+	imported := r.optionalBoolean(29)
+	if imported != nil {
+		attention = proto.AttentionDone
+	}
 	return proto.Session{
 		ID:              r.text(0),
 		Title:           r.text(1),
@@ -492,6 +499,7 @@ func sessionFromRow(r *row) proto.Session {
 		AutoResume:      r.optionalBoolean(25),
 		Advisor:         r.optionalBoolean(26),
 		SelectedModel:   r.optionalText(28),
+		Imported:        imported,
 		Attention:       &attention,
 	}
 }

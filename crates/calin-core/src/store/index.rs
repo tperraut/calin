@@ -574,7 +574,9 @@ pub(super) fn session(db: &Connection, session_id: &str) -> Result<Option<Sessio
         let intervals = Intervals::read(db, Scope::Tree(session_id))?;
         cover_team(db, &mut session, &children, &intervals)?;
     } else {
-        session.active_time = Some(Intervals::read(db, Scope::One(session_id))?.own(session_id));
+        session.active_time = Some(Box::new(
+            Intervals::read(db, Scope::One(session_id))?.own(session_id),
+        ));
     }
     Ok(Some(session))
 }
@@ -585,7 +587,7 @@ fn cover_team(
     children: &[Session],
     intervals: &Intervals,
 ) -> Result<()> {
-    root.active_time = Some(intervals.tree(db, &root.id, children)?);
+    root.active_time = Some(Box::new(intervals.tree(db, &root.id, children)?));
     if let Some(own) = root.attention {
         let team = attention::team(own, children.iter().filter_map(|child| child.attention));
         root.attention = Some(team);
@@ -663,7 +665,7 @@ pub(super) fn sessions(db: &Connection) -> Result<Vec<Session>> {
         session.pull_requests = pulls.remove(&session.id).unwrap_or_default();
         fill_linked(session, linked.remove(&session.id).unwrap_or_default());
         if session.parent_session_id.is_some() {
-            session.active_time = Some(intervals.own(&session.id));
+            session.active_time = Some(Box::new(intervals.own(&session.id)));
             let team = children.entry(session.root_session_id.clone()).or_default();
             team.push(session.clone());
         }
@@ -2310,6 +2312,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<Session> {
         auto_resume: row.get(25)?,
         advisor: row.get(26)?,
         active_time: None,
+        imported: None,
         // From `session_repos`: the callers fill it in.
         attached_repos: Vec::new(),
         pull_requests: Vec::new(),
