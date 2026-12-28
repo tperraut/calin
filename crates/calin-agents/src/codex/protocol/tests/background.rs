@@ -541,19 +541,37 @@ fn turn_over(thread: &str, turn: &str, status: &str) -> Value {
 
 #[test]
 fn a_subagent_that_ends_with_a_request_open_has_it_declined_once() {
-    for (method, params) in [
-        ("turn/completed", turn_over("child", "c1", "interrupted")),
-        ("thread/closed", json!({ "threadId": "child" })),
+    let interrupted = (
+        "turn/completed",
+        turn_over("child", "c1", "interrupted"),
+        true,
+    );
+    let mut asked_before_its_call_is_known = interrupted.clone();
+    asked_before_its_call_is_known.2 = false;
+    for (method, params, known) in [
+        interrupted,
+        asked_before_its_call_is_known,
+        ("thread/closed", json!({ "threadId": "child" }), true),
     ] {
         let mut codex = started(PermissionMode::Ask);
-        spawn_child(&mut codex);
+        if known {
+            spawn_child(&mut codex);
+        }
         say(&mut codex, "turn/started", child_turn_started());
         child_command(&mut codex, "child", "i", true);
+        if !known {
+            spawn_child(&mut codex);
+        }
         let ended = say(&mut codex, method, params);
         assert_eq!(
             ended.writes,
             [json!({ "id": 7, "result": { "decision": "decline" } })],
             "{method}"
+        );
+        assert_eq!(
+            ended.outputs[0],
+            RunnerOutput::PermissionVoid("codex-1-request-7".into()),
+            "{method} known={known}"
         );
         assert_eq!(
             codex.decide("codex-1-request-7", PermissionDecision::Allow, None, &[]),
@@ -637,9 +655,26 @@ fn everything_still_open_is_over_when_the_leads_thread_goes_away() {
                 _ => None,
             })
             .collect();
-        assert_eq!(ended, ["c1", "codex-1-a"], "{method}");
+        assert_eq!(ended, ["codex-1-a", "c1"], "{method}");
         assert_eq!(codex.finish(), [], "{method}");
     }
+}
+
+#[test]
+fn a_command_cut_by_the_end_of_the_leads_thread_does_not_start_again() {
+    let mut codex = started(PermissionMode::Ask);
+    child_command(&mut codex, "t1", "a", false);
+    let gone = say(&mut codex, "thread/closed", json!({ "threadId": "t1" }));
+    assert_eq!(
+        completed_tools(&gone.outputs),
+        [(false, "touch x".into(), ItemStatus::Failed)]
+    );
+    let after = say(
+        &mut codex,
+        "turn/completed",
+        turn_over("t1", "u1", "interrupted"),
+    );
+    assert_eq!(after.outputs, [RunnerOutput::TurnEnded]);
 }
 
 #[test]

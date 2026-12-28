@@ -1267,6 +1267,34 @@ async fn a_subagent_that_starts_after_its_call_returned_is_named_after_it() {
 }
 
 #[tokio::test]
+async fn a_request_the_runner_voids_closes_alone_and_can_no_longer_be_allowed() {
+    let mut tree = tree_in(PermissionMode::Ask).await;
+    let (manager, id) = (tree.manager.clone(), tree.root.id.clone());
+    let void = |request: &str| RunnerOutput::PermissionVoid(request.to_owned());
+    let io = &tree.root.io;
+    emit(io, ask("gone", None)).await;
+    emit(io, ask("kept", None)).await;
+    emit(io, void("gone")).await;
+    let closed = until_resolved(&manager, &id, 0).await;
+    assert_eq!(closed.last().unwrap().body, expired_body("gone"));
+    assert_eq!(status(&manager, &id).await, SessionStatus::Waiting);
+
+    let late = manager
+        .resolve_permission(&id, "gone", PermissionDecision::AllowSession, None)
+        .await;
+    assert!(late.is_err());
+    emit(&tree.root.io, void("kept")).await;
+    let seen = closed.len() as u64;
+    events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+
+    emit(&tree.root.io, ask("next", None)).await;
+    emit(&tree.root.io, void("next")).await;
+    let open = until_resolved(&manager, &id, seen + 2).await;
+    assert_eq!(open.last().unwrap().body, expired_body("next"));
+    assert!(tree.root.io.inputs.try_recv().is_err());
+}
+
+#[tokio::test]
 async fn a_subagent_that_ends_takes_its_open_requests_with_it_and_no_others() {
     let mut tree = tree_in(PermissionMode::Ask).await;
     let (manager, id) = (tree.manager.clone(), tree.root.id.clone());

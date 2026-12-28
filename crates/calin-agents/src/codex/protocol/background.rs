@@ -92,15 +92,6 @@ impl Subagents {
         Some(self.running.remove(position).key)
     }
 
-    /// The threads that run a subagent now, newest first.
-    pub(super) fn threads(&self) -> Vec<String> {
-        self.running
-            .iter()
-            .rev()
-            .map(|run| run.thread.clone())
-            .collect()
-    }
-
     /// Forgets every running subagent: their keys, newest first.
     pub(super) fn all_over(&mut self) -> Vec<String> {
         self.early.clear();

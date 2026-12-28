@@ -433,7 +433,7 @@ impl Codex {
                 out.push(RunnerOutput::observed_compaction());
             }
             "turn/completed" => {
-                reply.writes.extend(self.decline(|_| true));
+                self.decline(|_| true, &mut reply.writes);
                 self.pending.clear();
                 self.turn_completed(&params["turn"], out);
             }
@@ -566,18 +566,14 @@ impl Codex {
     /// Nothing more comes from a thread. The lead's takes everything that
     /// still runs with it: who would say that it ended is gone.
     fn thread_gone(&mut self, thread: &str, reply: &mut Reply) {
-        let lead = self.thread.as_deref() == Some(thread);
-        let gone = if lead {
-            self.subagents.threads()
-        } else {
-            vec![thread.to_owned()]
-        };
-        for thread in &gone {
-            self.subagent_over(thread, &Value::Null, reply);
+        if self.thread.as_deref() == Some(thread) {
+            self.void(|_| true, reply);
+            return self.close_everything(&mut reply.outputs);
         }
+        self.subagent_over(thread, &Value::Null, reply);
         let gone = self
             .commands
-            .extract_if(.., |command| lead || command.thread == thread);
+            .extract_if(.., |command| command.thread == thread);
         reply
             .outputs
             .extend(gone.map(|command| RunnerOutput::SubagentEnded {
@@ -588,7 +584,7 @@ impl Codex {
 
     /// The turn a subagent ran is over.
     fn subagent_over(&mut self, thread: &str, turn: &Value, reply: &mut Reply) {
-        reply.writes.extend(self.decline(|asker| asker == thread));
+        self.void(|asker| asker == thread, reply);
         let out = &mut reply.outputs;
         let Some(key) = self.subagents.turn_over(thread) else {
             return;
@@ -602,18 +598,28 @@ impl Codex {
         out.push(RunnerOutput::SubagentEnded { key, ok });
     }
 
-    /// Answers the requests of the subagents whose thread is one of `threads`
-    /// when they are void: a subagent that got no answer would wait forever.
-    fn decline(&mut self, threads: impl Fn(&str) -> bool) -> Vec<Value> {
+    /// Declines the requests of the subagents whose thread is one of `threads`:
+    /// a subagent that got no answer would wait forever. Returns their ids.
+    fn decline(&mut self, threads: impl Fn(&str) -> bool, writes: &mut Vec<Value>) -> Vec<String> {
         let mut waiting: Vec<_> = self
             .pending
             .extract_if(|_, pending| pending.thread.as_deref().is_some_and(&threads))
             .collect();
         waiting.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
-        waiting
+        let (ids, declined): (Vec<_>, Vec<_>) = waiting
             .into_iter()
-            .map(|(_, pending)| pending.answer(false))
-            .collect()
+            .map(|(id, pending)| (id, pending.answer(false)))
+            .unzip();
+        writes.extend(declined);
+        ids
+    }
+
+    /// Declines requests while the lead's turn goes on, which does not void them.
+    fn void(&mut self, threads: impl Fn(&str) -> bool, reply: &mut Reply) {
+        let declined = self.decline(threads, &mut reply.writes);
+        reply
+            .outputs
+            .extend(declined.into_iter().map(RunnerOutput::PermissionVoid));
     }
 
     /// A turn started, failed with an error, or completed.
