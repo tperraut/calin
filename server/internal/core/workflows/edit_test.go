@@ -123,3 +123,11 @@ func TestAliasesCannotBlowASmallTextUp(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestADraftKeepsEmojiAndLines(t *testing.T) {
+	draft := `{"version":1,"name":"N","nodes":[{"id":"a","type":"agent","prompt":"Fix it 🚀\nthen test\n"}]}`
+	v, err := Check(proto.WorkflowCheckRequest{Draft: []byte(draft)})
+	if want := "prompt: |\n    Fix it 🚀\n    then test\n"; err != nil || !strings.Contains(v.YAML, want) {
+		t.Fatalf("%q %v", v.YAML, err)
+	}
+}
