@@ -69,7 +69,7 @@ func (p *peer) session(topic string, last func(*proto.Event) bool) (events []pro
 			if n := len(events); n > 0 && events[n-1].Seq > head {
 				p.t.Fatalf("event %d came before `subscribed` at %d", events[n-1].Seq, head)
 			}
-		default:
+		case nil, *proto.ServerError, *proto.ServerPong, *proto.ServerSessionUpserted, *proto.ServerWorkChanged:
 			p.t.Fatalf("unexpected frame %#v", m)
 		}
 	}
@@ -189,7 +189,7 @@ func TestSessionsTopic(t *testing.T) {
 		case *proto.ServerSubscribed:
 			same(t, m, &proto.ServerSubscribed{Topic: proto.TopicSessions})
 			done = true
-		default:
+		case nil, *proto.ServerError, *proto.ServerPong, *proto.ServerEvent, *proto.ServerWorkChanged:
 			t.Fatalf("unexpected frame %#v", m)
 		}
 	}

@@ -109,10 +109,8 @@ func (c toolCall) attachRepo(ctx context.Context) (string, error) {
 	var mode *proto.RepoMode
 	if !c.args.absent("mode") {
 		wanted, _ := c.args.text("mode")
-		switch asked := proto.RepoMode(wanted); asked {
-		case proto.RepoModeWrite, proto.RepoModeRead:
-			mode = &asked
-		default:
+		mode = new(proto.RepoMode(wanted))
+		if *mode != proto.RepoModeWrite && *mode != proto.RepoModeRead {
 			return "", toolError(fmt.Sprintf("`mode` must be \"write\" or \"read\", not %s.", c.args["mode"]))
 		}
 	}

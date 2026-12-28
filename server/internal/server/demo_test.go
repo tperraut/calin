@@ -222,15 +222,12 @@ func TestDemoInAskMode(t *testing.T) {
 	for _, id := range ids {
 		var asked, allowed []string
 		for _, e := range s.log(id) {
-			switch body := e.Body.(type) {
-			case *proto.EventPermissionRequested:
-				if strings.HasPrefix(body.Request.ToolName, "mcp__calin__") {
-					asked = append(asked, body.Request.ID)
-				}
-			case *proto.EventPermissionResolved:
-				if body.Decision == proto.PermissionDecisionAllow && body.By == proto.DecisionSourcePolicy {
-					allowed = append(allowed, body.RequestID)
-				}
+			if wanted, ok := e.Body.(*proto.EventPermissionRequested); ok && strings.HasPrefix(wanted.Request.ToolName, "mcp__calin__") {
+				asked = append(asked, wanted.Request.ID)
+			}
+			if resolved, ok := e.Body.(*proto.EventPermissionResolved); ok &&
+				resolved.Decision == proto.PermissionDecisionAllow && resolved.By == proto.DecisionSourcePolicy {
+				allowed = append(allowed, resolved.RequestID)
 			}
 		}
 		equal(t, len(asked) > 0, true)

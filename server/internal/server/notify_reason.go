@@ -102,11 +102,11 @@ func newestOpen(events []*proto.Event, open map[string]bool) string {
 		if !open[event.ID] {
 			continue
 		}
-		switch body := event.Body.(type) {
-		case *proto.EventPermissionRequested:
-			return "Wants to run: " + oneLine(body.Request.Title)
-		case *proto.EventQuestionAsked:
-			return oneLine(body.Question.Text)
+		if asked, ok := event.Body.(*proto.EventQuestionAsked); ok {
+			return oneLine(asked.Question.Text)
+		}
+		if wanted, ok := event.Body.(*proto.EventPermissionRequested); ok {
+			return "Wants to run: " + oneLine(wanted.Request.Title)
 		}
 		return ""
 	}
