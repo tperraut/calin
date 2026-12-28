@@ -24,17 +24,20 @@ pub fn refresh_default_branch(clone: &Path, remote: &str, limit: Duration) -> Re
     let run = |git: Git| git.exec_until(deadline, limit)?.succeeded();
     let answer =
         run(no_ssh_prompt(Git::read(&dir)).args(["ls-remote", "--symref", remote, "HEAD"]))?;
-    let (branch, tip) = head_in(&String::from_utf8_lossy(&answer.stdout)).ok_or_else(|| {
+    let branch = head_in(&String::from_utf8_lossy(&answer.stdout)).ok_or_else(|| {
         Error::Conflict(format!("{remote} does not say which branch is its default"))
     })?;
-    // An empty refmap and no destination: the fetch moves no ref, whatever
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    // git writes through a symbolic ref, to the branch it names.
+    let symbolic = Git::read(&dir).args(["symbolic-ref", "--quiet", &tracking]);
+    if symbolic.probe()?.is_some() {
+        run(Git::write(&dir).args(["symbolic-ref", "--delete", &tracking]))?;
+    }
+    // An empty refmap: the fetch moves this ref alone, whatever
     // `remote.<name>.fetch` says.
     run(no_ssh_prompt(Git::write(&dir))
         .args(["fetch", "--no-tags", "--no-recurse-submodules", "--refmap="])
-        .args([remote, &local_ref(&branch)?]))?;
-    run(Git::write(&dir)
-        .args(["update-ref", "--no-deref"])
-        .args([&format!("refs/remotes/{remote}/{branch}"), &tip]))?;
+        .args([remote, &format!("+{}:{tracking}", local_ref(&branch)?)]))?;
     run(set_head(&dir, remote, &branch))?;
     Ok(branch)
 }
@@ -73,15 +76,13 @@ fn set_head(dir: &Path, remote: &str, branch: &str) -> Git {
     Git::write(dir).args(["remote", "set-head", remote, branch])
 }
 
-/// The branch in `ref: refs/heads/<branch>\tHEAD` and the commit in
-/// `<commit>\tHEAD`, the lines of `git ls-remote --symref <remote> HEAD`.
-fn head_in(answer: &str) -> Option<(String, String)> {
-    let mut heads = answer
+/// The branch in `ref: refs/heads/<branch>\tHEAD`, a line of `git ls-remote --symref`.
+fn head_in(answer: &str) -> Option<String> {
+    answer
         .lines()
-        .filter_map(|line| line.strip_suffix("\tHEAD"));
-    let branch = heads.find_map(|head| head.strip_prefix("ref: refs/heads/"))?;
-    let commit = heads.next()?;
-    Some((branch.to_owned(), commit.to_owned()))
+        .filter_map(|line| line.strip_suffix("\tHEAD"))
+        .find_map(|head| head.strip_prefix("ref: refs/heads/"))
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -201,6 +202,34 @@ mod tests {
         assert_eq!(local_state(&clone), before);
         assert_eq!(git(&clone, &["rev-parse", "refs/remotes/origin/main"]), tip);
         assert_eq!(current(&clone).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn a_refresh_records_what_it_fetched_when_the_remote_moves_meanwhile() {
+        let sandbox = Sandbox::new();
+        let (remote, clone) = sandbox.cloned();
+        let tip = move_default(&sandbox, &remote, "ahead");
+        git(&remote, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        let asked = sandbox.path().join("asked");
+        let moving = sandbox.path().join("moving");
+        write_executable(
+            &moving,
+            &format!(
+                "#!/bin/sh\nif [ -e '{asked}' ]; then\n  git -C '{remote}' update-ref refs/heads/main {tip}\nfi\ntouch '{asked}'\nexec git-upload-pack \"$@\"\n",
+                asked = asked.display(),
+                remote = remote.display(),
+            ),
+        );
+        git(
+            &clone,
+            &[
+                "config",
+                "remote.origin.uploadpack",
+                moving.to_str().unwrap(),
+            ],
+        );
+        refresh_default_branch(&clone, "origin", LIMIT).unwrap();
+        assert_eq!(git(&clone, &["rev-parse", "refs/remotes/origin/main"]), tip);
     }
 
     #[test]
