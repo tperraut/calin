@@ -255,6 +255,13 @@ func TestES256(t *testing.T) {
 	verifyToken(t, h, k.PushKey().PublicKey, aud, 44200)
 }
 
+func TestSignaturePadding(t *testing.T) {
+	sig := un64(t, encodeSignature(big.NewInt(1), big.NewInt(2)))
+	var want [64]byte
+	want[31], want[63] = 1, 2
+	equal(t, bytes.Equal(sig, want[:]), true)
+}
+
 func TestHidePrivateKey(t *testing.T) {
 	path, k := keyFile(t)
 	var f keyFileJSON

@@ -13,6 +13,7 @@ import (
 )
 
 type objectReader struct {
+	options json.Options
 	data    []byte
 	decoder *jsontext.Decoder
 	fields  map[string]reflect.Value
@@ -20,13 +21,18 @@ type objectReader struct {
 }
 
 func parseObject(data []byte, dst any, required ...string) error {
+	return ReadObject(data, dst, jsontext.AllowDuplicateNames(true), required...)
+}
+
+func ReadObject(data []byte, dst any, options json.Options, required ...string) error {
 	if !bytes.HasPrefix(bytes.TrimLeft(data, " \t\r\n"), []byte("{")) {
 		return errors.New("not a JSON object")
 	}
 	value := reflect.ValueOf(dst).Elem()
 	reader := objectReader{
 		data:    data,
-		decoder: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)),
+		decoder: jsontext.NewDecoder(bytes.NewReader(data), options),
+		options: options,
 		fields:  make(map[string]reflect.Value),
 		seen:    make(map[string]bool),
 	}
@@ -85,7 +91,7 @@ func (r *objectReader) member(required []string) error {
 }
 
 func (r *objectReader) decode(raw jsontext.Value, field reflect.Value) error {
-	if err := json.Unmarshal(raw, field.Addr().Interface(), jsontext.AllowDuplicateNames(true)); err != nil {
+	if err := json.Unmarshal(raw, field.Addr().Interface(), r.options); err != nil {
 		if s, ok := errors.AsType[*json.SemanticError](err); ok && s.Err != nil {
 			return errors.New(logSafe(s.Err.Error()))
 		}

@@ -1,9 +1,12 @@
 package push
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -54,6 +57,7 @@ func deliveries(t *testing.T) *deliveryFixture {
 	f := &deliveryFixture{Sender: sender, t: t, c: c}
 	f.server = httptest.NewServer(http.HandlerFunc(f.answer))
 	t.Cleanup(f.server.Close)
+	t.Cleanup(sender.Close)
 	return f
 }
 
@@ -75,6 +79,16 @@ func (f *deliveryFixture) answer(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(r.URL.Path, "/")
 	status, _ := strconv.Atoi(parts[1])
 	switch parts[2] {
+	case "secret-capability":
+		w.WriteHeader(status)
+		token := r.Header.Get("Authorization")
+		jwt, key, _ := strings.Cut(token[8:], ", k=")
+		fmt.Fprintln(w, "bad\nrequest", f.server.URL+r.RequestURI, r.RequestURI, public, authKey, token, jwt, key)
+		return
+	case "limit":
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, strings.Repeat(" ", 4095)+"xy")
+		return
 	case "slow":
 		<-r.Context().Done()
 		return
@@ -169,6 +183,68 @@ func TestFakeService(t *testing.T) {
 	equal(t, len(f.store.List("a")), 1)
 }
 
+func TestPushConnections(t *testing.T) {
+	f := deliveries(t)
+	f.config.Concurrency = 5
+	arrived := make(chan string, 5)
+	release := make(chan struct{}, 5)
+	closed := make(chan struct{}, 10)
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		arrived <- r.RemoteAddr
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.WriteHeader(201)
+	}))
+	s.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	s.Start()
+	defer s.Close()
+	for n := range 5 {
+		_, err := f.store.Subscribe("a", request(fmt.Sprintf("%s/%d", s.URL, n)), "", dev)
+		check(t, err)
+	}
+	peers := map[string]bool{}
+	for n := range 2 {
+		done := make(chan error, 1)
+		go func() {
+			r, err := f.Send(t.Context(), "a", waiting, payload(waiting, fmt.Sprint(n)))
+			for _, d := range r.Deliveries {
+				if d.Outcome != Accepted {
+					t.Error(d.Outcome)
+				}
+			}
+			done <- err
+		}()
+		for range 5 {
+			select {
+			case addr := <-arrived:
+				peers[addr] = true
+			case <-time.After(2 * time.Second):
+				t.Fatal("missing connection")
+			}
+		}
+		for range 5 {
+			release <- struct{}{}
+		}
+		check(t, <-done)
+	}
+	equal(t, len(peers), 6)
+	f.Close()
+	for range len(peers) {
+		select {
+		case <-closed:
+		case <-time.After(2 * time.Second):
+			t.Fatal("connection still open")
+		}
+	}
+}
+
 func TestStatuses(t *testing.T) {
 	f := deliveries(t)
 	for code, want := range map[int]Outcome{201: Accepted, 202: Accepted, 404: Gone, 410: Gone, 413: Failed, 429: Failed, 500: Failed, 503: Failed, 403: Failed, 200: Failed} {
@@ -232,6 +308,8 @@ func TestBigResponse(t *testing.T) {
 	x := f.send("b", review, "s").Deliveries[0].Failure
 	equal(t, x.Status, 500)
 	equal(t, x.Excerpt, strings.Repeat("z", 200)+"...")
+	f.add("c", "/500/limit")
+	equal(t, f.send("c", review, "s").Deliveries[0].Failure.Excerpt, "x")
 	equal(t, time.Since(begin) < 3*time.Second, true)
 }
 
@@ -389,12 +467,18 @@ func TestSubject(t *testing.T) {
 }
 
 func TestNoSecrets(t *testing.T) {
+	var log bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	f := deliveries(t)
 	f.add("a", "/500/secret-capability")
 	d := f.once()
 	token := f.received()[0].headers.Get("Authorization")
 	jwt, _, _ := strings.Cut(token[8:], ", ")
-	for _, v := range []any{d, d.Failure, d.Failure.Error(), f.Sender, f.store} {
-		hidden(t, v, "secret-capability", authKey, public, jwt, token)
+	for _, v := range []any{d, d.Failure, d.Failure.Error(), f.Sender, f.store, log.String()} {
+		hidden(t, v, "secret-capability", authKey, public, jwt, token, f.keys.public)
 	}
+	equal(t, d.Failure.Excerpt, "bad?request"+strings.Repeat(" REDACTED", 7))
+	equal(t, strings.Contains(log.String(), d.Failure.Error()), true)
+	equal(t, strings.Count(log.String(), "\n"), 1)
 }

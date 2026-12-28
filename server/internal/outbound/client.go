@@ -19,11 +19,12 @@ import (
 )
 
 type Config struct {
-	Timeout      time.Duration
-	MaxBytes     int64
-	LoopbackHTTP bool
-	HTTPProbe    bool
-	AllowAddress func(netip.Addr) bool
+	MaxIdleConnsPerHost int
+	Timeout             time.Duration
+	MaxBytes            int64
+	LoopbackHTTP        bool
+	HTTPProbe           bool
+	AllowAddress        func(netip.Addr) bool
 }
 
 type Deadline time.Duration
@@ -84,11 +85,16 @@ func New(cfg Config) *Client {
 			DialContext:            d.DialContext,
 			MaxResponseHeaderBytes: 8192 + 4096*100, // hyper HTTP/1 DEFAULT_MAX_BUFFER_SIZE
 			DisableCompression:     true,
-			DisableKeepAlives:      true,
+			DisableKeepAlives:      cfg.MaxIdleConnsPerHost <= 0,
+			MaxIdleConnsPerHost:    cfg.MaxIdleConnsPerHost,
+			IdleConnTimeout:        time.Minute,
+			TLSHandshakeTimeout:    cfg.Timeout,
 			TLSClientConfig:        &tls.Config{RootCAs: roots(), MinVersion: tls.VersionTLS12},
 		},
 	}
 }
+
+func (c *Client) CloseIdleConnections() { c.transport.CloseIdleConnections() }
 
 func CheckScheme(u *url.URL, loopback bool) error {
 	host := u.Hostname()

@@ -56,6 +56,7 @@ type Sender struct {
 	clock          Clock
 	config         Config
 	http, loopback *outbound.Client
+	active         sync.RWMutex
 	mu             sync.Mutex
 	last           map[throttleKey]uint64
 }
@@ -79,7 +80,7 @@ func NewSender(keys *VapidKeys, store *SubscriptionStore, c Clock, cfg Config) (
 	cfg.Concurrency = max(cfg.Concurrency, 1)
 	s := &Sender{keys: keys, store: store, clock: c, config: cfg, http: pushHTTP(PublicHTTPSOnly, cfg.RequestTimeout), last: make(map[throttleKey]uint64)}
 	if cfg.EndpointPolicy == AllowLoopbackHTTPForDevelopment {
-		s.loopback = outbound.New(outbound.Config{Timeout: cfg.RequestTimeout, MaxBytes: 4096, LoopbackHTTP: true, AllowAddress: netip.Addr.IsLoopback})
+		s.loopback = pushClient(cfg.RequestTimeout, true, netip.Addr.IsLoopback)
 	}
 	return s, nil
 }
@@ -122,7 +123,18 @@ func (s *Sender) claim(who string, p proto.PushPayload) bool {
 	return true
 }
 
+func (s *Sender) Close() {
+	s.active.Lock()
+	defer s.active.Unlock()
+	s.http.CloseIdleConnections()
+	if s.loopback != nil {
+		s.loopback.CloseIdleConnections()
+	}
+}
+
 func (s *Sender) Send(ctx context.Context, who string, kind proto.PushKind, p proto.PushPayload) (SendReport, error) {
+	s.active.RLock()
+	defer s.active.RUnlock()
 	p.Kind = kind
 	p.Title = cleanText(p.Title, MaxTitleChars)
 	p.Body = cleanText(p.Body, MaxBodyChars)

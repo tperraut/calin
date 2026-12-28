@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"os"
 
 	"calin/internal/proto"
@@ -140,8 +141,12 @@ func (k *VapidKeys) authorization(aud, subject string, now uint64) (string, erro
 	if err != nil {
 		return "", err
 	}
+	return "vapid t=" + input + "." + encodeSignature(r, s) + ", k=" + k.public, nil
+}
+
+func encodeSignature(r, s *big.Int) string {
 	var sig [64]byte
 	r.FillBytes(sig[:32])
 	s.FillBytes(sig[32:])
-	return "vapid t=" + input + "." + raw.EncodeToString(sig[:]) + ", k=" + k.public, nil
+	return raw.EncodeToString(sig[:])
 }

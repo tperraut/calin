@@ -107,6 +107,8 @@ func TestExtraDirs(t *testing.T) {
 	m := strings.Split(invalid(t, b, ExtraDirs, ExtraDirs), "\n")
 	contains(t, m[0], "system location")
 	contains(t, m[1], "absolute")
+	b.ExtraDirs = []string{"/home/calin"}
+	contains(t, invalid(t, b, ExtraDirs), "already the data or home directory")
 }
 func TestIssuer(t *testing.T) {
 	table(t, validateIssuer, []string{issuer, "https://accounts.google.com", "https://login.example.com:8443/realms/main"}, map[string]string{

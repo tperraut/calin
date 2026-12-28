@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -49,6 +51,10 @@ func (p SystemProbes) Get(ctx context.Context, url string) (HTTPResponse, error)
 }
 
 func (SystemProbes) GetLimited(ctx context.Context, url string, maxBytes int64) (HTTPResponse, error) {
+	var failedHandshake atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { failedHandshake.Store(err != nil) },
+	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return HTTPResponse{}, err
@@ -58,28 +64,33 @@ func (SystemProbes) GetLimited(ctx context.Context, url string, maxBytes int64) 
 	client := outbound.New(outbound.Config{Timeout: 10 * time.Second, MaxBytes: maxBytes, HTTPProbe: true})
 	r, err := client.Do(req)
 	if err != nil {
-		return HTTPResponse{}, classify(err)
+		return HTTPResponse{}, classify(err, failedHandshake.Load())
 	}
 	return HTTPResponse{r.Status, r.Body}, nil
 }
 
-func classify(err error) error {
+func classify(err error, failedHandshake bool) error {
 	if _, ok := errors.AsType[outbound.Deadline](err); ok {
 		return ErrHTTPTimeout
 	}
 	if n, ok := errors.AsType[outbound.TooLarge](err); ok {
 		return fmt.Errorf("the answer is larger than %d bytes", int64(n))
 	}
-	_, badHeader := errors.AsType[tls.RecordHeaderError](err)
-	_, badCert := errors.AsType[*tls.CertificateVerificationError](err)
-	_, alert := errors.AsType[tls.AlertError](err)
-	if badHeader || badCert || alert {
+	op, network := errors.AsType[*net.OpError](err)
+	if tlsFailure(err) || network && op.Op == "remote error" {
 		return fmt.Errorf("%w: %s", ErrTLS, err)
 	}
-	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
+	if failedHandshake || network && op.Op == "dial" {
 		return fmt.Errorf("%w: %s", ErrConnect, err)
 	}
 	return err
+}
+
+func tlsFailure(err error) bool {
+	_, badHeader := errors.AsType[tls.RecordHeaderError](err)
+	_, badCert := errors.AsType[*tls.CertificateVerificationError](err)
+	_, alert := errors.AsType[tls.AlertError](err)
+	return badHeader || badCert || alert
 }
 
 func (SystemProbes) Run(ctx context.Context, program string, args ...string) (CommandOutput, error) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"time"
 
 	"calin/internal/process"
 	"calin/internal/text"
@@ -41,10 +42,13 @@ func (c Config) command() (string, []string) {
 
 var ErrClosed = errors.New("terminal is closed")
 
+const killTimeout = 5 * time.Second
+
 type Terminal struct {
 	Output                 <-chan []byte
 	input                  chan []byte
 	child                  *process.Process
+	signal                 func()
 	master                 *os.File
 	fd                     int
 	live                   sync.Mutex
@@ -106,6 +110,7 @@ func start(ctx context.Context, c Config, master, slave *os.File) (*Terminal, er
 		w.Close()
 		return nil, fmt.Errorf("%s: %s", prog, text.OSError(err))
 	}
+	t.signal = t.kill
 	go t.run(ctx, w, output)
 	return t, nil
 }
@@ -130,12 +135,20 @@ func (t *Terminal) run(ctx context.Context, signal *os.File, out chan []byte) {
 
 func (t *Terminal) PID() int { return t.child.PID() }
 
-func (t *Terminal) Wait() *int32 {
-	<-t.done
-	if t.code == nil {
-		return nil
+func (t *Terminal) Wait(ctx context.Context) (*int32, error) {
+	select {
+	case <-t.done:
+	default:
+		select {
+		case <-t.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	return new(*t.code)
+	if t.code == nil {
+		return nil, nil
+	}
+	return new(*t.code), nil
 }
 
 func (t *Terminal) Kill() {
@@ -143,14 +156,17 @@ func (t *Terminal) Kill() {
 		t.live.Lock()
 		defer t.live.Unlock()
 		if !t.ended {
-			t.kill()
+			t.signal()
 		}
 	})
 }
 
 func (t *Terminal) Close() {
 	t.closeOnce.Do(func() { close(t.closed); t.Kill() })
-	<-t.finished
+	select {
+	case <-t.finished:
+	case <-time.After(killTimeout):
+	}
 }
 
 func (t *Terminal) Resize(cols, rows uint16) error {

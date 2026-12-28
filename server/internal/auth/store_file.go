@@ -83,18 +83,18 @@ type LoadReport struct {
 }
 
 type Store struct {
-	write                       func(string, []byte) error
-	mu                          sync.Mutex
-	path                        string
-	clock                       Clock
-	cookies                     Cookies
-	allow                       AllowList
-	file                        storeFile
-	report                      LoadReport
-	writer                      sync.Mutex
-	generation, persisted, owed uint64
-	lastAttempt                 uint64
-	writes                      int
+	write            func(string, []byte) error
+	mu               sync.Mutex
+	path             string
+	clock            Clock
+	cookies          Cookies
+	allow            AllowList
+	file             storeFile
+	report           LoadReport
+	writer           secret.SnapshotWriter[storeFile]
+	generation, owed uint64
+	lastAttempt      uint64
+	writes           int
 }
 
 func (s *Store) LoadReport() LoadReport { return s.report }
@@ -212,44 +212,31 @@ func (s *Store) save(immediate bool) error {
 	return s.persist(s.generation, immediate)
 }
 
-func (s *Store) due(target uint64, immediate bool) bool {
-	if target <= s.persisted {
-		return false
-	}
-	now := s.clock.Now()
-	return immediate || now < s.lastAttempt || now >= plus(s.lastAttempt, 30)
-}
-
-// The caller holds mu on entry and return. Only the writer takes both locks.
 func (s *Store) persist(target uint64, immediate bool) error {
 	if immediate {
 		s.owed = max(s.owed, target)
 	}
-	if !s.due(target, immediate) {
-		return nil
+	due := func() bool {
+		now := s.clock.Now()
+		return immediate || now < s.lastAttempt || now >= plus(s.lastAttempt, 30)
 	}
-	s.mu.Unlock()
-	s.writer.Lock()
-	defer s.writer.Unlock()
-	s.mu.Lock()
-	if !s.due(target, immediate) {
-		return nil
+	written, err := s.writer.Save(&s.mu, target, due, s.snapshot, s.writeSnapshot)
+	if err != nil {
+		return accessError(s.path, err)
 	}
+	if written {
+		s.writes++
+	}
+	return nil
+}
+
+func (s *Store) snapshot() (storeFile, uint64) {
 	s.lastAttempt = s.clock.Now()
 	s.dropExpired(s.lastAttempt)
 	snapshot := s.file
 	snapshot.Sessions = slices.Clone(snapshot.Sessions)
 	snapshot.Devices = slices.Clone(snapshot.Devices)
-	generation := s.generation
-	s.mu.Unlock()
-	err := s.writeSnapshot(snapshot)
-	s.mu.Lock()
-	if err != nil {
-		return accessError(s.path, err)
-	}
-	s.persisted = generation
-	s.writes++
-	return nil
+	return snapshot, s.generation
 }
 
 func (s *Store) writeSnapshot(file storeFile) error {

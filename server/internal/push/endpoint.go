@@ -40,7 +40,7 @@ func ValidateEndpoint(s string, policy EndpointPolicy) (Endpoint, error) {
 	if len(s) > MaxEndpointLen {
 		return Endpoint{}, ErrTooLong
 	}
-	u, err := outbound.ParseURL(s)
+	parsed, err := outbound.ParseWHATWG(s)
 	if errors.Is(err, outbound.ErrCredentials) {
 		return Endpoint{}, ErrCredentials
 	}
@@ -50,11 +50,15 @@ func ValidateEndpoint(s string, policy EndpointPolicy) (Endpoint, error) {
 	if strings.Contains(s, "#") {
 		return Endpoint{}, ErrFragment
 	}
-	host := u.Hostname()
+	audience := parsed.Scheme() + "://" + parsed.Host()
+	u, err := url.Parse(audience)
+	if err != nil {
+		return Endpoint{}, ErrNotURL
+	}
 	if err := checkHost(u, policy); err != nil {
 		return Endpoint{}, err
 	}
-	return Endpoint{secret.New(u.String()), host, u.Scheme + "://" + u.Host}, nil
+	return Endpoint{secret.New(parsed.String()), u.Hostname(), audience}, nil
 }
 
 func checkHost(u *url.URL, policy EndpointPolicy) error {
@@ -114,5 +118,9 @@ func publicAddress(a netip.Addr) bool {
 }
 
 func pushHTTP(policy EndpointPolicy, timeout time.Duration) *outbound.Client {
-	return outbound.New(outbound.Config{Timeout: timeout, MaxBytes: 4096, LoopbackHTTP: bool(policy), AllowAddress: publicAddress})
+	return pushClient(timeout, bool(policy), publicAddress)
+}
+
+func pushClient(timeout time.Duration, loopback bool, allow func(netip.Addr) bool) *outbound.Client {
+	return outbound.New(outbound.Config{Timeout: timeout, MaxBytes: 4096, LoopbackHTTP: loopback, AllowAddress: allow, MaxIdleConnsPerHost: 4})
 }
