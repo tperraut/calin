@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use crate::process::{Protocol, Reply};
 use crate::runner::{
     COMMAND_ROLE, DirGrant, LimitReached, PermissionAsk, Retry, RunnerOutput, StartParams,
-    SubagentStart, ToolAccess, event, event_of, one_line,
+    SubagentStart, TokenTotals, ToolAccess, event, event_of, one_line,
 };
 
 use background::Subagents;
@@ -55,6 +55,7 @@ pub(crate) struct Opening {
     pub model: Option<String>,
     pub effort: Option<Effort>,
     pub resume: Option<String>,
+    pub reported_tokens: TokenTotals,
     pub tool_endpoint: Option<String>,
     pub system_prompt: Option<String>,
 }
@@ -69,6 +70,7 @@ impl std::fmt::Debug for Opening {
             .field("model", &self.model)
             .field("effort", &self.effort)
             .field("resume", &self.resume)
+            .field("reported_tokens", &self.reported_tokens)
             .field(
                 "tool_endpoint",
                 &self.tool_endpoint.as_ref().map(|_| REDACTED),
@@ -87,6 +89,7 @@ impl Opening {
             model,
             effort: params.effort,
             resume: params.resume.clone(),
+            reported_tokens: params.reported_tokens,
             tool_endpoint: params.tool_endpoint.clone(),
             system_prompt: params.system_prompt.clone().filter(|text| !text.is_empty()),
         }
@@ -222,6 +225,7 @@ pub(crate) struct Codex {
 impl Codex {
     pub(crate) fn new(opening: Opening, id_prefix: String) -> Self {
         Self {
+            tokens: TokenMeter::new(opening.reported_tokens),
             opening,
             id_prefix,
             next_id: 0,
@@ -235,7 +239,6 @@ impl Codex {
             cut: HashSet::new(),
             commands: Vec::new(),
             subagents: Subagents::default(),
-            tokens: TokenMeter::default(),
             patches: HashMap::new(),
             pending: HashMap::new(),
             turn_error: None,

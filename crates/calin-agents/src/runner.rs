@@ -14,6 +14,16 @@ use tokio::sync::mpsc;
 /// a full buffer is the backpressure that keeps an agent from outrunning the log.
 const OUTPUT_BUFFER: usize = 64;
 
+/// Token totals, as `EventBody::Usage` has them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenTotals {
+    pub input: u64,
+    pub output: u64,
+    /// `None` when the runner did not say.
+    pub cache_read: Option<u64>,
+    pub cache_write: Option<u64>,
+}
+
 /// What a runner needs to start an agent.
 #[derive(Clone, Default)]
 pub struct StartParams {
@@ -39,6 +49,9 @@ pub struct StartParams {
     /// The conversation to continue: the id a previous start of this agent
     /// announced with [`RunnerOutput::NativeSession`]. `None` starts a new one.
     pub resume: Option<String>,
+    /// What this agent's newest `Usage` said, zero before its first: see
+    /// "Totals" on [`Runner`].
+    pub reported_tokens: TokenTotals,
     /// The session's newest sequence number at start. It differs for every
     /// start within a session, so a runner that mints its own item ids can
     /// use it as a namespace.
@@ -73,6 +86,7 @@ impl std::fmt::Debug for StartParams {
             .field("model", &self.model)
             .field("effort", &self.effort)
             .field("resume", &self.resume)
+            .field("reported_tokens", &self.reported_tokens)
             .field("start_seq", &self.start_seq)
             .field(
                 "tool_endpoint",
@@ -380,8 +394,16 @@ pub enum RunnerError {
 /// its items with it: they are the one exception to the rule above, and
 /// its outputs, its `SubagentEnded` included, may arrive between turns.
 /// Every subagent is over once the agent has `Exited`, whether or not the
-/// runner could still say so. Totals (`Usage`) are reported for the whole
-/// process, as an `Event` of the agent itself.
+/// runner could still say so.
+///
+/// # Totals
+///
+/// `Usage` is an `Event` of the agent itself and covers its whole process,
+/// subagents included. The orchestrator records the difference between two
+/// of them, across restarts too, and takes a total that falls for a counter
+/// that began again at zero, whose cost it cannot tell. A runner that adds
+/// the total up itself goes on from [`StartParams::reported_tokens`], so
+/// that it never falls.
 ///
 /// # Permission requests
 ///

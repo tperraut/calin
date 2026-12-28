@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use calin_agents::TokenTotals;
 use calin_proto::{
     Agent, AgentKind, AgentMessage, AgentStatus, Effort, Event, EventBody, Item, ItemContent,
     LinkOrigin, LinkedIssue, NodePhase, NodeRunState, PullRequest, PullRequestBrief, Session,
@@ -1680,6 +1681,44 @@ fn index_workflow_finished(
     Ok(())
 }
 
+/// What the agent's newest usage event before `seq` said.
+fn last_report(
+    db: &Connection,
+    session_id: &str,
+    agent_id: &str,
+    seq: i64,
+) -> Result<Option<(Counters, CacheCounters)>> {
+    let report = db
+        .prepare_cached(
+            "SELECT reported_cost, reported_in, reported_out, reported_read, reported_write \
+         FROM usage WHERE session_id = ?1 AND agent_id = ?2 AND seq < ?3 ORDER BY seq DESC LIMIT 1",
+        )?
+        .query_row(params![session_id, agent_id, seq], |row| {
+            Ok((
+                totals_from_row(row)?,
+                (optional_uint(row, 3)?, optional_uint(row, 4)?),
+            ))
+        })
+        .optional()?;
+    Ok(report)
+}
+
+/// The token totals the agent last reported; zero before its first report.
+pub(super) fn reported_tokens(
+    db: &Connection,
+    session_id: &str,
+    agent_id: &str,
+) -> Result<TokenTotals> {
+    let ((_, input, output), (cache_read, cache_write)) =
+        last_report(db, session_id, agent_id, i64::MAX)?.unwrap_or_default();
+    Ok(TokenTotals {
+        input,
+        output,
+        cache_read,
+        cache_write,
+    })
+}
+
 fn insert_usage_delta(
     db: &Connection,
     event: &Event,
@@ -1688,22 +1727,8 @@ fn insert_usage_delta(
     cache: CacheCounters,
 ) -> Result<Counters> {
     let (lifetime, runner, model) = totals_before(db, event, agent_id)?;
-    let previous = db
-        .prepare_cached(
-            "SELECT reported_cost, reported_in, reported_out, reported_read, reported_write \
-         FROM usage WHERE session_id = ?1 AND agent_id = ?2 AND seq < ?3 ORDER BY seq DESC LIMIT 1",
-        )?
-        .query_row(
-            params![event.session_id, agent_id, event.seq as i64],
-            |row| {
-                Ok((
-                    totals_from_row(row)?,
-                    (optional_uint(row, 3)?, optional_uint(row, 4)?),
-                ))
-            },
-        )
-        .optional()?;
-    let (before, prior_cache) = previous.unwrap_or_default();
+    let (before, prior_cache) =
+        last_report(db, &event.session_id, agent_id, event.seq as i64)?.unwrap_or_default();
     let reset = counter_reset(before, now);
     let (cost, tokens_in, tokens_out) = usage_delta(before, now);
     let component = |value: Option<u64>, prior: Option<u64>| {
