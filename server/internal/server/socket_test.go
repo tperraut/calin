@@ -246,3 +246,37 @@ func TestASubscriptionThatFailsInsideDoesNotSayWhy(t *testing.T) {
 	c.refuse(t.Context(), "session:example", &core.Error{Kind: core.Closed, Message: "store closed"})
 	equal(t, (<-c.out).(*proto.ServerError).Message, "could not subscribe to session:example")
 }
+
+type writes struct {
+	net.Conn
+	all []string
+}
+
+func (w *writes) Write(p []byte) (int, error) {
+	w.all = append(w.all, string(p))
+	return len(p), nil
+}
+
+func TestFramesThatFollowEachOtherShareAWrite(t *testing.T) {
+	var sent writes
+	conn := &batchedConn{Conn: &sent}
+	big := strings.Repeat("x", socketBatchSize)
+	for _, frame := range []struct {
+		data string
+		more bool
+	}{{"alone", false}, {"a", true}, {"b", true}, {"c", false}, {"d", true}, {big, true}, {"e", false}} {
+		conn.more.Store(frame.more)
+		_, err := conn.Write([]byte(frame.data))
+		check(t, err)
+	}
+	same(t, sent.all, []string{"alone", "abc", "d" + big, "e"})
+}
+
+func TestTheCloseFrameNeverWaits(t *testing.T) {
+	ctx, end := context.WithCancel(t.Context())
+	end()
+	c := &eventClient{socket: &socket{ctx: ctx, raw: &batchedConn{}}}
+	c.raw.more.Store(true)
+	c.write()
+	equal(t, c.raw.more.Load(), false)
+}

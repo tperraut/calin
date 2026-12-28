@@ -183,11 +183,14 @@ func querySessions(db *database, of scope, clauses string, id ...string) ([]prot
 
 // readSession is nil for an unknown session.
 func readSession(db *database, sessionID string) (*proto.Session, error) {
-	found, err := querySessions(db, ofSession, "WHERE id = ?1", sessionID)
+	found, err := querySessions(db, ofTree, "WHERE root_session_id = ?1 ORDER BY id != ?1", sessionID)
+	if len(found) == 0 && err == nil {
+		found, err = querySessions(db, ofSession, "WHERE id = ?1", sessionID)
+	}
 	if len(found) == 0 || err != nil {
 		return nil, err
 	}
-	s := &found[0]
+	s, children := &found[0], found[1:]
 	repos, err := sessionRepos(db, sessionID)
 	if err != nil {
 		return nil, err
@@ -211,10 +214,6 @@ func readSession(db *database, sessionID string) (*proto.Session, error) {
 		own := intervals.own(sessionID)
 		s.ActiveTime = &own
 		return s, nil
-	}
-	children, err := querySessions(db, ofTree, "WHERE root_session_id = ?1 AND id != ?1", sessionID)
-	if err != nil {
-		return nil, err
 	}
 	intervals, err := readIntervals(db, ofTree, sessionID)
 	if err != nil {

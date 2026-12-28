@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -21,10 +22,12 @@ import (
 const (
 	socketSendTimeout  = 30 * time.Second
 	socketCloseTimeout = time.Second
+	socketBatchSize    = 32 << 10
 )
 
 type socket struct {
 	conn   *ws.Conn
+	raw    *batchedConn
 	ctx    context.Context
 	end    context.CancelFunc
 	reader sync.WaitGroup
@@ -56,14 +59,43 @@ func (r *request) upgradeRefusal() response {
 	return response{}
 }
 
-type hijacked struct {
-	http.ResponseWriter
-	conn net.Conn
+// batchedConn joins small writes while more is set. The websocket library never writes two frames at
+// once, and flushes after each.
+type batchedConn struct {
+	net.Conn
+	more    atomic.Bool
+	waiting []byte
 }
 
-func (h *hijacked) Hijack() (conn net.Conn, buf *bufio.ReadWriter, err error) {
-	h.conn, buf, err = http.NewResponseController(h.ResponseWriter).Hijack()
-	return h.conn, buf, err
+func (b *batchedConn) Write(p []byte) (int, error) {
+	if b.more.Load() && len(b.waiting)+len(p) <= socketBatchSize {
+		b.waiting = append(b.waiting, p...)
+		return len(p), nil
+	}
+	if len(b.waiting) == 0 {
+		return b.Conn.Write(p)
+	}
+	joined := append(b.waiting, p...)
+	b.waiting = nil
+	if _, err := b.Conn.Write(joined); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+type hijacked struct {
+	http.ResponseWriter
+	conn *batchedConn
+}
+
+func (h *hijacked) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, buf, err := http.NewResponseController(h.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	h.conn = &batchedConn{Conn: conn}
+	buf.Writer.Reset(h.conn)
+	return h.conn, buf, nil
 }
 
 func (r *request) serveSocket(w http.ResponseWriter, frameLimit int64, serve func(*socket)) {
@@ -82,7 +114,7 @@ func (r *request) serveSocket(w http.ResponseWriter, frameLimit int64, serve fun
 	conn.SetReadLimit(frameLimit)
 	alive, end := context.WithCancel(context.Background())
 	defer end()
-	s := &socket{conn: conn, ctx: r.credentialContext(alive), end: end}
+	s := &socket{conn: conn, raw: raw.conn, ctx: r.credentialContext(alive), end: end}
 	context.AfterFunc(s.ctx, func() { _ = raw.conn.SetDeadline(time.Now().Add(socketCloseTimeout)) })
 	serve(s)
 	end()

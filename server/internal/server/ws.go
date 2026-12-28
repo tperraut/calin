@@ -55,11 +55,13 @@ type topic struct {
 }
 
 func (c *eventClient) write() {
+	defer c.raw.more.Store(false)
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
 		case message := <-c.out:
+			c.raw.more.Store(len(c.out) > 0)
 			if !c.sendJSON(message) {
 				return
 			}
