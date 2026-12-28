@@ -20,6 +20,7 @@ const graph: Artifact = {
   kind: "html",
   size: 10,
   modified: 1,
+  for_user: true,
 };
 
 describe("an artifact's words", () => {

@@ -65,6 +65,7 @@ async fn a_graph_a_shell_wrote_in_an_ignored_folder_is_an_artifact() {
         ]
     );
     let html = found.iter().find(|a| a.path == graph).unwrap();
+    assert!(html.for_user);
     assert_eq!(html.session_id, ws.session_id);
     assert_eq!(html.repo.as_deref(), Some("api"));
     assert!(

@@ -53,11 +53,15 @@ fn skip_directory(folder: &str, name: &str) -> bool {
         )
 }
 
-/// At most this many artifacts are listed, the most recently changed first.
-pub const MAX_ARTIFACTS: usize = 200;
+/// Where the archify skill writes its pages by default, one folder per request.
+const ARCHIFY_FOLDER: &str = ".archify";
 
-/// The walk looks at no more than this many directory entries, files and
-/// folders alike, so a huge tree cannot make one listing run for long.
+/// At most this many files for the user are listed, and as many other files.
+const MAX_PER_GROUP: usize = 200;
+
+/// The walk looks at no more than this many directory entries, files and folders
+/// alike, in each folder that can hold files for the user and as many in all the
+/// rest, so a huge tree cannot make one listing run for long.
 const MAX_VISITED: usize = 50_000;
 
 /// One artifact found in a work directory.
@@ -69,54 +73,118 @@ pub struct FoundArtifact {
     pub size: u64,
     /// Unix milliseconds.
     pub modified: i64,
+    /// Meant for the user to open, not an agent's working file.
+    pub for_user: bool,
+}
+
+/// Sorts `files` newest first, then by path, and keeps the [`MAX_PER_GROUP`]
+/// most recent of each group. `key` answers whether a file is for the user,
+/// when it was modified and its path.
+pub fn keep_most_recent<T>(files: &mut Vec<T>, key: impl Fn(&T) -> (bool, i64, &str)) {
+    files.sort_by(|a, b| {
+        let ((_, a_modified, a_path), (_, b_modified, b_path)) = (key(a), key(b));
+        b_modified.cmp(&a_modified).then_with(|| a_path.cmp(b_path))
+    });
+    let (mut for_user, mut other) = (0, 0);
+    files.retain(|file| {
+        let group = if key(file).0 {
+            &mut for_user
+        } else {
+            &mut other
+        };
+        *group += 1;
+        *group <= MAX_PER_GROUP
+    });
 }
 
 /// List untracked artifacts modified since `since` (Unix milliseconds), newest first.
-/// `dir` is a worktree root or a session work folder. Ignored files count outside
-/// skipped build, dependency and test output directories. The walk skips links
-/// and nested repositories and returns at most [`MAX_ARTIFACTS`] files.
-pub fn find_artifacts(dir: &Path, since: i64) -> Result<Vec<FoundArtifact>> {
-    find_in(dir, since, MAX_VISITED)
+/// `dir` is a worktree root or a session work folder; `user_folder` is the folder
+/// directly in it, if any, whose own files are for the user. Ignored files count
+/// outside skipped build, dependency and test output directories. The walk skips
+/// links and nested repositories, and limits each group as [`keep_most_recent`] does.
+pub fn find_artifacts(
+    dir: &Path,
+    user_folder: Option<&str>,
+    since: i64,
+) -> Result<Vec<FoundArtifact>> {
+    find_in(dir, user_folder, since, MAX_VISITED)
 }
 
-fn find_in(dir: &Path, since: i64, max_visited: usize) -> Result<Vec<FoundArtifact>> {
+fn is_for_user(path: &str, user_folder: Option<&str>) -> bool {
+    let Some((folder, name)) = path.rsplit_once('/') else {
+        return false;
+    };
+    let archify_page = matches!(folder.split_once('/'), Some((ARCHIFY_FOLDER, request)) if !request.contains('/'))
+        && name.ends_with(".html")
+        && !name.ends_with(".visual-check.html");
+    archify_page || user_folder == Some(folder)
+}
+
+fn find_in(
+    dir: &Path,
+    user_folder: Option<&str>,
+    since: i64,
+    max_visited: usize,
+) -> Result<Vec<FoundArtifact>> {
     let dir = work_dir(dir)?;
     let tracked = tracked_paths(&dir)?;
     let mut found = Vec::new();
-    let mut folders = vec![String::new()];
-    let mut visited = 0usize;
-    'walk: while let Some(folder) = folders.pop() {
-        let Some(read) = folder_entries(&dir, &folder) else {
-            continue;
+    let mut first: Vec<&str> = Vec::new();
+    for folder in [user_folder, Some(ARCHIFY_FOLDER)].into_iter().flatten() {
+        if metadata_no_follow(&dir.join(folder))?.is_some_and(|meta| meta.is_dir()) {
+            first.push(folder);
+        }
+    }
+    let mut later = Vec::new();
+    for start in first.iter().copied().chain([""]) {
+        let whole = start.is_empty();
+        let mut folders = if whole {
+            std::mem::take(&mut later)
+        } else {
+            Vec::new()
         };
-        for entry in read.flatten() {
-            visited += 1;
-            if visited > max_visited {
-                break 'walk;
-            }
-            let (Ok(name), Ok(kind)) = (entry.file_name().into_string(), entry.file_type()) else {
+        folders.push(start.to_owned());
+        let mut visited = 0usize;
+        'walk: while let Some(folder) = folders.pop() {
+            let Some(read) = folder_entries(&dir, &folder) else {
                 continue;
             };
-            let path = if folder.is_empty() {
-                name.clone()
-            } else {
-                format!("{folder}/{name}")
-            };
-            if kind.is_dir() {
-                if !skip_directory(&folder, &name) {
-                    folders.push(path);
+            for entry in read.flatten() {
+                visited += 1;
+                if visited > max_visited {
+                    break 'walk;
                 }
-            } else if kind.is_file() {
-                found.extend(untracked_artifact(&entry, path, &tracked, since));
+                let (Ok(name), Ok(kind)) = (entry.file_name().into_string(), entry.file_type())
+                else {
+                    continue;
+                };
+                let path = if folder.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{folder}/{name}")
+                };
+                if kind.is_dir() {
+                    if skip_directory(&folder, &name) || first.contains(&path.as_str()) {
+                        continue;
+                    }
+                    if whole || folder == ARCHIFY_FOLDER {
+                        folders.push(path);
+                    } else {
+                        later.push(path);
+                    }
+                } else if kind.is_file() {
+                    found.extend(untracked_artifact(
+                        &entry,
+                        path,
+                        &tracked,
+                        user_folder,
+                        since,
+                    ));
+                }
             }
         }
     }
-    found.sort_by(|a, b| {
-        b.modified
-            .cmp(&a.modified)
-            .then_with(|| a.path.cmp(&b.path))
-    });
-    found.truncate(MAX_ARTIFACTS);
+    keep_most_recent(&mut found, |one| (one.for_user, one.modified, &one.path));
     Ok(found)
 }
 
@@ -132,6 +200,7 @@ fn untracked_artifact(
     entry: &fs::DirEntry,
     path: String,
     tracked: &HashSet<Vec<u8>>,
+    user_folder: Option<&str>,
     since: i64,
 ) -> Option<FoundArtifact> {
     let kind = ArtifactKind::of(&path)?;
@@ -146,7 +215,8 @@ fn untracked_artifact(
         .map_or(0, |since_epoch| {
             i64::try_from(since_epoch.as_millis()).unwrap_or(i64::MAX)
         });
-    (modified >= since).then_some(FoundArtifact {
+    (modified >= since).then(|| FoundArtifact {
+        for_user: is_for_user(&path, user_folder),
         path,
         kind,
         size: meta.len(),
@@ -222,7 +292,7 @@ mod tests {
             listed.iter().all(|file| !file.path.contains(".archify")),
             "{listed:?}"
         );
-        let found = find_artifacts(&repo, 0).unwrap();
+        let found = find_artifacts(&repo, None, 0).unwrap();
         assert_eq!(paths(&found), [".archify/arch-x-1/x.html"]);
         assert_eq!(found[0].kind, ArtifactKind::Html);
         assert_eq!(found[0].size, 7);
@@ -244,13 +314,13 @@ mod tests {
         write(&repo, "node_modules/p/README.md", "dependency");
         write(&repo, "target/doc/index.html", "build output");
 
-        let found = find_artifacts(&repo, 0).unwrap();
+        let found = find_artifacts(&repo, None, 0).unwrap();
         assert_eq!(paths(&found), ["docs/README.md", "docs/shot.png"]);
         git(&repo, &["add", "docs/shot.png"]);
-        let staged = find_artifacts(&repo, 0).unwrap();
+        let staged = find_artifacts(&repo, None, 0).unwrap();
         assert_eq!(paths(&staged), ["docs/README.md"]);
         commit_all(&repo, "work");
-        assert!(find_artifacts(&repo, 0).unwrap().is_empty());
+        assert!(find_artifacts(&repo, None, 0).unwrap().is_empty());
     }
 
     #[test]
@@ -272,7 +342,7 @@ mod tests {
         ] {
             write(&work, path, "output");
         }
-        let found = find_artifacts(&work, 0).unwrap();
+        let found = find_artifacts(&work, None, 0).unwrap();
         assert_eq!(
             paths(&found),
             ["docs/screenshots/manual.png", "tests/notes.md"]
@@ -284,9 +354,13 @@ mod tests {
         let sandbox = Sandbox::new();
         let repo = sandbox.repo("repo");
         write(&repo, "left-over.html", "<html/>");
-        let modified = find_artifacts(&repo, 0).unwrap()[0].modified;
-        assert_eq!(find_artifacts(&repo, modified).unwrap().len(), 1);
-        assert!(find_artifacts(&repo, modified + 1).unwrap().is_empty());
+        let modified = find_artifacts(&repo, None, 0).unwrap()[0].modified;
+        assert_eq!(find_artifacts(&repo, None, modified).unwrap().len(), 1);
+        assert!(
+            find_artifacts(&repo, None, modified + 1)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -295,7 +369,7 @@ mod tests {
         let work = sandbox.dir("work");
         write(&work, ".archify/a/a.html", "<html/>");
         write(&work, "report.md", "# r\n");
-        let found = find_artifacts(&work, 0).unwrap();
+        let found = find_artifacts(&work, None, 0).unwrap();
         assert_eq!(paths(&found), [".archify/a/a.html", "report.md"]);
     }
 
@@ -307,17 +381,155 @@ mod tests {
         write(&outside, "secret.html", "secret");
         std::os::unix::fs::symlink(outside.join("secret.html"), work.join("l.html")).unwrap();
         std::os::unix::fs::symlink(&outside, work.join("folder")).unwrap();
-        assert!(find_artifacts(&work, 0).unwrap().is_empty());
+        assert!(find_artifacts(&work, None, 0).unwrap().is_empty());
+    }
+
+    fn for_user(found: &[FoundArtifact]) -> Vec<&str> {
+        let mut paths: Vec<&str> = found
+            .iter()
+            .filter(|f| f.for_user)
+            .map(|f| f.path.as_str())
+            .collect();
+        paths.sort_unstable();
+        paths
+    }
+
+    fn set_modified(dir: &Path, path: &str, seconds: u64) {
+        let at = UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.join(path))
+            .unwrap();
+        file.set_modified(at).unwrap();
     }
 
     #[test]
-    fn at_most_the_limit_is_listed() {
+    fn files_directly_in_the_user_folder_and_archify_pages_are_for_the_user() {
         let sandbox = Sandbox::new();
         let work = sandbox.dir("work");
-        for n in 0..MAX_ARTIFACTS + 5 {
-            write(&work, &format!("{n}.md"), "x");
+        for path in [
+            "artifacts/report.md",
+            "artifacts/shots/login.png",
+            "artifacts/.archify/a/nested.html",
+            ".archify/a/page.html",
+            ".archify/a/page.visual-check.html",
+            ".archify/a/page.svg",
+            ".archify/a/notes.md",
+            ".archify/a/deep/page.html",
+            ".archify/index.html",
+            "app/.archify/a/page.html",
+            "app/artifacts/report.md",
+            "draft.md",
+        ] {
+            write(&work, path, "x");
         }
-        assert_eq!(find_artifacts(&work, 0).unwrap().len(), MAX_ARTIFACTS);
+        let found = find_artifacts(&work, Some("artifacts"), 0).unwrap();
+        assert_eq!(found.len(), 12, "{found:?}");
+        assert_eq!(
+            for_user(&found),
+            [".archify/a/page.html", "artifacts/report.md"]
+        );
+    }
+
+    #[test]
+    fn an_artifacts_folder_in_a_repo_holds_other_files() {
+        let sandbox = Sandbox::new();
+        let repo = sandbox.repo("repo");
+        write(&repo, "artifacts/report.md", "x");
+        write(&repo, ".archify/a/page.html", "x");
+        let found = find_artifacts(&repo, None, 0).unwrap();
+        assert_eq!(
+            paths(&found),
+            [".archify/a/page.html", "artifacts/report.md"]
+        );
+        assert_eq!(for_user(&found), [".archify/a/page.html"]);
+    }
+
+    #[test]
+    fn each_group_has_its_own_limit_and_keeps_its_newest() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        write(&work, "artifacts/old.md", "x");
+        set_modified(&work, "artifacts/old.md", 1);
+        write(&work, "oldest-other.md", "x");
+        set_modified(&work, "oldest-other.md", 2);
+        for n in 0..MAX_PER_GROUP {
+            write(&work, &format!("scratch/{n}.md"), "x");
+        }
+        let found = find_artifacts(&work, Some("artifacts"), 0).unwrap();
+        assert_eq!(for_user(&found), ["artifacts/old.md"]);
+        assert_eq!(found.len(), MAX_PER_GROUP + 1);
+        assert!(found.iter().all(|f| f.path != "oldest-other.md"));
+
+        for n in 0..MAX_PER_GROUP {
+            write(&work, &format!("artifacts/{n}.md"), "x");
+        }
+        let found = find_artifacts(&work, Some("artifacts"), 0).unwrap();
+        assert_eq!(for_user(&found).len(), MAX_PER_GROUP);
+        assert_eq!(found.len(), 2 * MAX_PER_GROUP);
+        assert!(found.iter().all(|f| f.path != "artifacts/old.md"));
+    }
+
+    #[test]
+    fn the_visit_limit_never_hides_the_files_for_the_user() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        for n in 0..30 {
+            write(&work, &format!("{n}.md"), "x");
+            write(&work, &format!("app-{n}/x.md"), "x");
+            write(&work, &format!("artifacts/shots/{n}.png"), "x");
+        }
+        write(&work, "artifacts/report.md", "x");
+        write(&work, ".archify/a/page.html", "x");
+        // artifacts/ holds 2 entries, .archify/ and .archify/a one each.
+        let found = find_in(&work, Some("artifacts"), 0, 2).unwrap();
+        assert_eq!(
+            for_user(&found),
+            [".archify/a/page.html", "artifacts/report.md"]
+        );
+    }
+
+    #[test]
+    fn a_full_folder_for_the_user_leaves_the_others_their_own_visits() {
+        for (full, kept) in [
+            ("artifacts", ".archify/a/page.html"),
+            (".archify", "artifacts/report.md"),
+        ] {
+            let sandbox = Sandbox::new();
+            let work = sandbox.dir("work");
+            for n in 0..10 {
+                write(&work, &format!("{full}/{n}/x.json"), "x");
+            }
+            write(&work, kept, "x");
+            write(&work, "draft.md", "x");
+            let found = find_in(&work, Some("artifacts"), 0, 5).unwrap();
+            assert_eq!(paths(&found), [kept, "draft.md"], "{full}");
+        }
+    }
+
+    #[test]
+    fn a_link_or_a_checkout_in_place_of_a_folder_for_the_user_is_not_entered() {
+        let sandbox = Sandbox::new();
+        let work = sandbox.dir("work");
+        let outside = sandbox.dir("outside");
+        write(&outside, "secret.html", "secret");
+        write(&outside, "a/secret.html", "secret");
+        std::os::unix::fs::symlink(&outside, work.join(".archify")).unwrap();
+        std::os::unix::fs::symlink(&outside, work.join("artifacts")).unwrap();
+        assert!(
+            find_artifacts(&work, Some("artifacts"), 0)
+                .unwrap()
+                .is_empty()
+        );
+
+        let other = sandbox.dir("other");
+        write(&other, "artifacts/.git", "gitdir: /elsewhere");
+        write(&other, "artifacts/theirs.md", "x");
+        assert!(
+            find_artifacts(&other, Some("artifacts"), 0)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -327,7 +539,7 @@ mod tests {
         write(&clone, ".gitignore", ".worktrees/\n");
         write(&clone, ".worktrees/other-session/page.html", "<html/>");
         write(&clone, "mine.html", "<html/>");
-        let found = find_artifacts(&clone, 0).unwrap();
+        let found = find_artifacts(&clone, None, 0).unwrap();
         assert_eq!(paths(&found), ["mine.html"]);
     }
 
@@ -340,7 +552,7 @@ mod tests {
         write(&work, "repo-b/.git/HEAD", "ref");
         write(&work, "repo-b/plan.md", "# b\n");
         write(&work, "notes/plan.md", "# mine\n");
-        let found = find_artifacts(&work, 0).unwrap();
+        let found = find_artifacts(&work, None, 0).unwrap();
         assert_eq!(paths(&found), ["notes/plan.md"]);
     }
 
@@ -351,9 +563,9 @@ mod tests {
         for n in 0..20 {
             write(&work, &format!("dir/{n}.md"), "x");
         }
-        let found = find_in(&work, 0, 5).unwrap();
+        let found = find_in(&work, None, 0, 5).unwrap();
         assert!(found.len() <= 5, "{}", found.len());
-        assert_eq!(find_in(&work, 0, 1000).unwrap().len(), 20);
+        assert_eq!(find_in(&work, None, 0, 1000).unwrap().len(), 20);
     }
 
     #[test]

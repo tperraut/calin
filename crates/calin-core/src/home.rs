@@ -9,6 +9,9 @@ pub const ENV_HOME: &str = "CALIN_HOME";
 /// Set in the environment of every agent: the session's artifacts folder.
 pub const ENV_ARTIFACTS_DIR: &str = "CALIN_ARTIFACTS_DIR";
 
+/// The artifacts folder's name in a session's work folder.
+pub(crate) const ARTIFACTS_FOLDER: &str = "artifacts";
+
 const DEFAULT_DIR: &str = ".calin";
 
 #[derive(Debug, thiserror::Error)]
@@ -118,7 +121,7 @@ impl Home {
     /// Where the session's agents create the files meant for the user to read
     /// (workspace spec, section 7).
     pub fn artifacts_dir(&self, session_id: &str) -> PathBuf {
-        self.work_dir(session_id).join("artifacts")
+        self.work_dir(session_id).join(ARTIFACTS_FOLDER)
     }
 }
 

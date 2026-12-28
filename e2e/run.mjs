@@ -1113,6 +1113,10 @@ fetch("/api/v1/sessions").then(() => document.body.append(" LEAK"), () => docume
 try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { document.body.append(" cookie:denied"); }
 </script></body></html>`,
   );
+  const userFolder = join(env.scratch, "home", "sessions", workId, "work", "artifacts");
+  mkdirSync(join(userFolder, "shots"), { recursive: true });
+  writeFileSync(join(userFolder, "report.md"), "# Report\n\nThe notes are tidy.");
+  writeFileSync(join(userFolder, "shots", "check.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="teal"/></svg>');
   const flowUrl = `${base}/tasks/${workId}`;
   await page.goto(agentChat);
   await openFlow(page);
@@ -1129,6 +1133,10 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     await artifactDialog.waitFor({ state: "hidden" });
     check(`closing the page keeps Info at ${viewport.width}px`, page.url() === flowUrl && await infoArtifact.isVisible(), page.url());
   }
+  const infoArtifacts = page.getByRole("region", { name: "Artifacts", exact: true });
+  check("Info lists only the files for the user",
+    await infoArtifacts.getByText("report.md", { exact: true }).isVisible() &&
+    await infoArtifacts.getByText("analysis.md", { exact: true }).count() === 0);
   await page.setViewportSize(DESKTOP);
   await page.goto(`${flowUrl}/artifacts`);
   await page.getByText("x.html", { exact: true }).first().waitFor({ timeout: 15000 });
@@ -1139,17 +1147,48 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const cardFrame = page.frameLocator('main [data-part="preview"] iframe').first();
   await cardFrame.getByText("Graph ran").waitFor({ timeout: 15000 });
   check("a page's card previews the page itself", true);
-  await tools.shot("artifact-cards");
+  const showArtifacts = async (viewport) => {
+    await page.setViewportSize(viewport);
+    await page.goto(`${flowUrl}/artifacts`);
+    await artifactCards.getByRole("listitem", { name: "x.html" }).waitFor({ timeout: 15000 });
+  };
+  const otherFiles = artifactCards.getByRole("region", { name: "Other files" });
+  const otherToggle = otherFiles.getByRole("button", { name: /^Other files/ });
+  const openOther = async () => {
+    if (await otherToggle.getAttribute("aria-expanded") === "false") await otherToggle.click();
+  };
+  check("the other files start folded, with no preview",
+    await otherToggle.getAttribute("aria-expanded") === "false" &&
+    await otherFiles.locator("li, iframe, img").count() === 0);
+  for (const viewport of [DESKTOP, PHONE]) {
+    await showArtifacts(viewport);
+    await otherToggle.scrollIntoViewIfNeeded();
+    await tools.shot(`artifact-cards-${viewport.width}`);
+    const box = await otherToggle.boundingBox();
+    check(`the folded section fits at ${viewport.width}px`,
+      !(await overflows(page)) && (viewport !== PHONE || box.height >= 44), JSON.stringify(box));
+  }
+  await showArtifacts(DESKTOP);
   const searchArtifacts = artifactCards.getByRole("searchbox", { name: "Search artifacts" });
   const sortArtifacts = artifactCards.getByRole("combobox", { name: "Sort by" });
-  const cards = artifactCards.locator("li[aria-label]");
+  const userNames = () => artifactCards.locator("li[aria-label]").evaluateAll((items) => items.map((item) => item.ariaLabel));
+  check("the cards show only the files for the user", (await userNames()).sort().join() === "report.md,x.html", (await userNames()).join());
+  await searchArtifacts.fill("analysis");
+  await artifactCards.getByText("1 other file matches.").waitFor();
+  check("a search that matches only other files says so", (await userNames()).length === 0);
+  await searchArtifacts.clear();
+  await openOther();
+  const cards = otherFiles.locator("li[aria-label]");
+  await cards.first().waitFor();
   const cardNames = () => cards.evaluateAll((items) => items.map((item) => item.ariaLabel));
   const newest = await cardNames();
   check("direct load puts the newer analysis ahead of the planner's notes",
     await sortArtifacts.inputValue() === "newest" && newest.indexOf("analysis.md") >= 0 &&
     newest.indexOf("analysis.md") < newest.indexOf("calin-mock-notes.md"));
+  check("a subfolder of the artifacts folder holds other files", newest.includes("check.svg"), newest.join());
   for (const viewport of [DESKTOP, PHONE]) {
-    await page.setViewportSize(viewport);
+    await showArtifacts(viewport);
+    await openOther();
     await searchArtifacts.fill(".MD");
     await sortArtifacts.selectOption({ label: "Name" });
     check(`search and Name order at ${viewport.width}px`,
@@ -1167,7 +1206,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     check(`clearing restores all cards in the original order at ${viewport.width}px`,
       (await cardNames()).join() === newest.join());
   }
-  await page.setViewportSize(DESKTOP);
+  await showArtifacts(DESKTOP);
   const tabLink = (scope) => scope.getByRole("link", { name: "Open in new tab", exact: true });
   const cardLink = tabLink(page.getByRole("main"));
   const cardUrl = await cardLink.evaluate((link) => link.href);

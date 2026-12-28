@@ -23,6 +23,7 @@ async fn assert_listed_and_opened(manager: &SessionManager, id: &str, folder: &P
     let listed = manager.artifacts(id).await.unwrap();
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert_eq!(listed[0].path, "artifacts/report.md");
+    assert!(listed[0].for_user);
     assert_eq!(listed[0].session_repo_id, None);
     let (_, bytes) = manager
         .artifact_file(&listed[0].session_id, None, &listed[0].path)
@@ -149,4 +150,63 @@ async fn a_link_in_place_of_the_folder_or_the_work_folder_is_not_opened_to_the_a
         assert!(f.starts.try_recv().is_err());
         assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_in_place_of_the_work_folder_is_neither_listed_nor_read() {
+    let (f, _clones, session) = started(None, PermissionMode::AcceptEdits).await;
+    let elsewhere = TempDir::new().unwrap();
+    std::fs::create_dir(elsewhere.path().join("artifacts")).unwrap();
+    std::fs::write(elsewhere.path().join("artifacts/report.md"), "secret").unwrap();
+    let work = session.folder.parent().unwrap();
+    std::fs::remove_dir_all(work).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), work).unwrap();
+
+    assert_eq!(f.manager.artifacts(&session.id).await.unwrap(), []);
+    let read = f
+        .manager
+        .artifact_file(&session.id, None, "artifacts/report.md")
+        .await;
+    assert!(matches!(read, Err(Error::Conflict(_))), "{read:?}");
+}
+
+#[tokio::test]
+async fn other_files_of_any_session_never_displace_a_file_for_the_user() {
+    let mut tree = tree().await;
+    let (_, child) = tree.dispatch_with("Report", "Write it.", None).await;
+    let home = tree.manager.store().home().clone();
+    for id in [&tree.root.id, &child.id] {
+        std::fs::write(home.artifacts_dir(id).join("report.md"), "# Findings").unwrap();
+    }
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    for id in [&tree.root.id, &child.id] {
+        let scratch = home.work_dir(id).join("scratch");
+        std::fs::create_dir_all(&scratch).unwrap();
+        for n in 0..200 {
+            std::fs::write(scratch.join(format!("{n}.md")), "x").unwrap();
+        }
+    }
+    let child_repo = tree.manager.get(&child.id).await.unwrap().repos[0].clone();
+    let in_repo = Path::new(&child_repo.path).join("artifacts");
+    std::fs::create_dir_all(&in_repo).unwrap();
+    std::fs::write(in_repo.join("doc.md"), "x").unwrap();
+
+    let listed = tree.manager.artifacts(&tree.root.id).await.unwrap();
+    let mut mine: Vec<_> = listed
+        .iter()
+        .filter(|one| one.for_user)
+        .map(|one| (one.session_id.as_str(), one.path.as_str()))
+        .collect();
+    mine.sort_unstable();
+    let mut expected = [
+        (tree.root.id.as_str(), "artifacts/report.md"),
+        (child.id.as_str(), "artifacts/report.md"),
+    ];
+    expected.sort_unstable();
+    assert_eq!(mine, expected);
+    assert_eq!(listed.len(), 202);
+    assert!(listed.is_sorted_by(|a, b| a.modified >= b.modified));
+    let doc = listed.iter().find(|one| one.path == "artifacts/doc.md");
+    assert!(!doc.unwrap().for_user);
 }

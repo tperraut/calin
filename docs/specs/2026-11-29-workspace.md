@@ -626,8 +626,11 @@ instead of lost in `/tmp`.
   (`--add-dir` for Claude Code, a writable root for Codex), and the permission policy allows file
   tools in it when the session accepts edits, also when the agent works in a repo attached `read`.
   A session that asks about every edit asks about these too.
+- **For the few files the user should open**: a file directly in it is a file for the user
+  ("Two groups" below). Test pictures, drafts and other intermediate files go elsewhere in the
+  work folder, not in a subfolder of it.
 - A file that belongs to a repo's change still goes in the repo. Files elsewhere in the worktrees
-  and the work folder are listed as before.
+  and the work folder are listed as other files, except archify pages.
 
 ### Why a file was missed (issue 8)
 
@@ -636,6 +639,22 @@ Info panel said "Not available yet". The only list of a session's files is `chan
 git's view: a file git ignores is not in it. A skill such as archify writes
 `.archify/<type>-<slug>-<time>/<slug>.html` from a shell command, in a folder repos ignore, so
 neither the agent's file-write events nor `git status` ever name it.
+
+### Two groups (2026-12-27)
+
+On real tasks, agents' working files (copies of an app, temporary files, sets of test pictures)
+took all 200 places of the list and pushed reports out of it. So each listed file is in one of
+two groups, the field `for_user` of `Artifact`:
+
+- **For the user**: a file directly in the session's `work/artifacts/`, or an archify page,
+  `.archify/<one folder>/<name>.html` at the top of any directory the list reads, except
+  `*.visual-check.html`. Archify is a special case because its skill writes there by default,
+  whatever folder the agent was told about, and its pages are always meant to be opened.
+- **Other files**: every other file the rule below lists, including those in subfolders of
+  `work/artifacts/` and in an `artifacts/` folder inside a repo.
+
+Each group keeps its own 200 most recent files, for a directory, for a session and for the task,
+so other files never displace a file for the user.
 
 ### The rule
 
@@ -660,10 +679,13 @@ in `.archify/` still count.
   sessions' worktrees there), the folders that hold other people's files (`node_modules`, `target`,
   `dist`, `build`, `vendor`, `.venv`, `venv`, `__pycache__`, `.cache`), and any folder below the
   root that holds a `.git` of its own (a nested checkout is another repository's files). Symbolic
-  links are neither followed nor listed. The walk looks at 50 000 directory entries at most.
-  A session's list, all its roots together, has at most 200 files.
+  links are neither followed nor listed, a link in place of the work folder included.
+- **Walk limit**: 50 000 directory entries in the artifacts folder (its subfolders count with the
+  rest), as many in `.archify` and its request folders, and as many in all the rest. A huge tree
+  elsewhere never hides a file for the user; more than 50 000 entries in one of these two folders
+  can.
 - **The task**: a task's artifacts are those of its root session and of every session it
-  dispatched, each marked with the session that owns it. At most 200, newest first.
+  dispatched, each marked with the session that owns it, newest first.
 
 The list is read from disk each time, so it follows the files and no event is added to the log.
 Reading it walks the disk and runs git, so the web app reads it when it opens, when a session of
@@ -674,13 +696,21 @@ a report from a changed doc.
 
 ### Finding artifacts
 
+The Artifacts tool shows the files for the user as cards. Below them, the **Other files** section
+gives their number and is closed by default; while it is closed, none of its previews is loaded.
+A task with no file for the user says so above it. A group that has reached its limit says that only
+the 200 most recent are shown. Info lists and counts only the files for the user; when there are
+only other files, it says they are in the Artifacts tool.
+
 Beside Refresh, **Search artifacts** filters the loaded cards as you type. It ignores case
 and surrounding spaces and matches any part of the filename, path, repo, type or session
-title. A search with no results says "No matching artifacts." Clearing the search restores
+title. It covers both groups: the title of **Other files** counts its matches, and while the
+section is closed a line above it says how many match. A search with no result among the files for
+the user says "No matching artifacts." Clearing the search restores
 all cards in the chosen order. Refresh keeps both the search and the order.
 
-**Sort by** defaults to **Newest**, the order the server returns. **Name** sorts by filename
-from A to Z. **Value** shows files the main planner references in the closing recap first.
+**Sort by** orders each group. It defaults to **Newest**, the order the server returns. **Name**
+sorts by filename from A to Z. **Value** shows files the main planner references in the closing recap first.
 Calin uses the root lead's last completed text when the task is in review, shipping or done.
 It matches paths and filenames that identify one file across the full list, including child
 sessions. When two sessions have the same relative path, use the absolute path to distinguish them.
@@ -691,8 +721,8 @@ leave the saved selection and Info list alone.
 
 `GET /sessions/{id}/artifacts` answers `Vec<Artifact>` (`session_id`, `session_title`,
 `session_repo_id` and `repo`, both absent for the work folder, `path` relative to that root,
-`kind`, `size`, `modified`). `GET /sessions/{id}/artifacts/file?repo=&path=` answers the bytes
-(`repo` absent: the work folder). Both are `SignedIn` reads. The file route:
+`kind`, `size`, `modified`, `for_user`).
+`GET /sessions/{id}/artifacts/file?repo=&path=` answers the bytes (`repo` absent: the work folder). Both are `SignedIn` reads. The file route:
 
 - sends only a regular file of an artifact kind (so it cannot fetch `.env` or source), at most
   25 MiB, and never a symbolic link, whatever it points at (a link `x.html` to `.env` has the

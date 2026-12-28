@@ -68,6 +68,10 @@ pub struct Artifact {
     /// Last modification, in Unix milliseconds.
     #[ts(type = "number")]
     pub modified: i64,
+    /// Meant for the user to open; `false` for any other file the agents left
+    /// (workspace spec, section 7).
+    #[serde(default)]
+    pub for_user: bool,
 }
 
 #[cfg(test)]
