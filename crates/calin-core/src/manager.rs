@@ -14,6 +14,7 @@ mod automate;
 mod build_folders;
 mod check_output;
 mod cleanup;
+mod default_branch;
 mod delivery;
 mod driver;
 mod github_attachments;

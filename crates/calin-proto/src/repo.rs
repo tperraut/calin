@@ -304,6 +304,13 @@ pub struct RepoCommands {
     pub clean: Option<String>,
 }
 
+/// `PUT /repos/{id}/default-branch`: one of `GET /repos/{id}/branches`.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
+#[ts(export)]
+pub struct DefaultBranchRequest {
+    pub branch: String,
+}
+
 /// `PUT /repos/{id}/commands` and `POST /repo-proposals/{id}/accept`: the
 /// repo list after `repos.yaml` was written, and whether it is committed.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]

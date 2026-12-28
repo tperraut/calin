@@ -50,6 +50,7 @@ import type { RemoveWorktreesRequest } from "../gen/RemoveWorktreesRequest";
 import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { Repo } from "../gen/Repo";
 import type { RepoChanges } from "../gen/RepoChanges";
+import type { DefaultBranchRequest } from "../gen/DefaultBranchRequest";
 import type { RepoCommands } from "../gen/RepoCommands";
 import type { RepoCommandsSaved } from "../gen/RepoCommandsSaved";
 import type { RepoProposal } from "../gen/RepoProposal";
@@ -244,6 +245,12 @@ export interface Api {
   listRepoSets(): Promise<RepoSet[]>;
   /** Writes a declared repo's setup, checks and clean to `repos.yaml`, keeping its comments; never commits. A paired browser only. */
   setRepoCommands(id: string, body: RepoCommands): Promise<RepoCommandsSaved>;
+  /** The branches a repo's default can be set to: those of `origin` its clone has fetched. */
+  listRepoBranches(id: string): Promise<string[]>;
+  /** Sets the default branch in Calin's clone, never on GitHub, until the next refresh; answers with the repo list. A paired browser only. */
+  setDefaultBranch(id: string, branch: string): Promise<Repo[]>;
+  /** Takes the default branch GitHub has now, over one set by hand; answers with the repo list. A paired browser only. */
+  refreshDefaultBranch(id: string): Promise<Repo[]>;
   /** Commands agents proposed for repos, oldest first. */
   listRepoProposals(): Promise<RepoProposal[]>;
   /** Writes a proposal to `repos.yaml` and forgets it; 404 once decided or replaced. A paired browser only. */
@@ -783,6 +790,12 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     removeRepo: (id) => empty("DELETE", repoPath(id)),
     listRepoSets: () => json<RepoSet[]>("GET", "/repo-sets"),
     setRepoCommands: (id, body) => json<RepoCommandsSaved>("PUT", `${repoPath(id)}/commands`, body),
+    listRepoBranches: (id) => json<string[]>("GET", `${repoPath(id)}/branches`),
+    setDefaultBranch: (id, branch) =>
+      json<Repo[]>("PUT", `${repoPath(id)}/default-branch`, {
+        branch,
+      } satisfies DefaultBranchRequest),
+    refreshDefaultBranch: (id) => json<Repo[]>("POST", `${repoPath(id)}/default-branch/refresh`),
     listRepoProposals: () => json<RepoProposal[]>("GET", "/repo-proposals"),
     acceptRepoProposal: (id) =>
       json<RepoCommandsSaved>("POST", `/repo-proposals/${encodeURIComponent(id)}/accept`),

@@ -4,7 +4,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::home::Home;
-use crate::testing::{git, git_repo, write_file};
+use crate::testing::{cloned_repo, git, git_repo, write_file};
 
 async fn registry(dir: &TempDir) -> RepoRegistry {
     RepoRegistry::load(Home::new(dir.path()).repos_path()).await
@@ -243,6 +243,38 @@ async fn a_corrupt_or_unreadable_file_is_an_empty_registry() {
     assert_eq!(names(&listed), ["old"]);
     assert_eq!(listed[0].id, "01OLD");
     assert!(listed[0].available);
+}
+
+#[tokio::test]
+async fn a_registered_repo_shows_the_default_branch_its_clone_has_now_not_the_one_on_file() {
+    let machine = Machine::new().await;
+    let (_, clone) = cloned_repo(&machine.root, "api");
+    let api = machine
+        .registry
+        .register(&text(&clone), None)
+        .await
+        .unwrap();
+    assert_eq!(api.default_branch.as_deref(), Some("main"));
+
+    git(&clone, &["push", "-q", "origin", "main:dev"]);
+    git(&clone, &["remote", "set-head", "origin", "dev"]);
+    let shown = |repos: Vec<Repo>| named(&repos, "api").default_branch.clone();
+    assert_eq!(shown(machine.rescan().await).as_deref(), Some("dev"));
+
+    // A file an older Calin wrote, with the copy it kept.
+    let file = Home::new(machine.data.path()).repos_path();
+    let old = format!(
+        "{{\"version\": 1, \"repos\": [{{\"id\": \"01OLD\", \"name\": \"api\", \"path\": {:?}, \
+         \"default_branch\": \"stale\", \"remote_url\": null}}]}}",
+        text(&clone)
+    );
+    std::fs::write(&file, old).unwrap();
+    let restarted = registry(&machine.data).await;
+    assert_eq!(shown(restarted.list().await).as_deref(), Some("dev"));
+
+    // A clone that is gone has no branch to show.
+    std::fs::remove_dir_all(&clone).unwrap();
+    assert_eq!(shown(machine.rescan().await), None);
 }
 
 #[tokio::test]
