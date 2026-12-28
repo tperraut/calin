@@ -33,13 +33,16 @@ type Config struct {
 
 type App struct {
 	sites
-	assets   fs.FS
-	health   func(context.Context) proto.Health
-	memory   memoryCache
-	cookies  auth.Cookies
-	store    *auth.Store
-	oidc     *auth.OIDCClient
-	browsers *auth.PairedBrowsers
+	routes        []route
+	confirmations *auth.Confirmations
+	attempts      *auth.FailureLimiter
+	assets        fs.FS
+	health        func(context.Context) proto.Health
+	memory        memoryCache
+	cookies       auth.Cookies
+	store         *auth.Store
+	oidc          *auth.OIDCClient
+	browsers      *auth.PairedBrowsers
 }
 
 func New(c Config) (*App, error) {
@@ -60,6 +63,9 @@ func New(c Config) (*App, error) {
 		c.Assets = embeddedApp()
 	}
 	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health}
+	a.routes = routes
+	a.confirmations = auth.NewConfirmations(c.Clock)
+	a.attempts = auth.NewFailureLimiter(c.Clock)
 	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
 		a.cookies.Suffix = "_go"
 	}
@@ -80,6 +86,8 @@ type access int
 const (
 	signedIn access = iota
 	anyone
+	paired
+	confirmed
 )
 
 type route struct {
@@ -96,6 +104,12 @@ var routes = []route{
 	{"GET", apiRoot + "/tokens", signedIn, (*request).tokens},
 	{"POST", apiRoot + "/tokens", signedIn, (*request).createToken},
 	{"DELETE", apiRoot + "/tokens/{id}", signedIn, (*request).revokeToken},
+	{"POST", apiRoot + "/confirmations", signedIn, (*request).confirm},
+	{"GET", apiRoot + "/browser", signedIn, (*request).browserStatus},
+	{"POST", apiRoot + "/browser/pair", signedIn, (*request).pairBrowser},
+	{"POST", apiRoot + "/browser/codes", paired, (*request).pairingCode},
+	{"GET", apiRoot + "/browsers", paired, (*request).listBrowsers},
+	{"DELETE", apiRoot + "/browsers/{id}", paired, (*request).revokeBrowser},
 	{"GET", apiRoot + "/system/memory", signedIn, (*request).memory},
 	{"GET", "/auth/login", anyone, (*request).login},
 	{"GET", "/auth/callback", anyone, (*request).callback},
@@ -104,10 +118,11 @@ var routes = []route{
 
 type request struct {
 	*http.Request
-	app     *App
-	out     http.Header
-	who     *auth.Authenticated
-	through *auth.PrivateOrigin
+	app      *App
+	out      http.Header
+	who      *auth.Authenticated
+	pairedBy *auth.Holder
+	through  *auth.PrivateOrigin
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.serve(w, r, false) }
@@ -152,7 +167,7 @@ func (r *request) dispatch(path string, privateListener bool) response {
 		}
 		r.through = origin
 		if origin != nil && apiPath(path) && !openWithoutPairing(r.Method, path) && a.browsers.Holder(r.browserSecret()) == nil {
-			return failure(403, "this browser is not paired with Calin: pair it in Settings, This browser")
+			return refused(auth.ErrNotPaired)
 		}
 	}
 	if a.public != nil && apiPath(path) && !toolEndpoint(path) {
@@ -186,7 +201,7 @@ func (r *request) browserSecret() *auth.BrowserSecret {
 
 func (r *request) route(path string) response {
 	var allow []string
-	for _, row := range routes {
+	for _, row := range r.app.routes {
 		if !matches(row.path, path) {
 			continue
 		}
@@ -199,6 +214,15 @@ func (r *request) route(path string) response {
 		}
 		if row.access != anyone && r.app.public != nil && r.who == nil {
 			return r.unauthorized()
+		}
+		if row.access == paired && r.app.public == nil {
+			r.pairedBy = r.app.browsers.Holder(r.browserSecret())
+			if r.pairedBy == nil {
+				return refused(auth.ErrNotPaired)
+			}
+		}
+		if row.access == confirmed && len(r.Header.Values(proto.ConfirmHeader)) == 0 {
+			return refused(auth.ErrMissing)
 		}
 		if strings.Contains(row.path, "{") {
 			parts := strings.Split(path, "/")
