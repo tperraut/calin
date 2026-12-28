@@ -17,7 +17,7 @@ use calin_proto::SystemMemory;
 use calin_term::processes;
 
 use crate::api::{ApiFailure, ApiResult};
-use crate::machine;
+use crate::machine::{self, CpuSample};
 
 /// How long a read is reused.
 const CACHE: Duration = Duration::from_secs(5);
@@ -159,8 +159,8 @@ fn known<T>(read: io::Result<T>) -> Option<T> {
 }
 
 /// One fresh read. The processor comes first, before this read's own work.
-fn read() -> io::Result<SystemMemory> {
-    let cpu_percent = known(machine::cpu_percent()).flatten();
+fn read(last_sample: &mut CpuSample) -> io::Result<SystemMemory> {
+    let cpu_percent = known(machine::cpu_percent(last_sample)).flatten();
     let table = if cfg!(target_os = "linux") {
         linux_table()?
     } else {
@@ -176,19 +176,28 @@ fn read() -> io::Result<SystemMemory> {
     })
 }
 
-static LAST: Mutex<Option<(Instant, SystemMemory)>> = Mutex::new(None);
+/// The last read, and the processor sample the next one measures from.
+struct Last {
+    read: Option<(Instant, SystemMemory)>,
+    sample: CpuSample,
+}
+
+static LAST: Mutex<Last> = Mutex::new(Last {
+    read: None,
+    sample: None,
+});
 
 /// The last read when it is younger than [`CACHE`], else a new one. Blocking.
 fn read_cached() -> io::Result<SystemMemory> {
     // A poisoned lock only means a read panicked: the next one starts over.
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some((at, memory)) = last.as_ref()
+    if let Some((at, memory)) = last.read.as_ref()
         && at.elapsed() < CACHE
     {
         return Ok(memory.clone());
     }
-    let memory = read()?;
-    *last = Some((Instant::now(), memory.clone()));
+    let memory = read(&mut last.sample)?;
+    last.read = Some((Instant::now(), memory.clone()));
     Ok(memory)
 }
 
@@ -283,7 +292,7 @@ mod tests {
             .arg("30")
             .spawn()
             .unwrap();
-        let memory = read().unwrap();
+        let memory = read(&mut None).unwrap();
         child.kill().unwrap();
         child.wait().unwrap();
         // A test binary is far above 1 MB and far below 1 TB.

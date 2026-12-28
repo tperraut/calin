@@ -26,11 +26,9 @@ describe("the use of the machine as text", () => {
     expect(memoryText(use, false)).toBe("6.7 GB / 10.0 GB / 46.8 GB (21%)");
   });
 
-  it("writes a unit they share once when short", () => {
+  it("drops a unit that the next size repeats when short", () => {
     expect(memoryText(use, true)).toBe("6.7 / 10.0 / 46.8 GB (21%)");
-    expect(memoryText({ ...use, children_bytes: 0 }, true)).toBe(
-      "142 MB / 10.0 GB / 46.8 GB (21%)",
-    );
+    expect(memoryText({ ...use, children_bytes: 0 }, true)).toBe("142 MB / 10.0 / 46.8 GB (21%)");
   });
 
   it("gives Calin's memory alone where the machine's is not known", () => {

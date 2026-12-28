@@ -32,9 +32,9 @@ export function MemoryUse() {
               )}
             </Show>
             <Icon name="memory" />
-            <span class="hidden @min-[540px]:inline">{memoryText(use(), false)}</span>
-            <span class="hidden @min-[490px]:@max-[540px]:inline">{memoryText(use(), true)}</span>
-            <span class="hidden @min-[380px]:@max-[490px]:inline">{memoryPercent(use())}</span>
+            <span class="hidden @min-[560px]:inline">{memoryText(use(), false)}</span>
+            <span class="hidden @min-[520px]:@max-[560px]:inline">{memoryText(use(), true)}</span>
+            <span class="hidden @min-[380px]:@max-[520px]:inline">{memoryPercent(use())}</span>
           </span>
         </Tooltip>
       )}
