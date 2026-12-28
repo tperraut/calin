@@ -13,7 +13,7 @@ use crate::cleanup::is_ancestor;
 use crate::cmd::{Git, resolve_commit, work_dir};
 use crate::delivery::{default_branch, local_ref};
 use crate::error::Result;
-use crate::repo::checked_out_branch;
+use crate::repo::{checked_out_branch, remote_head_branch};
 
 pub fn default_branch_tip(dir: &Path, remote: &str) -> Result<Option<String>> {
     let dir = work_dir(dir)?;
@@ -23,12 +23,17 @@ pub fn default_branch_tip(dir: &Path, remote: &str) -> Result<Option<String>> {
     target_commit(&dir, remote, &default)
 }
 
-/// The commit a new task's branch starts at: the tip of the default branch as
-/// the clone knows it (workspace spec, section 2, "Where a task starts").
-/// `None` when the default branch is unknown or has no commit.
-pub fn task_start_point(dir: &Path, remote: &str) -> Result<Option<String>> {
+/// The commit a new task's `branch` starts at: the tip of the default branch
+/// the clone records for `remote` (workspace spec, section 2, "Where a task
+/// starts"). A `branch` that exists was made by an attempt that was cut short
+/// before any work, and keeps its commit. `None` when no default branch is
+/// recorded or it has no commit.
+pub fn task_start_point(dir: &Path, remote: &str, branch: &str) -> Result<Option<String>> {
     let dir = work_dir(dir)?;
-    let Some(default) = default_branch(&dir, remote)? else {
+    if let Some(made) = resolve_commit(&dir, &local_ref(branch)?)? {
+        return Ok(Some(made));
+    }
+    let Some(default) = remote_head_branch(&dir, remote)? else {
         return Ok(None);
     };
     let Some(tip) = target_commit(&dir, remote, &default)? else {
@@ -314,7 +319,7 @@ mod tests {
     }
 
     fn start(clone: &Path) -> Option<String> {
-        task_start_point(clone, "origin").unwrap()
+        task_start_point(clone, "origin", "calin/new").unwrap()
     }
 
     #[test]
@@ -341,21 +346,43 @@ mod tests {
     }
 
     #[test]
-    fn without_a_remote_a_task_starts_at_the_checked_out_branch_or_nowhere() {
+    fn a_clone_with_no_remote_names_no_start() {
         let sandbox = Sandbox::new();
-        let repo = sandbox.repo("repo");
-        git(&repo, &["checkout", "-q", "-b", "feature"]);
-        write(&repo, "feature.txt", "f\n");
-        let tip = commit_all(&repo, "feature work");
-        assert_eq!(start(&repo), Some(tip));
-        git(&repo, &["checkout", "-q", "--detach"]);
-        assert_eq!(start(&repo), None);
+        assert_eq!(start(&sandbox.repo("repo")), None);
+    }
 
-        // The default branch is known, but no commit of it is.
+    #[test]
+    fn a_diverged_checkout_is_not_taken_for_the_default_branch() {
+        let sandbox = Sandbox::new();
+        let (_, clone) = sandbox.cloned();
+        git(&clone, &["checkout", "-q", "-b", "feature"]);
+        write(&clone, "pushed.txt", "p\n");
+        commit_all(&clone, "pushed");
+        git(&clone, &["push", "-q", "origin", "feature"]);
+        git(&clone, &["reset", "-q", "--hard", "HEAD~1"]);
+        write(&clone, "local.txt", "l\n");
+        commit_all(&clone, "only here");
+        git(&clone, &["remote", "set-head", "origin", "--delete"]);
+        assert_eq!(start(&clone), None);
+    }
+
+    #[test]
+    fn a_default_branch_with_no_commit_here_is_no_start() {
+        let sandbox = Sandbox::new();
         let (_, clone) = sandbox.cloned();
         git(&clone, &["checkout", "-q", "-b", "feature"]);
         git(&clone, &["branch", "-q", "-D", "main"]);
         git(&clone, &["update-ref", "-d", "refs/remotes/origin/main"]);
         assert_eq!(start(&clone), None);
+    }
+
+    #[test]
+    fn a_branch_made_before_keeps_its_commit_when_the_base_changed() {
+        let sandbox = Sandbox::new();
+        let (clone, ahead) = elsewhere(&sandbox);
+        git(&clone, &["branch", "calin/new", "HEAD"]);
+        let made = git(&clone, &["rev-parse", "calin/new"]);
+        assert_ne!(made, ahead);
+        assert_eq!(start(&clone), Some(made));
     }
 }

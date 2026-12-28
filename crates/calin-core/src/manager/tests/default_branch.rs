@@ -103,6 +103,66 @@ async fn a_task_in_a_repo_with_no_remote_starts_from_what_is_checked_out() {
     assert_eq!(head(&task.path), tip);
 }
 
+#[tokio::test]
+async fn a_diverged_checkout_keeps_its_commits_when_the_clone_records_no_default_branch() {
+    let mut on = on_feature().await;
+    git(&on.clone, &["push", "-q", "origin", "feature"]);
+    git(&on.clone, &["reset", "-q", "--hard", "HEAD~1"]);
+    let local = commit(&on.clone, "local.txt");
+    git(&on.clone, &["remote", "set-head", "origin", "--delete"]);
+    let task = attached(&mut on.fixture, &on.api, None).await;
+    assert_eq!(head(&task.path), local);
+}
+
+async fn retried_on_another_base(with_worktree: bool) {
+    let mut on = on_feature().await;
+    let manager = on.fixture.manager.clone();
+    git(&on.clone, &["push", "-q", "origin", "main:old"]);
+    git(&on.clone, &["checkout", "-q", "main"]);
+    let started = commit(&on.clone, "newer.txt");
+    git(&on.clone, &["push", "-q", "origin", "main"]);
+
+    let in_the_way = on.clone.join(".worktrees");
+    std::fs::write(&in_the_way, "").unwrap();
+    let mut wanted = request("start", Some("puppet"));
+    wanted.repos = vec![attach(&on.api, None)];
+    let session = manager.create_session(wanted).await.unwrap().session;
+    events_until(&manager, &session.id, 0, is_status(SessionStatus::Failed)).await;
+    assert!(manager.get(&session.id).await.unwrap().repos.is_empty());
+    std::fs::remove_file(&in_the_way).unwrap();
+    let branch = calin_git::session_branch_name(&session.title, &session.id);
+    if with_worktree {
+        let path = worktree_in(&on.api, &session.title, &session.id);
+        calin_git::create_worktree(&on.clone, &path, &branch, Some(&started)).unwrap();
+    } else {
+        git(&on.clone, &["branch", &branch, &started]);
+    }
+    manager
+        .set_default_branch(&on.api.id, "old".to_owned())
+        .await
+        .unwrap();
+
+    let retry = ResumeRequest {
+        runner: Some("puppet".to_owned()),
+        model: None,
+    };
+    manager.resume_on(&session.id, retry).await.unwrap();
+    let _agent = within(on.fixture.starts.recv()).await.unwrap();
+    let task = manager.get(&session.id).await.unwrap().repos.remove(0);
+    assert_eq!(head(&task.path), started);
+    assert_eq!(task.base_ref, Some(started));
+}
+
+#[tokio::test]
+async fn a_retry_keeps_the_start_of_the_worktree_it_finds() {
+    retried_on_another_base(true).await;
+}
+
+#[tokio::test]
+async fn a_retry_keeps_the_start_of_the_branch_it_finds() {
+    retried_on_another_base(false).await;
+}
+
 fn base_of(repos: &[Repo], id: &str) -> Option<String> {
     let repo = repos.iter().find(|repo| repo.id == id).unwrap();
     repo.default_branch.clone()
