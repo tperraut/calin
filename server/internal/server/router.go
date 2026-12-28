@@ -23,16 +23,18 @@ const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
 
 type Config struct {
-	Home   string
-	Lookup func(string) (string, bool)
-	Dev    bool
-	Clock  auth.Clock
-	Assets fs.FS
-	Health func(context.Context) proto.Health
+	GcloudBin string
+	Home      string
+	Lookup    func(string) (string, bool)
+	Dev       bool
+	Clock     auth.Clock
+	Assets    fs.FS
+	Health    func(context.Context) proto.Health
 }
 
 type App struct {
 	sites
+	cloud         gcloud
 	push          *notifications
 	routes        []route
 	confirmations *auth.Confirmations
@@ -65,6 +67,10 @@ func New(c Config) (*App, error) {
 	}
 	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health}
 	a.routes = routes
+	a.cloud.bin = c.GcloudBin
+	if a.cloud.bin == "" {
+		a.cloud.bin = "gcloud"
+	}
 	a.confirmations = auth.NewConfirmations(c.Clock)
 	a.attempts = auth.NewFailureLimiter(c.Clock)
 	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
@@ -103,6 +109,10 @@ type route struct {
 
 var routes = []route{
 	{"GET", apiRoot + "/health", anyone, (*request).health},
+	{"GET", apiRoot + "/gcloud", signedIn, (*request).gcloudStatus},
+	{"POST", apiRoot + "/gcloud/login", paired, (*request).gcloudLogin},
+	{"POST", apiRoot + "/gcloud/login/code", paired, (*request).gcloudCode},
+	{"DELETE", apiRoot + "/gcloud/login", paired, (*request).gcloudCancel},
 	{"GET", apiRoot + "/me", signedIn, (*request).me},
 	{"GET", apiRoot + "/auth/sessions", signedIn, (*request).sessions},
 	{"DELETE", apiRoot + "/auth/sessions/{id}", signedIn, (*request).revokeSession},

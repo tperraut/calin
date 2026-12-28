@@ -70,6 +70,8 @@ func openPush(c Config, origin string) (*notifications, error) {
 }
 
 func (a *App) Close() error {
+	a.cloud.cancel()
+	a.cloud.pending.Wait()
 	if a.push == nil {
 		return a.browsers.Flush()
 	}
