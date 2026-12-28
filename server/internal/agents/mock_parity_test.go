@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,7 @@ func completedItems(out []Output) []proto.Item {
 
 func TestMockSequence(t *testing.T) {
 	h := mock(t, StartParams{Prompt: "Fix the flaky login test\nsecond line", StartSeq: 3, PermissionMode: proto.PermissionModeAutonomous})
+	var nextID int
 	for turn := range 2 {
 		if turn > 0 {
 			send(t, h, Interrupt{})
@@ -41,6 +43,8 @@ func TestMockSequence(t *testing.T) {
 		checkLifetimes(t, out, false)
 		var trace, chunks []string
 		var task string
+		outputs := 0
+		var stack []string
 		for _, o := range out {
 			var body proto.EventBody
 			if e, ok := o.(Event); ok {
@@ -60,7 +64,7 @@ func TestMockSequence(t *testing.T) {
 			}
 			if e, ok := o.(SubagentStart); ok {
 				task = e.Key
-				if task != fmt.Sprintf("mock-3-%d", 4+turn*8) || e.Parent != nil || e.Description != "Read the project notes" || e.Role != "explorer" {
+				if len(stack) != 1 || stack[0] != task || task != *e.ItemID || task != fmt.Sprintf("mock-3-%d", 4+turn*8) || e.Parent != nil || e.Description != "Read the project notes" || e.Role != "explorer" {
 					t.Fatal(e)
 				}
 				trace = append(trace, "child")
@@ -75,7 +79,17 @@ func TestMockSequence(t *testing.T) {
 			if _, ok := body.(*proto.EventPlanUpdated); ok {
 				trace = append(trace, "plan")
 			}
+			if v, ok := body.(*proto.EventItemStarted); ok {
+				nextID++
+				if v.Item.ID != fmt.Sprintf("mock-3-%d", nextID) {
+					t.Fatal(v)
+				}
+				stack = append(stack, v.Item.ID)
+			}
 			if v, ok := body.(*proto.EventItemDelta); ok {
+				if _, ok := v.Delta.(*proto.DeltaOutput); ok {
+					outputs++
+				}
 				if d, ok := v.Delta.(*proto.DeltaText); ok {
 					chunks = append(chunks, d.Text)
 				}
@@ -87,6 +101,10 @@ func TestMockSequence(t *testing.T) {
 				}
 			}
 			if v, ok := body.(*proto.EventItemCompleted); ok {
+				if stack[len(stack)-1] != v.Item.ID {
+					t.Fatal(stack, v)
+				}
+				stack = stack[:len(stack)-1]
 				if v.Item.Status != proto.ItemStatusCompleted {
 					t.Fatal(v)
 				}
@@ -97,6 +115,10 @@ func TestMockSequence(t *testing.T) {
 					trace = append(trace, "reasoning")
 				case *proto.ContentTool:
 					trace = append(trace, content.Name)
+					want := map[string]proto.ToolKind{"Bash": proto.ToolKindExecute, "Read": proto.ToolKindRead, "Agent": proto.ToolKindTask, "Edit": proto.ToolKindEdit}
+					if content.ToolKind != want[content.Name] {
+						t.Fatal(content)
+					}
 					if len(content.Locations) != 0 {
 						t.Fatal(content)
 					}
@@ -112,7 +134,7 @@ func TestMockSequence(t *testing.T) {
 				}
 			}
 		}
-		if strings.Join(trace, " ") != "reasoning text plan Bash plan child Read text end answer Agent Edit plan text plan" {
+		if nextID != 8*(turn+1) || outputs < 2 || strings.Join(trace, " ") != "reasoning text plan Bash plan child Read text end answer Agent Edit plan text plan" {
 			t.Fatal(trace)
 		}
 		if !slices.Equal(chunks[:4], []string{"I'll start by ", "running the test suite ", "to see where ", "things stand."}) {
@@ -143,27 +165,21 @@ func TestMockDenial(t *testing.T) {
 	for _, denied := range []string{"Edit", "Bash"} {
 		dir := t.TempDir()
 		h := mock(t, StartParams{Prompt: "deny the command", PermissionMode: proto.PermissionModeAsk, Cwd: dir})
-		var out []Output
 		var rejected string
-		for {
-			o := next(t, h)
-			out = append(out, o)
-			if ask, ok := o.(PermissionAsk); ok {
-				d := Decision{RequestID: ask.Request.ID, Decision: proto.PermissionDecisionAllow}
-				if ask.Request.ToolName == denied {
-					d.Decision = proto.PermissionDecisionDeny
-					d.Message = new("not now")
-					rejected = *ask.Request.ItemID
-				}
-				send(t, h, d)
+		out := collectDeciding(t, h, func(ask PermissionAsk) Decision {
+			d := Decision{RequestID: ask.Request.ID, Decision: proto.PermissionDecisionAllow}
+			if ask.Request.ToolName == denied {
+				d.Decision = proto.PermissionDecisionDeny
+				d.Message = new("not now")
+				rejected = *ask.Request.ItemID
 			}
+			return d
+		})
+		for _, o := range out {
 			if e, ok := o.(Event); ok {
 				if v, ok := e.Body.(*proto.EventItemDelta); ok && v.ItemID == rejected {
 					t.Fatal(v)
 				}
-			}
-			if _, ok := o.(TurnEnded); ok {
-				break
 			}
 		}
 		items := completedItems(out)
@@ -210,6 +226,57 @@ func TestMockPermissionInterrupt(t *testing.T) {
 	for _, item := range items {
 		if item.Status != proto.ItemStatusCompleted {
 			t.Fatal(item)
+		}
+	}
+}
+
+func TestMockPermissionModes(t *testing.T) {
+	dir := t.TempDir()
+	var autonomous []Output
+	for _, mode := range []proto.PermissionMode{proto.PermissionModeAutonomous, proto.PermissionModeAsk, proto.PermissionModeAcceptEdits} {
+		h := mock(t, StartParams{Cwd: dir, Prompt: "work", PermissionMode: mode})
+		out := collectTurn(t, h, proto.PermissionDecisionAllow)
+		checkLifetimes(t, out, false)
+		var asks []PermissionAsk
+		var events []Output
+		for _, o := range out {
+			if ask, ok := o.(PermissionAsk); ok {
+				if ask.Subagent != nil {
+					t.Fatal(ask)
+				}
+				asks = append(asks, ask)
+			} else if _, limit := o.(Limits); !limit {
+				events = append(events, o)
+			}
+		}
+		if mode == proto.PermissionModeAutonomous {
+			if len(asks) != 0 {
+				t.Fatal(asks)
+			}
+			autonomous = events
+			continue
+		}
+		items := completedItems(events)
+		if !reflect.DeepEqual(events, autonomous) || len(asks) == 0 {
+			t.Fatal(mode, events)
+		}
+		cmd := asks[0]
+		if cmd.Access.Kind != Other || cmd.Request.ToolKind != proto.ToolKindExecute || cmd.Request.Title != "cargo test -q" || *cmd.Request.ItemID != items[2].ID {
+			t.Fatal(cmd)
+		}
+		equalJSON(t, cmd.Request.Input, `{"command":"cargo test -q"}`)
+		if mode == proto.PermissionModeAcceptEdits {
+			if len(asks) != 1 {
+				t.Fatal(asks)
+			}
+			continue
+		}
+		if len(asks) != 2 {
+			t.Fatal(asks)
+		}
+		edit := asks[1]
+		if cmd.Request.ID == edit.Request.ID || edit.Request.Title != notes || edit.Request.ToolKind != proto.ToolKindEdit || *edit.Request.ItemID != items[6].ID || !reflect.DeepEqual(edit.Access, ToolAccess{Kind: Files, Paths: []string{filepath.Join(dir, notes)}, Write: true}) {
+			t.Fatal(edit)
 		}
 	}
 }

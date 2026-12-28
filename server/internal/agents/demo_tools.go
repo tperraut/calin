@@ -16,6 +16,8 @@ import (
 	"calin/internal/text"
 )
 
+const toolTimeout = 60 * time.Second
+
 type endpoint struct{ authority, path, address string }
 
 func (e endpoint) Format(s fmt.State, _ rune) { io.WriteString(s, e.authority+"/<redacted>") }
@@ -45,7 +47,7 @@ func (a *mockAgent) call(name, title string, args obj) bool {
 	}
 	a.rpcID++
 	body := raw(obj{"jsonrpc": "2.0", "id": a.rpcID, "method": "tools/call", "params": obj{"name": name, "arguments": args}})
-	ctx, cancel := context.WithTimeout(a.ctx, 60*time.Second)
+	ctx, cancel := context.WithTimeout(a.ctx, toolTimeout)
 	defer cancel()
 	var reply string
 	var err error

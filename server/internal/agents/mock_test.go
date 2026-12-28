@@ -23,7 +23,7 @@ func mock(t *testing.T, p StartParams) *Handle {
 	}
 	t.Cleanup(h.Close)
 	n := take[NativeSession](t, h)
-	if p.Resume != nil && *p.Resume != n.ID || p.Resume == nil && n.ID != "mock-"+p.AgentID || n.Model == nil {
+	if p.Resume != nil && *p.Resume != n.ID || p.Resume == nil && n.ID != "mock-"+p.AgentID || n.Model == nil || p.Model == nil && *n.Model != "mock-1" {
 		t.Fatal(n)
 	}
 	return h
@@ -31,12 +31,19 @@ func mock(t *testing.T, p StartParams) *Handle {
 
 func collectTurn(t *testing.T, h *Handle, decision proto.PermissionDecision) []Output {
 	t.Helper()
+	return collectDeciding(t, h, func(ask PermissionAsk) Decision {
+		return Decision{RequestID: ask.Request.ID, Decision: decision, Message: new("denied")}
+	})
+}
+
+func collectDeciding(t *testing.T, h *Handle, decide func(PermissionAsk) Decision) []Output {
+	t.Helper()
 	var out []Output
 	for {
 		o := next(t, h)
 		out = append(out, o)
 		if ask, ok := o.(PermissionAsk); ok {
-			send(t, h, Decision{RequestID: ask.Request.ID, Decision: decision, Message: new("denied")})
+			send(t, h, decide(ask))
 		}
 		if _, ok := o.(TurnEnded); ok {
 			return out
@@ -59,6 +66,10 @@ func contents(out []Output) string {
 }
 
 func TestMockScript(t *testing.T) {
+	synctest.Test(t, checkMockScript)
+}
+
+func checkMockScript(t *testing.T) {
 	for _, mode := range []proto.PermissionMode{proto.PermissionModeAsk, proto.PermissionModeAcceptEdits, proto.PermissionModeAutonomous} {
 		p := StartParams{Prompt: "demo: unknown", AgentID: "lead", StartSeq: 2, PermissionMode: mode}
 		h := mock(t, p)
@@ -74,6 +85,7 @@ func TestMockScript(t *testing.T) {
 			var asks []string
 			var sub string
 			plans, items, usage, limits, ctx := 0, 0, false, false, false
+			reports := 0
 			for _, o := range turn {
 				if e, ok := o.(Event); ok {
 					if v, ok := e.Body.(*proto.EventItemStarted); ok {
@@ -96,11 +108,14 @@ func TestMockScript(t *testing.T) {
 						}
 					}
 					if v, ok := e.Body.(*proto.EventContextUsage); ok {
-						var count uint64
+						var count, used uint64
 						for _, cat := range v.Categories {
 							count += cat.Tokens
+							if cat.Kind == proto.ContextKindUsed {
+								used += cat.Tokens
+							}
 						}
-						ctx = count == v.MaxTokens && v.UsedTokens == 12300+4000*uint64(i+1)
+						ctx = !v.Estimated && len(v.Categories) >= 4 && len(v.Details) > 0 && used == v.UsedTokens && count == v.MaxTokens && v.UsedTokens == 12300+4000*uint64(i+1)
 					}
 				}
 				if a, ok := o.(PermissionAsk); ok {
@@ -122,11 +137,16 @@ func TestMockScript(t *testing.T) {
 					sub = ""
 				}
 				if w, ok := o.(Limits); ok {
+					reports++
 					limits = len(w) == 1 && w[0].Name == "five_hour" && w[0].Used == float64(12+2*i)/100 && !w[0].Refused
+					now := time.Now()
+					if !limits || w[0].ResetsAt == nil || *w[0].ResetsAt <= now.UnixMilli() || *w[0].ResetsAt > now.Add(5*time.Hour).UnixMilli() {
+						t.Fatal(w)
+					}
 				}
 			}
 			count := map[proto.PermissionMode]int{proto.PermissionModeAsk: 2, proto.PermissionModeAcceptEdits: 1, proto.PermissionModeAutonomous: 0}[mode]
-			if !slices.Equal(asks, []string{"Bash", "Edit"}[:count]) || plans != 4 || items != 6 || !usage || !limits || !ctx || sub != "" {
+			if !slices.Equal(asks, []string{"Bash", "Edit"}[:count]) || plans != 4 || items != 6 || !usage || !limits || reports != 1 || !ctx || sub != "" {
 				t.Fatal(asks, items, plans, usage, limits, ctx, sub)
 			}
 		}
@@ -150,6 +170,16 @@ func TestMockEdit(t *testing.T) {
 		}
 		h := mock(t, StartParams{Prompt: "work", Cwd: dir, PermissionMode: proto.PermissionModeAsk, Resume: new("resume")})
 		out := collectTurn(t, h, tc.decision)
+		var locations [][]string
+		items := completedItems(out)
+		for _, item := range items {
+			if tool, ok := item.Content.(*proto.ContentTool); ok {
+				locations = append(locations, tool.Locations)
+			}
+		}
+		if !reflect.DeepEqual(locations, [][]string{nil, {path}, nil, {path}}) || len(items) != 8 {
+			t.Fatal(locations)
+		}
 		found := false
 		for _, o := range out {
 			if a, ok := o.(PermissionAsk); ok && a.Request.ToolName == "Edit" {
@@ -187,6 +217,7 @@ func TestMockEdit(t *testing.T) {
 
 func TestMockQueue(t *testing.T) {
 	h := mock(t, StartParams{Prompt: "work", PermissionMode: proto.PermissionModeAsk})
+	take[InputTaken](t, h)
 	for {
 		o := next(t, h)
 		if a, ok := o.(PermissionAsk); ok {
@@ -197,6 +228,27 @@ func TestMockQueue(t *testing.T) {
 		}
 	}
 	rest := collectTurn(t, h, proto.PermissionDecisionAllow)
+	var marks []string
+	for _, o := range rest {
+		if _, ok := o.(InputTaken); ok {
+			marks = append(marks, "taken")
+		}
+		if e, ok := o.(Event); ok {
+			if v, ok := e.Body.(*proto.EventItemCompleted); ok {
+				switch c := v.Item.Content.(type) {
+				case *proto.ContentTool:
+					marks = append(marks, c.Name)
+				case *proto.ContentText:
+					marks = append(marks, "text")
+				case *proto.ContentReasoning:
+					marks = append(marks, "reasoning")
+				}
+			}
+		}
+	}
+	if strings.Join(marks, " ") != "Bash taken text Agent Edit text" {
+		t.Fatal(marks)
+	}
 	for _, item := range completedItems(rest) {
 		if item.Status == proto.ItemStatusDeclined {
 			t.Fatal(item)
@@ -210,6 +262,8 @@ func TestMockQueue(t *testing.T) {
 	if !strings.Contains(contents(out), `You asked: "later"`) {
 		t.Fatal(contents(out))
 	}
+	send(t, h, Stop{})
+	exitOK(t, h)
 }
 
 func TestMockCuts(t *testing.T) {
@@ -279,6 +333,13 @@ func TestMockVerdict(t *testing.T) {
 	if !strings.Contains(text, strings.Repeat("é", 120)+"...") || !strings.HasSuffix(text, "VERDICT: approve") {
 		t.Fatal(fmt.Sprint(text))
 	}
+	if quote("  hello \n world") != "hello" || quote("") != "" {
+		t.Fatal("short prompt")
+	}
+	repeated := "Example is one of `skip`. Verdict is one of `approve`, `changes`."
+	if got := contents(collectTurn(t, mock(t, StartParams{Prompt: repeated}), proto.PermissionDecisionAllow)); !strings.HasSuffix(got, "VERDICT: approve") {
+		t.Fatal(got)
+	}
 }
 func TestMockAfterLastTool(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -287,6 +348,8 @@ func TestMockAfterLastTool(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer h.Close()
+		take[NativeSession](t, h)
+		take[InputTaken](t, h)
 		for {
 			e, ok := next(t, h).(Event)
 			if !ok {
@@ -303,7 +366,7 @@ func TestMockAfterLastTool(t *testing.T) {
 			t.Fatal("read before turn ended")
 		}
 		take[InputTaken](t, h)
-		if !strings.Contains(contents(collectTurn(t, h, proto.PermissionDecisionAllow)), `You asked: "late"`) {
+		if out := collectTurn(t, h, proto.PermissionDecisionAllow); len(completedItems(out)) != 8 || !strings.Contains(contents(out), `You asked: "late"`) {
 			t.Fatal("no next turn")
 		}
 	})

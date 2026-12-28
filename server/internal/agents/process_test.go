@@ -349,13 +349,14 @@ func TestProcessRecordings(t *testing.T) {
 			var inputs []obj
 			var body strings.Builder
 			var prompts []string
-			var chunks [][]byte
+			var chunks []string
 			for i, line := range lines(t, "../../../fixtures/"+tc.file+".jsonl") {
 				rec := object(parse(line))
 				m := rec.child("msg")
 				if rec["dir"] == "out" {
-					fmt.Fprintf(&body, "cat \"$0.%d\"\n", len(chunks))
-					chunks = append(chunks, append(raw(m), '\n'))
+					line := string(raw(m))
+					fmt.Fprintf(&body, "printf '%%s\\n' '%s'\n", strings.ReplaceAll(line, "'", `'\''`))
+					chunks = append(chunks, line)
 					continue
 				}
 				if m.child("request")["subtype"] == "interrupt" {
@@ -385,11 +386,6 @@ func TestProcessRecordings(t *testing.T) {
 			}
 			bin := script(t, body.String())
 			dir := filepath.Dir(bin)
-			for i, b := range chunks {
-				if err := os.WriteFile(fmt.Sprintf("%s.%d", bin, i), b, 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
 			var r Runner = ClaudeRunner{Bin: bin}
 			if codex {
 				r = CodexRunner{Bin: bin, Tap: bin + ".tap"}
@@ -434,7 +430,7 @@ func TestProcessRecordings(t *testing.T) {
 				c := newClaude(dir, "claude-1")
 				var mapped []Output
 				for _, line := range chunks {
-					mapped = append(mapped, c.line(string(line)).outputs...)
+					mapped = append(mapped, c.line(line).outputs...)
 				}
 				if !reflect.DeepEqual(got, mapped) {
 					t.Fatalf("driver events differ from replay: %v vs %v", got, mapped)

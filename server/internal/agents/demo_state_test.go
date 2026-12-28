@@ -55,9 +55,41 @@ func TestDemoInterruptedDispatch(t *testing.T) {
 	checkReport(t, h, "B", "\n"+`Summary: All 2 parts are done: "A" and "B". Each child's change is in its own session.`)
 }
 
+func TestDemoInterruptedSecondDispatch(t *testing.T) {
+	url, _ := demoEndpoint(t, false)
+	h := mock(t, StartParams{Prompt: "work demo: orchestrate", ToolEndpoint: &url, PermissionMode: proto.PermissionModeAsk})
+	collectDeciding(t, h, func(a PermissionAsk) Decision {
+		d := Decision{RequestID: a.Request.ID, Decision: proto.PermissionDecisionAllow}
+		if a.Request.Title == "Dispatch work: part B" {
+			d.Decision = proto.PermissionDecisionDeny
+		}
+		return d
+	})
+	send(t, h, UserMessage("other demo: orchestrate"))
+	for {
+		if a, ok := next(t, h).(PermissionAsk); ok {
+			if a.Request.Title == "Dispatch other: part B" {
+				send(t, h, Interrupt{})
+				break
+			}
+			send(t, h, Decision{RequestID: a.Request.ID, Decision: proto.PermissionDecisionDeny})
+		}
+	}
+	collectTurn(t, h, proto.PermissionDecisionDeny)
+	checkReport(t, h, "work: part A", "\n"+`Summary: All 1 parts are done: "work: part A". Each child's change is in its own session.`)
+}
+
 func TestDemoSubject(t *testing.T) {
 	for prompt, want := range map[string]demo{
 		"ademo:demo:ask": {kind: "ask", subject: "ademo:"},
+		"Ship the health check demo: orchestrate":                                              {kind: "orchestrate", subject: "Ship the health check"},
+		"Ship the health check demo: steps demo: orchestrate":                                  {kind: "orchestrate", subject: "Ship the health check", steps: true},
+		"Two parts demo: note demo: orchestrate":                                               {kind: "orchestrate", subject: "Two parts", extra: "note"},
+		"Two parts demo: question demo: orchestrate":                                           {kind: "orchestrate", subject: "Two parts", extra: "question"},
+		`[Calin] Report from child session "Ship it: part A" (review) Done. demo: orchestrate`: {kind: "report", subject: "Ship it: part A"},
+		`[Calin] Note from child session "Docs" (id 01X) Half way.`:                            {kind: "child_note", subject: "Docs"},
+		"Fix the login test": {},
+		"demo: juggle":       {},
 		"plan demo: steps demo: question demo: orchestrate":                                     {kind: "orchestrate", subject: "plan", steps: true, extra: "question"},
 		"[Calin] The user answered:   Postgres ":                                                {kind: "answer", subject: "Postgres"},
 		`[Calin] Question from "Two parts: part B" (session 01X) demo: ask`:                     {kind: "question", subject: "Two parts: part B"},
