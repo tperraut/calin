@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,8 +38,11 @@ type ratePause struct {
 func (p *ratePause) active() bool { return p != nil && !time.Now().After(p.until) }
 
 func windowPause(w git.RateWindow) *ratePause {
-	wait := max(time.Until(time.UnixMilli(w.ResetsAt)), 0)
-	return &ratePause{time.Now().Add(wait).Add(5 * time.Second), &w.Remaining, &w.Limit}
+	const margin = 5 * time.Second
+	now := time.Now()
+	wait := max(time.UnixMilli(w.ResetsAt).Sub(now), 0)
+	wait = min(wait, math.MaxInt64-margin)
+	return &ratePause{now.Add(wait + margin), &w.Remaining, &w.Limit}
 }
 
 func (b *githubBudget) failed(reason string) {

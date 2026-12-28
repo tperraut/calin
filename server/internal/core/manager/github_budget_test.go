@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"math"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -81,4 +82,16 @@ func (b *githubBudget) expire() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.pause, b.stretch = nil, nil
+}
+
+func TestRateWindowBounds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		for reset, want := range map[int64]time.Duration{math.MinInt64: 5 * time.Second, math.MaxInt64: math.MaxInt64, now.UnixMilli() + 1234: 6234 * time.Millisecond} {
+			p := windowPause(git.RateWindow{ResetsAt: reset})
+			equal(t, p.until.UnixMilli(), now.Add(want).UnixMilli())
+			equal(t, p.active(), true)
+		}
+		equal(t, backoff(math.MaxInt64, 70), 30*time.Minute)
+	})
 }

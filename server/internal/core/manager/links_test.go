@@ -234,3 +234,61 @@ func TestBranchLink(t *testing.T) {
 	equal(t, f.m.hasDriver(id), false)
 	equal(t, len(gh.calls("")), 0)
 }
+
+func TestQueuedLinkOwnsItsArguments(t *testing.T) {
+	f, repo, id := issueSession(t)
+	before := f.log(id)
+	agent, cause, branch := leadIn(t, before), before[len(before)-1].ID, "branch"
+	link := proto.WorkLink{SessionID: id, RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: 5, URL: listedPull(5, proto.PullRequestStateOpen).URL, Title: "title", Origin: proto.LinkOriginOpened, Branch: &branch, LinkedAt: nowMS()}
+	release := make(chan struct{})
+	check(t, f.m.notify(id, "hold driver", func(*driver) error { <-release; return nil }))
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	_, err := f.m.recordLink(ctx, link, &agent, &cause)
+	agent, cause, branch = "reused", "reused", "reused"
+	close(release)
+	equal(t, err, context.Canceled)
+	events := f.untilLabel(id, uint64(len(before)), "work_linked")
+	wantLabels(t, events, "work_linked")
+	equal(t, *events[0].AgentID, leadIn(t, before))
+	equal(t, *events[0].ParentID, before[len(before)-1].ID)
+	equal(t, *events[0].Body.(*proto.EventWorkLinked).Link.Branch, "branch")
+}
+
+func TestImportedGitHubMethods(t *testing.T) {
+	f, repo, id := issueSession(t)
+	linked := itemRef(repo, proto.WorkKindPullRequest, 5)
+	_, err := f.m.Link(f.ctx, id, linked)
+	check(t, err)
+	impact, err := f.m.StartImpactReport(f.ctx, repo.ID, 6, nil)
+	check(t, err)
+	reportID := impact.Session.ID
+	f.until(reportID, 0, proto.SessionStatusReview)
+	agent := core.AgentRef{SessionID: id, AgentID: leadIn(t, f.log(id))}
+	head, reportHead := f.head(id), f.head(reportID)
+	f.shutdown()
+	for _, s := range []string{id, reportID} {
+		writeFile(t, core.NewHome(f.dir).SessionDir(s), "imported.json", "{}")
+	}
+	gh := newWorkGH(t)
+	f = f.restart(options{config: gh.config})
+	const reason = "this task was imported from the Rust server: it can only be read here"
+	_, err = f.m.AgentLinkPullRequest(f.ctx, agent, ReviewTarget{Repo: "api", Number: 6})
+	refused(t, err, core.Conflict, reason)
+	_, err = f.m.Link(f.ctx, id, itemRef(repo, proto.WorkKindPullRequest, 6))
+	refused(t, err, core.Conflict, reason)
+	refused(t, f.m.Unlink(f.ctx, id, linked), core.Conflict, reason)
+	_, err = f.m.SendFailingCI(f.ctx, repo.ID, 5, &id)
+	refused(t, err, core.Conflict, reason)
+	links, err := f.m.Links(f.ctx, store.LinkFilter{SessionID: &id})
+	check(t, err)
+	equal(t, len(links), 2)
+	equal(t, f.cards(id)[0].Number, uint32(5))
+	report, err := f.m.ImpactReport(f.ctx, reportID)
+	check(t, err)
+	equal(t, report.Number, uint32(6))
+	equal(t, f.head(id), head)
+	equal(t, f.head(reportID), reportHead)
+	equal(t, f.m.hasDriver(id) || f.m.hasDriver(reportID), false)
+	equal(t, len(gh.calls("")), 0)
+}

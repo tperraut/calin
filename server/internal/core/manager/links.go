@@ -113,6 +113,13 @@ func (m *Manager) linked(ctx context.Context, id string, item proto.WorkRef) (*p
 }
 
 func (m *Manager) recordLink(ctx context.Context, link proto.WorkLink, agent, cause *string) (*proto.WorkLink, error) {
+	clone := func(s *string) *string {
+		if s == nil {
+			return nil
+		}
+		return new(*s)
+	}
+	link.Branch, agent, cause = clone(link.Branch), clone(agent), clone(cause)
 	return ask(ctx, m, link.SessionID, func(d *driver) (*proto.WorkLink, error) { return d.recordLink(link, agent, cause) })
 }
 

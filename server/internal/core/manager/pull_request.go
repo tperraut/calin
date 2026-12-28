@@ -3,7 +3,6 @@ package manager
 import (
 	"context"
 	"slices"
-	"sync"
 	"time"
 
 	"calin/internal/git"
@@ -66,34 +65,47 @@ func (m *Manager) PullRequestPage(ctx context.Context, id string, n uint32) (pro
 	if err != nil {
 		return proto.PullRequestDetail{}, err
 	}
-	var methods []proto.MergeMethod
-	var threads []proto.ReviewThread
-	var threadsErr error
-	var wg sync.WaitGroup
-	wg.Go(func() { methods = m.mergeMethods(ctx, a) })
-	wg.Go(func() { threads, threadsErr = m.github.ReviewThreads(ctx, a.dir, n) })
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(m.background.ctx, cancel)()
+	methods := pageRead(m.background, func() ([]proto.MergeMethod, error) { return m.mergeMethods(ctx, a) })
+	threads := pageRead(m.background, func() ([]proto.ReviewThread, error) { return m.github.ReviewThreads(ctx, a.dir, n) })
 	detail, err := m.PullRequestDetail(ctx, id, n)
-	wg.Wait()
-	detail.AllowedMergeMethods = methods
-	if threadsErr != nil {
-		detail.ReviewThreadsProblem = new("The line comments could not be read.")
+	if allowed, ok := <-methods; ok {
+		detail.AllowedMergeMethods = allowed
+	}
+	if reviews, ok := <-threads; ok {
+		detail.ReviewThreads = reviews
 	} else {
-		detail.ReviewThreads = threads
+		detail.ReviewThreadsProblem = new("The line comments could not be read.")
 	}
 	return detail, err
 }
 
-func (m *Manager) mergeMethods(ctx context.Context, a askedRepo) []proto.MergeMethod {
+func pageRead[T any](tasks *background, read func() (T, error)) <-chan T {
+	answer := make(chan T, 1)
+	if !tasks.start(func(context.Context) {
+		defer close(answer)
+		if result, err := read(); err == nil {
+			answer <- result
+		}
+	}) {
+		close(answer)
+	}
+	return answer
+}
+
+func (m *Manager) mergeMethods(ctx context.Context, a askedRepo) ([]proto.MergeMethod, error) {
 	r := m.board.repo(a.repo.ID)
 	r.methodsRead.Lock()
 	defer r.methodsRead.Unlock()
 	if r.methods.young(5 * time.Minute) {
-		return slices.Clone(r.methods.items)
+		return slices.Clone(r.methods.items), nil
 	}
 	methods, err := m.github.MergeMethods(ctx, a.dir)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	r.methods = &fetched[[]proto.MergeMethod]{time.Now(), slices.Clone(methods)}
-	return methods
+	return methods, nil
 }

@@ -573,3 +573,33 @@ func TestGitHubDiff(t *testing.T) {
 	equal(t, diff.Files[0].Removed, uint32(1))
 	equal(t, gh.calls("pr diff"), []string{"api|pr diff 12 --color=never"})
 }
+
+func TestRepoReadPanic(t *testing.T) {
+	f := newFixture(t)
+	repos := []askedRepo{{dir: "one"}, {dir: "two"}}
+	answers, err := eachRepo(f.ctx, f.m, repos, func(_ context.Context, a askedRepo) (string, error) {
+		if a.dir == "one" {
+			panic("no result")
+		}
+		return a.dir, nil
+	})
+	check(t, err)
+	refused(t, answers[0].err, core.Conflict, "GitHub could not be asked")
+	check(t, answers[1].err)
+	equal(t, answers[1].value, "two")
+	equal(t, len(f.m.githubSlots), 0)
+}
+
+func TestPageReadPanic(t *testing.T) {
+	f := newFixture(t)
+	for _, read := range []func() ([]proto.ReviewThread, error){
+		func() ([]proto.ReviewThread, error) { panic("missing review threads") },
+		func() ([]proto.ReviewThread, error) { return nil, conflict("unavailable") },
+	} {
+		_, ok := <-pageRead(f.m.background, read)
+		equal(t, ok, false)
+	}
+	threads, ok := <-pageRead(f.m.background, func() ([]proto.ReviewThread, error) { return nil, nil })
+	equal(t, ok, true)
+	equal(t, len(threads), 0)
+}

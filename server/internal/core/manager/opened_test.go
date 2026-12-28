@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -449,4 +450,26 @@ func (o *openedChecks) pending() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.since != nil || o.retrySince != nil
+}
+
+type panicOnDone struct{ context.Context }
+
+func (panicOnDone) Done() <-chan struct{} { panic("failed pull request read") }
+
+func TestOpenedReadPanic(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.tree(time.Hour)
+	f.m.opened.owe(nowMS())
+	done := make(chan struct{})
+	if !f.m.background.start(func(ctx context.Context) {
+		defer close(done)
+		f.m.checkOpened(panicOnDone{ctx})
+	}) {
+		t.Fatal("manager shut down")
+	}
+	<-done
+	equal(t, f.m.opened.pending(), true)
+	f.retryOpened()
+	equal(t, f.m.opened.pending(), false)
+	equal(t, len(gh.calls(myPulls)), 1)
 }

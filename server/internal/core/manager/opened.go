@@ -136,12 +136,20 @@ func (m *Manager) checkOpened(ctx context.Context) {
 	checks.reading.Lock()
 	defer checks.reading.Unlock()
 	checks.waiting.Store(false)
+	var outstanding *int64
+	defer func() {
+		if outstanding != nil {
+			checks.retry(*outstanding, m.config.PullRequestPoll)
+		}
+	}()
 	for ctx.Err() == nil && m.budget.mayAsk() {
 		since := checks.take()
 		if since == nil {
 			return
 		}
+		outstanding = since
 		retry, asked, err := m.linkOpenedSince(ctx, *since)
+		outstanding = nil
 		switch {
 		case err != nil:
 			slog.Debug("could not look for the pull requests agents opened", "err", err)
