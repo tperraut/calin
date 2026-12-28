@@ -29,10 +29,6 @@ type intervals map[string][]interval
 // readIntervals gets each session's statuses as one text, "+" before the time of an active one: a
 // long-lived task has thousands, and handing them over from SQLite costs more than reading them.
 func readIntervals(db *database, of scope, id ...string) (intervals, error) {
-	args := make([]value, len(id))
-	for i := range id {
-		args[i] = text(id[i])
-	}
 	all := make(intervals)
 	var invalid error
 	err := db.query(`SELECT session_id, group_concat(iif(status IN ('preparing', 'running'), '+', '') || ts, ' ' ORDER BY seq) 
@@ -48,7 +44,7 @@ func readIntervals(db *database, of scope, id ...string) (intervals, error) {
 		}
 		all[r.text(0)] = spans
 		return true
-	}, args...)
+	}, texts(id)...)
 	return all, cmp.Or(invalid, err)
 }
 

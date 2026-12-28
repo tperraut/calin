@@ -17,6 +17,14 @@ type value = driver.Value
 
 func text[S ~string | ~[]byte](s S) value { return string(s) }
 
+func texts(all []string) []value {
+	args := make([]value, len(all))
+	for i := range all {
+		args[i] = text(all[i])
+	}
+	return args
+}
+
 func integer[N ~int | ~int64 | ~uint32 | ~uint64](n N) value { return int64(n) }
 
 func double(f float64) value { return f }

@@ -32,14 +32,10 @@ const sessionColumns = `id, title, prompt, status, runner, branch, parent_sessio
      automation_id, model, archived, 
      (SELECT CASE WHEN COUNT(*) = COUNT(u.display_cost) THEN COALESCE(SUM(u.display_cost), 0.0) 
                   ELSE 0.0 END FROM display_usage u WHERE u.session_id = sessions.id), 
-     (SELECT COALESCE(SUM(a.tokens_in + a.tokens_out), 0) FROM agents a 
-      WHERE a.session_id = sessions.id), 
      wait_reason, 
      EXISTS (SELECT 1 FROM questions q WHERE q.session_id = sessions.id AND q.answered = 0), 
      EXISTS (SELECT 1 FROM permissions p WHERE p.session_id = sessions.id AND p.resolved = 0), 
-     pinned, effort, role, auto_resume, advisor, 
-     EXISTS (SELECT 1 FROM agents a WHERE a.session_id = sessions.id 
-             AND a.kind = 'subagent' AND a.status = 'running'), selected_model, (SELECT 1 FROM imported WHERE id=sessions.id)`
+     pinned, effort, role, auto_resume, advisor, selected_model, (SELECT 1 FROM imported WHERE id=sessions.id)`
 
 const agentColumns = `id, session_id, parent_agent_id, kind, role, runner, model, status, 
      cost_usd, tokens_in, tokens_out, native_session_id, effort, team_role`
@@ -161,16 +157,37 @@ func logOffset(db *database, sessionID string, seq uint64) (offset int64, found 
 	return offset, found, err
 }
 
-// readSession is nil for an unknown session.
-func readSession(db *database, sessionID string) (*proto.Session, error) {
-	var s *proto.Session
-	_, err := db.queryOne("SELECT "+sessionColumns+" FROM sessions WHERE id = ?1", func(r *row) {
-		found := sessionFromRow(r)
-		s = &found
-	}, text(sessionID))
-	if s == nil || err != nil {
+// agentWork is what the agents of one session add up to.
+type agentWork struct {
+	tokens uint64
+	// background is true while a subagent runs.
+	background bool
+}
+
+// querySessions reads the sessions the clauses select, which must all be in the scope.
+func querySessions(db *database, of scope, clauses string, id ...string) ([]proto.Session, error) {
+	args := texts(id)
+	work := make(map[string]agentWork)
+	// The "+" stops SQLite from grouping through agents_by_session, which looks up every agent on its own.
+	err := db.query(`SELECT session_id, SUM(tokens_in + tokens_out), MAX(kind = 'subagent' AND status = 'running') 
+         FROM agents `+string(of)+" GROUP BY +session_id", func(r *row) bool {
+		work[r.text(0)] = agentWork{r.unsigned(1), r.boolean(2)}
+		return true
+	}, args...)
+	if err != nil {
 		return nil, err
 	}
+	return queryAll(db, "SELECT "+sessionColumns+" FROM sessions "+clauses,
+		func(r *row) proto.Session { return sessionFromRow(r, work[r.text(0)]) }, args...)
+}
+
+// readSession is nil for an unknown session.
+func readSession(db *database, sessionID string) (*proto.Session, error) {
+	found, err := querySessions(db, ofSession, "WHERE id = ?1", sessionID)
+	if len(found) == 0 || err != nil {
+		return nil, err
+	}
+	s := &found[0]
 	repos, err := sessionRepos(db, sessionID)
 	if err != nil {
 		return nil, err
@@ -195,8 +212,7 @@ func readSession(db *database, sessionID string) (*proto.Session, error) {
 		s.ActiveTime = &own
 		return s, nil
 	}
-	children, err := queryAll(db, "SELECT "+sessionColumns+
-		" FROM sessions WHERE root_session_id = ?1 AND id != ?1", sessionFromRow, text(sessionID))
+	children, err := querySessions(db, ofTree, "WHERE root_session_id = ?1 AND id != ?1", sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -254,8 +270,7 @@ func shipped(s *proto.Session, link *proto.WorkLink) bool {
 // readSessions lists every session, newest first, with one query per table rather than one per
 // session.
 func readSessions(db *database) ([]proto.Session, error) {
-	sessions, err := queryAll(db,
-		"SELECT "+sessionColumns+" FROM sessions ORDER BY created_at DESC, id DESC", sessionFromRow)
+	sessions, err := querySessions(db, ofEverySession, "ORDER BY created_at DESC, id DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -468,15 +483,15 @@ func pullRequestAt(r *row, at int) proto.PullRequest {
 	}
 }
 
-func sessionFromRow(r *row) proto.Session {
+func sessionFromRow(r *row, work agentWork) proto.Session {
 	status := proto.SessionStatus(r.text(3))
-	reason := r.optionalText(19)
+	reason := r.optionalText(18)
 	if reason == nil {
 		reason = new(string)
 	}
 	attention := ownAttention(status, *reason,
-		openWork{question: r.boolean(20), permission: r.boolean(21), background: r.boolean(27)})
-	imported := r.optionalBoolean(29)
+		openWork{question: r.boolean(19), permission: r.boolean(20), background: work.background})
+	imported := r.optionalBoolean(27)
 	if imported != nil {
 		attention = proto.AttentionDone
 	}
@@ -498,13 +513,13 @@ func sessionFromRow(r *row) proto.Session {
 		AutomationID:    r.optionalText(14),
 		Model:           r.optionalText(15),
 		Archived:        r.boolean(16),
-		Usage:           &proto.SessionUsage{CostUSD: r.double(17), Tokens: r.unsigned(18)},
-		Pinned:          r.boolean(22),
-		Effort:          optionalWireName[proto.Effort](r, 23),
-		Role:            r.optionalText(24),
-		AutoResume:      r.optionalBoolean(25),
-		Advisor:         r.optionalBoolean(26),
-		SelectedModel:   r.optionalText(28),
+		Usage:           &proto.SessionUsage{CostUSD: r.double(17), Tokens: work.tokens},
+		Pinned:          r.boolean(21),
+		Effort:          optionalWireName[proto.Effort](r, 22),
+		Role:            r.optionalText(23),
+		AutoResume:      r.optionalBoolean(24),
+		Advisor:         r.optionalBoolean(25),
+		SelectedModel:   r.optionalText(26),
 		Imported:        imported,
 		Attention:       &attention,
 	}

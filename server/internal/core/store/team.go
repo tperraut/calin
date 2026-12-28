@@ -31,8 +31,7 @@ func readTeam(db *database, sessionID string, cost TeamCost) ([]proto.TeamMember
 	if root == nil {
 		return nil, core.SessionNotFound(sessionID)
 	}
-	sessions, err := queryAll(db, "SELECT "+sessionColumns+` FROM sessions WHERE root_session_id = ?1 
-         ORDER BY id != ?1, created_at, id`, sessionFromRow, text(*root))
+	sessions, err := querySessions(db, ofTree, "WHERE root_session_id = ?1 ORDER BY id != ?1, created_at, id", *root)
 	if err != nil {
 		return nil, err
 	}
