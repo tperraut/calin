@@ -1,0 +1,14 @@
+machine::tests::meminfo_counts_what_is_not_available_as_used	ported	server.TestMeminfo
+machine::tests::ps_shares_of_one_core_become_a_share_of_the_machine	ported	server.TestPSCPU
+machine::tests::stat_leaves_idle_and_waiting_out_of_the_busy_time	ported	server.TestCPUStat
+machine::tests::the_percent_is_the_busy_share_between_two_samples	ported	server.TestPercentBetween
+machine::tests::this_machine_can_be_read	ported	server.TestMachine
+machine::tests::vm_stat_adds_application_wired_and_compressed_pages	ported	server.TestVMStat
+memory::tests::a_kernel_thread_counts_zero_and_junk_is_refused	ported	server.TestStatus
+memory::tests::a_process_counts_its_share_of_shared_pages_or_else_its_resident_memory	ported	server.TestProportional
+memory::tests::a_read_is_reused_for_a_few_seconds	ported	server.TestProcessMemory
+memory::tests::descendants_add_children_and_grandchildren_but_not_the_root	ported	server.TestPS
+memory::tests::linux_reads_this_very_process_and_the_child_it_started	ported	server.TestProcessMemory
+memory::tests::ps_output_is_read_line_by_line	ported	server.TestPS
+memory::tests::status_gives_the_parent_and_the_resident_bytes	ported	server.TestStatus
+memory::tests::the_server_is_read_from_the_table_by_its_pid	ported	server.TestPS
