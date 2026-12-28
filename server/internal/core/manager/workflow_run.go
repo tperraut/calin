@@ -5,7 +5,10 @@ import "calin/internal/proto"
 // workflowState is the workflow run of a session. CreateSession refuses a workflow until runs are
 // ported, so no session has one: every answer here is that of a session without a run. The port of
 // `driver/run.rs` and `work_budget.rs` replaces this file.
-type workflowState struct{}
+type workflowState struct {
+	// reservedLead is the id kept for the next lead; empty when none is.
+	reservedLead string
+}
 
 // results are the steps the run's background work reports, each to be recorded by the driver.
 func (workflowState) results() <-chan func(*driver) error { return nil }
@@ -26,9 +29,14 @@ func (workflowState) holdsLead() bool { return false }
 func (workflowState) takeFlush() bool { return false }
 
 // reserveLead is the id the next lead gets: a run may have fixed it before that agent starts.
-func (workflowState) reserveLead(next func() string) string { return next() }
+func (w *workflowState) reserveLead(next func() string) string {
+	if w.reservedLead == "" {
+		w.reservedLead = next()
+	}
+	return w.reservedLead
+}
 
-func (workflowState) forgetReservedLead() {}
+func (w *workflowState) forgetReservedLead() { w.reservedLead = "" }
 
 // leadSaid and captureLead keep the lead's result for its node.
 func (workflowState) leadSaid(string) {}
