@@ -1,0 +1,76 @@
+package proto
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+)
+
+// Message is any wire type: a pointer to a struct, an enum or a variant of a union.
+type Message interface {
+	encode(*encoder)
+}
+
+type decodable interface {
+	decode(*decoder)
+}
+
+// Marshal returns the JSON of m, byte for byte what serde_json writes for the Rust type.
+func Marshal(m Message) ([]byte, error) {
+	return Append(nil, m)
+}
+
+// Append appends the JSON of m to b.
+func Append(b []byte, m Message) ([]byte, error) {
+	e := encoder{buf: b}
+	m.encode(&e)
+	return e.buf, e.err
+}
+
+// Unmarshal reads one JSON text as the wire type T, a union included. Its error is a
+// [*DecodeError].
+//
+// encoding/json/v2 works on wire types too, except for a union that is not a field of one.
+func Unmarshal[T any](data []byte) (T, error) {
+	var v T
+	d := newDecoder(data)
+	defer d.release()
+	if into, ok := any(&v).(decodable); ok {
+		into.decode(d)
+	} else if !decodeUnion(&v, d) {
+		panic(fmt.Sprintf("proto: %T is not a wire type", v))
+	}
+	d.end()
+	if d.err != nil {
+		var zero T
+		return zero, d.err
+	}
+	return v, nil
+}
+
+func marshalTo(enc *jsontext.Encoder, m Message) error {
+	b, err := Append(enc.AvailableBuffer(), m)
+	if err != nil {
+		return err
+	}
+	return enc.WriteValue(b)
+}
+
+func unmarshalFrom(dec *jsontext.Decoder, v decodable) error {
+	raw, err := dec.ReadValue()
+	if err != nil {
+		return err
+	}
+	d := newDecoder(raw)
+	defer d.release()
+	v.decode(d)
+	if d.err != nil {
+		return d.err
+	}
+	return nil
+}
+
+var (
+	_ json.MarshalerTo     = Event{}
+	_ json.UnmarshalerFrom = (*Event)(nil)
+)
