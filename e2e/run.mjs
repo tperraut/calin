@@ -2754,6 +2754,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the phone console is clean", phone.errors.length === 0, JSON.stringify(phone.errors).slice(0, 300));
 
   // ---- The home repo's pull (workspace spec, section 8): in dry run the status is made up, with no remote.
+  // A repo whose clone knows two branches of `origin`, and has neither checked out.
+  const rebased = await repo("base-svc", { "README.md": "# base\n" });
+  const baseGit = (...args) => execFileSync("git", ["-C", rebased.path, ...args], { encoding: "utf8" }).trim();
+  baseGit("remote", "add", "origin", "https://example.invalid/base-svc.git");
+  baseGit("update-ref", "refs/remotes/origin/main", "HEAD");
+  baseGit("checkout", "-q", "-b", "feature");
+  const nextTip = baseGit("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "next");
+  baseGit("update-ref", "refs/remotes/origin/next", nextTip);
+  baseGit("remote", "set-head", "origin", "main");
   const homeRepo = await repo("home", {
     "README.md": "# home\n",
     ".calin/workflows/verbose.yaml": `
@@ -2798,12 +2807,38 @@ edges:
   await homePull.page.getByRole("button", { name: "Save", exact: true }).click();
   await homePull.page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
   check("the home repo's pull page is clean", homePull.errors.length === 0, JSON.stringify(homePull.errors).slice(0, 300));
+
+  // ---- A repo's default branch (workspace spec, section 6), of a repo no repos.yaml declares.
+  const changeBase = (on) => on.getByRole("button", { name: "Change the base of base-svc" });
+  const basePicker = (on) => on.getByRole("combobox", { name: "Base of base-svc" });
+  await homePull.page.reload();
+  await changeBase(homePull.page).click();
+  await basePicker(homePull.page).locator("option", { hasText: "next" }).waitFor({ state: "attached", timeout: 10000 });
+  check("the base editor starts on the base the repo has", (await basePicker(homePull.page).inputValue()) === "main");
+  await basePicker(homePull.page).selectOption("next");
+  await homePull.page.getByText("This changes Calin's clone").scrollIntoViewIfNeeded();
+  await homePull.shot("repo-base");
+  await homePull.page.getByRole("button", { name: "Save base" }).click();
+  await homePull.page.getByRole("status").filter({ hasText: "The base of base-svc is next." }).waitFor({ timeout: 10000 });
+  const baseTask = await startTask("Work from the new base", [rebased]);
+  await settled(baseTask, "review");
+  const startedAt = (await api("GET", `/sessions/${baseTask}`)).body.repos[0].base_ref;
+  check("a new task starts from the base, not from what the clone has checked out", startedAt === nextTip, `${startedAt}, expected ${nextTip}`);
   const pullPhone = await open(PHONE, "home-pull-phone");
   current = pullPhone;
   await pullPhone.page.goto(`${base}/settings/projects`);
   await pullPhone.page.getByRole("button", { name: "Pull now" }).waitFor({ timeout: 15000 });
   await pullPhone.shot("home-pull");
   check("the pull status does not scroll sideways on a phone", !(await overflows(pullPhone.page)));
+  await changeBase(pullPhone.page).click();
+  await basePicker(pullPhone.page).locator("option", { hasText: "next" }).waitFor({ state: "attached", timeout: 10000 });
+  await pullPhone.page.getByText("This changes Calin's clone").scrollIntoViewIfNeeded();
+  await pullPhone.shot("repo-base");
+  check("the base editor does not scroll sideways on a phone", !(await overflows(pullPhone.page)));
+  const small = await pullPhone.page.getByRole("button", { name: /^(Save base|Refresh from GitHub|Cancel|Change the base of base-svc)$/ }).evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 44).length);
+  check("its buttons are touch targets on a phone", small === 0, String(small));
+  await pullPhone.page.getByRole("button", { name: "Refresh from GitHub" }).click();
+  await pullPhone.page.getByRole("status").filter({ hasText: "The base of base-svc is" }).waitFor({ timeout: 10000 });
   check("the phone pull page is clean", pullPhone.errors.length === 0, JSON.stringify(pullPhone.errors).slice(0, 300));
 
   // ---- Scheduled tasks (integrations spec, section 3). The home pull's two pages are reused: the
