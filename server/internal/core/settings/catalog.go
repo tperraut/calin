@@ -60,10 +60,14 @@ func plugins(claude string) []location {
 		return nil
 	}
 	data, err := readLimit(filepath.Join(dir, "installed_plugins.json"), 1<<20)
+	if err != nil {
+		return nil
+	}
+	value, err := proto.Canonical(data)
 	var file struct {
 		Plugins map[string]jsontext.Value `json:"plugins"`
 	}
-	if err != nil || json.Unmarshal(data, &file) != nil {
+	if err != nil || json.Unmarshal(value, &file) != nil {
 		return nil
 	}
 	var result []location

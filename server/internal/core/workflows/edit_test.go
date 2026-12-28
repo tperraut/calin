@@ -20,6 +20,26 @@ edges:
   - { from: work.done, to: ok }
 `
 
+func TestSaveValidationMessages(t *testing.T) {
+	if err := CheckedID("quick"); !core.IsKind(err, core.Invalid) || err.Error() != "\"quick\" cannot name a workflow file: use lowercase letters, digits, `-` and `_`, not `quick`" {
+		t.Fatal(err)
+	}
+	if err := CheckedID("ok"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RefuseInvalid("ok", draftYAML); err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.ReplaceAll(draftYAML, "{{task}}", "")
+	var messages []string
+	for _, p := range ProblemsOf("bad", bad) {
+		messages = append(messages, p.Message)
+	}
+	if err := RefuseInvalid("bad", bad); !core.IsKind(err, core.Invalid) || err.Error() != "the workflow does not validate:\n"+strings.Join(messages, "\n") {
+		t.Fatal(err)
+	}
+}
+
 func TestIdsAreFileNamesAndNeverQuick(t *testing.T) {
 	for _, s := range []string{strings.Repeat("x", 64), "review", "a1", "fix-and-test", "x_y", "1"} {
 		if !IsID(s) {

@@ -156,6 +156,18 @@ func TestPlugin(t *testing.T) {
 		t.Fatal(l)
 	}
 }
+func TestPluginJSONUsesValueSemantics(t *testing.T) {
+	r := roots(t)
+	base := r.ClaudeDir + "/plugins"
+	put(t, base+"/commands/help.md", front("help"))
+	for field, want := range map[string]int{`"x":1e999`: 0, `"plugins":{}`: 1} {
+		put(t, base+"/installed_plugins.json", fmt.Sprintf(`{%s,"plugins":{"tools@market":[{"installPath":%q}]}}`, field, base))
+		if got := r.Read(); len(got) != want {
+			t.Errorf("%s gave %v", field, got)
+		}
+	}
+}
+
 func TestBadPlugin(t *testing.T) {
 	r := roots(t)
 	base := r.ClaudeDir + "/plugins"

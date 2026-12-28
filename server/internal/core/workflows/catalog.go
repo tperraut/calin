@@ -43,7 +43,10 @@ func (c *Catalog) Reload(home *string) {
 	defer c.mu.Unlock()
 	c.dir = ""
 	if home != nil {
-		c.dir = filepath.Join(*home, Dir)
+		c.dir = Dir
+		if *home != "" {
+			c.dir = *home + "/" + Dir
+		}
 	}
 	c.stamps, c.loaded = nil, nil
 }
@@ -91,7 +94,7 @@ func (c *Catalog) current() map[string]loaded {
 		if ext != ".yaml" && ext != ".yml" || name == ext || !utf8.ValidString(name) {
 			continue
 		}
-		meta, err := os.Stat(filepath.Join(c.dir, name))
+		meta, err := os.Stat(c.dir + "/" + name)
 		if err == nil && meta.Mode().IsRegular() {
 			stamps = append(stamps, stamp{name, meta.ModTime(), meta.Size()})
 		}
@@ -124,7 +127,7 @@ func read(dir, id string, s stamp) loaded {
 	if s.size > MaxYAMLBytes {
 		return loaded{problem: fmt.Sprintf("the file is larger than %d bytes, which no workflow is", MaxYAMLBytes)}
 	}
-	data, err := os.ReadFile(filepath.Join(dir, s.name))
+	data, err := os.ReadFile(dir + "/" + s.name)
 	if err != nil {
 		return loaded{problem: "the file cannot be read: " + text.OSError(err)}
 	}

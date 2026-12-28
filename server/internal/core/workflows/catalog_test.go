@@ -14,6 +14,18 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
+func TestCatalogResolvesLinksBeforeParents(t *testing.T) {
+	c, home := catalog(t, "linked.yaml")
+	path := t.TempDir() + "/link"
+	if err := os.Symlink(filepath.Join(home, ".calin"), path); err != nil {
+		t.Fatal(err)
+	}
+	c.Reload(new(path + "/.."))
+	if got := ids(c.List()); got != "quick,linked" {
+		t.Fatal(got)
+	}
+}
+
 const valid = `
 version: 1
 name: Implement and test

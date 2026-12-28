@@ -1,10 +1,13 @@
 package workflows
 
 import (
+	"regexp"
+	"strings"
+
 	"calin/internal/core"
 	"calin/internal/proto"
+	"calin/internal/text"
 	"calin/internal/workflow"
-	"regexp"
 )
 
 const MaxYAMLBytes = 1 << 20
@@ -12,6 +15,25 @@ const MaxYAMLBytes = 1 << 20
 var fileID = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
 
 func IsID(id string) bool { return id != Quick && fileID.MatchString(id) }
+
+func CheckedID(id string) error {
+	if !IsID(id) {
+		return core.Errorf(core.Invalid, "%s cannot name a workflow file: use lowercase letters, digits, `-` and `_`, not `quick`", text.Quote(id))
+	}
+	return nil
+}
+
+func RefuseInvalid(id, yaml string) error {
+	problems := ProblemsOf(id, yaml)
+	if len(problems) == 0 {
+		return nil
+	}
+	lines := make([]string, len(problems))
+	for i, problem := range problems {
+		lines[i] = problem.Message
+	}
+	return core.Errorf(core.Invalid, "the workflow does not validate:\n%s", strings.Join(lines, "\n"))
+}
 
 func ProblemsOf(id, yaml string) []proto.WorkflowProblem {
 	_, problems := workflow.Parse(id, yaml)

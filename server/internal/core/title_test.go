@@ -1,9 +1,27 @@
 package core
 
 import (
+	"encoding/json/v2"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestRustTitles(t *testing.T) {
+	b, err := os.ReadFile("testdata/title.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	if err := json.Unmarshal(b, &titles); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{DefaultTitle("\n  Fix the bug  \nmore detail"), DefaultTitle(strings.Repeat("é", 200)), Excerpt(strings.Repeat("é", 81))}
+	if !slices.Equal(got, titles) {
+		t.Fatal(got)
+	}
+}
 
 func TestTheTitleIsTheFirstLineOfThePrompt(t *testing.T) {
 	for prompt, want := range map[string]string{
