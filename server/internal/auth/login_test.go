@@ -89,10 +89,11 @@ func TestSignedClaims(t *testing.T) {
 			}
 		}})
 		result, e := h.login(t, netip.AddrFrom4([4]byte{10, 0, 0, byte(i)}))
-		if e == nil {
+		if tc.want == "alice@example.com" || tc.want == "sub:listed" {
+			noErr(t, e)
 			equal(t, result.Identity.String(), tc.want)
 		} else {
-			check(t, strings.Contains(e.Error(), tc.want), e, tc.want)
+			check(t, e != nil && strings.Contains(e.Error(), tc.want), e, tc.want)
 		}
 	}
 }
@@ -161,9 +162,10 @@ func TestRefresh(t *testing.T) {
 	noErr(t, e)
 	equal(t, h.keys.Load(), int32(3))
 	h = newProvider(t, false, false)
-	h.mode.Store(&behavior{publish: func(k obj) obj { return modified(k, "use", "enc") }})
+	badKeys := encode(obj{"keys": []obj{modified(h.jwk(), "use", "enc"), modified(h.jwk(), "kid", nil)}})
+	h.mode.Store(&behavior{endpoint: "keys", status: 200, body: string(badKeys)})
 	_, e = h.login(t, local)
-	check(t, strings.Contains(fmt.Sprint(e), "does not publish"))
+	equal(t, fmt.Sprint(e), `the ID token was refused: it names the signing key "key-1", which the provider does not publish`)
 }
 
 func TestReplay(t *testing.T) {
@@ -243,16 +245,24 @@ func TestProviderFailures(t *testing.T) {
 		{discovery, 200, strings.Repeat("x", 1048577), "cannot fetch the discovery document: the response is larger than 1048576 bytes"},
 		{discovery, 200, string(encode(modified(d, "issuer", "other"))), "the discovery document is for another issuer than the one configured"},
 		{discovery, 200, string(encode(modified(d, "token_endpoint", "http://example.org:1"))), "the discovery document's token_endpoint must be an https URL"},
+		{discovery, 200, string(encode(modified(d, "jwks_uri", "http://10.0.0.1:8080/keys"))), "the discovery document's jwks_uri must be an https URL"},
+		{discovery, 200, string(encode(modified(d, "authorization_endpoint", "javascript:alert(1)"))), "the discovery document's authorization_endpoint must be an https URL"},
 		{discovery, 200, string(encode(modified(d, "code_challenge_methods_supported", []string{"plain"}))), "the provider does not support PKCE with S256"},
+		{"keys", 302, "", "cannot fetch the key set: HTTP 302"},
 		{"keys", 200, "bad", "the key set cannot be read: not a JSON object"},
 	} {
+		before := h.keys.Load()
 		h.mode.Store(&behavior{endpoint: tc.path, status: tc.status, body: tc.body})
 		e := h.client.WarmUp(ctx)
 		equal(t, fmt.Sprint(e), "the provider is not available: "+tc.want)
 		check(t, !h.client.IsReady())
-		if tc.status == 302 {
-			equal(t, h.keys.Load(), int32(0))
+		if tc.path == "keys" {
+			before++
 		}
+		equal(t, h.keys.Load(), before)
+		h.clock.Advance(120)
+		_, e = h.client.BeginLogin(ctx, local, "/")
+		equal(t, fmt.Sprint(e), "the provider is not available: "+tc.want)
 		h.clock.Advance(120)
 	}
 	h.mode.Store(&behavior{})
@@ -262,6 +272,8 @@ func TestProviderFailures(t *testing.T) {
 	check(t, strings.Contains(fmt.Sprint(e), "the code was not exchanged"))
 	c := NewOIDCClient(h.client.config, h.clock, Cookies{})
 	check(t, c.WarmUp(ctx) != nil && !c.IsReady())
+	_, e = c.BeginLogin(ctx, local, "/")
+	check(t, strings.HasPrefix(fmt.Sprint(e), "the provider is not available: cannot fetch the discovery document:"))
 }
 
 func TestBackoff(t *testing.T) {
@@ -295,5 +307,111 @@ func TestLoginError(t *testing.T) {
 	equal(t, fmt.Sprint(h.client.WarmUp(t.Context())), "the provider is not available: the discovery URL is too long")
 	for _, err := range []error{ErrRateLimited, ErrNoPending, ErrUnknownPending, ErrMalformedCallback, ErrStateMismatch, ErrNoCode, errNonce, errMalformed} {
 		equal(t, LoginError{err}.PublicMessage(), "Sign-in failed. Please try again.")
+	}
+}
+
+func TestUnsignedToken(t *testing.T) {
+	h := newProvider(t, false, false)
+	for alg, want := range map[string]string{"none": `it is signed with the unsupported algorithm "none"`, "ES256": "its signature does not verify"} {
+		h.mode.Store(&behavior{sign: "none", edit: func(head, _ obj) { head["alg"] = alg }})
+		_, err := h.login(t, local)
+		equal(t, fmt.Sprint(err), "the ID token was refused: "+want)
+	}
+}
+
+func TestLoginFailureAccounting(t *testing.T) {
+	h := newProvider(t, false, false)
+	for range 25 {
+		result, err := h.login(t, local)
+		noErr(t, err)
+		equal(t, result.Identity, alice)
+	}
+	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["aud"] = "another-client" }})
+	for range 3 {
+		_, err := h.login(t, local)
+		check(t, errors.Is(err, errAudience), err)
+	}
+	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }})
+	_, err := h.login(t, local)
+	equal(t, fmt.Sprint(err), "mallory@example.com is not on the allow-list")
+	h.mode.Store(&behavior{endpoint: "token", status: 500})
+	_, err = h.login(t, local)
+	equal(t, fmt.Sprint(err), "the code was not exchanged for an ID token: it answered HTTP 500")
+	h.mode.Store(&behavior{})
+	for _, tc := range []struct {
+		query string
+		want  error
+	}{
+		{"code=x&state=wrong", ErrStateMismatch}, {"code=x", ErrStateMismatch},
+		{"code=x&code=y&state=STATE", ErrMalformedCallback}, {"state=STATE", ErrNoCode},
+		{"error=access_denied&state=STATE", errors.New(`the provider answered the authorization request with the error "access_denied"`)},
+	} {
+		_, ref, p := begin(t, h, local, "/")
+		params := ParseCallback(strings.ReplaceAll(tc.query, "STATE", p.Get("state")))
+		_, err = h.client.FinishLogin(t.Context(), local, ref, params)
+		equal(t, fmt.Sprint(err), tc.want.Error())
+	}
+	_, err = h.login(t, local)
+	equal(t, err, ErrRateLimited)
+}
+
+func TestProviderRequestTimeout(t *testing.T) {
+	equal(t, providerHTTPConfig(false).Timeout, 10*time.Second)
+	equal(t, providerHTTPConfig(true).Timeout, 10*time.Second)
+}
+
+func TestPublishedIssuerSlash(t *testing.T) {
+	for _, tc := range []struct{ configured, published string }{{"", "/"}, {"/", ""}, {"", "//"}} {
+		h := newProvider(t, false, false)
+		h.client.config.Issuer += tc.configured
+		published := h.issuer + tc.published
+		d := modified(document(h.issuer), "issuer", published)
+		h.mode.Store(&behavior{endpoint: ".well-known/openid-configuration", status: 200, body: string(encode(d)), edit: func(_ obj, c obj) { c["iss"] = published }})
+		if tc.published == "//" {
+			err := h.client.WarmUp(t.Context())
+			equal(t, fmt.Sprint(err), "the provider is not available: the discovery document is for another issuer than the one configured")
+			continue
+		}
+		result, err := h.login(t, local)
+		noErr(t, err)
+		equal(t, result.Identity, alice)
+	}
+}
+
+func TestLoginSecrets(t *testing.T) {
+	h := newProvider(t, true, false)
+	signed := make(chan string, 1)
+	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["nonce"] = "other" }, tamper: func(s string) string { signed <- s; return s }})
+	initial, ref, params := begin(t, h, local, "/")
+	verifier := h.client.pending.entries[0].login.verifier.Reveal()
+	code := "sensitive-code"
+	h.codes.Store(code, params)
+	callback := ParseCallback("state=" + params.Get("state") + "&code=" + code)
+	_, err := h.client.FinishLogin(t.Context(), local, ref, callback)
+	check(t, errors.Is(err, errNonce), err)
+	token := <-signed
+	outputs := []any{initial, ref, callback, h.client, err}
+	for _, b := range []*behavior{
+		{endpoint: "token", status: 400, body: `{"error":"invalid_grant"}`},
+		{endpoint: "token", status: 200, body: string(encode(obj{"id_token": token + "x"}))},
+		{sign: "client", edit: func(head, _ obj) { head["alg"] = "HS256" }},
+		{edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }},
+	} {
+		h.mode.Store(b)
+		_, err = h.login(t, local)
+		var failure LoginError
+		check(t, errors.As(err, &failure))
+		equal(t, failure.PublicMessage(), "Sign-in failed. Please try again.")
+		outputs = append(outputs, err)
+	}
+	equal(t, fmt.Sprint(err), "mallory@example.com is not on the allow-list")
+	_, err = h.client.FinishLogin(t.Context(), local, ref, callback)
+	equal(t, err, ErrUnknownPending)
+	h.mode.Store(&behavior{})
+	result, err := h.login(t, local)
+	noErr(t, err)
+	outputs = append(outputs, ErrUnknownPending, result)
+	for _, v := range outputs {
+		safe(t, v, clientPassword, ref.Reveal(), params.Get("state"), params.Get("nonce"), params.Get("code_challenge"), verifier, code, token, strings.Split(token, ".")[2])
 	}
 }

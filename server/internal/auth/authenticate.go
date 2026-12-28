@@ -57,7 +57,7 @@ func (s *Store) AuthenticateSession(token secret.Secret) *Authenticated {
 	}
 	if r.expired(now) {
 		s.file.Sessions = slices.Delete(s.file.Sessions, i, i+1)
-		s.dirty = true
+		s.generation++
 		return nil
 	}
 	if !s.allowed(r.Identity) {
@@ -66,11 +66,11 @@ func (s *Store) AuthenticateSession(token secret.Secret) *Authenticated {
 	a := &Authenticated{Identity: r.Identity, ID: r.ID}
 	if now != r.LastUsed {
 		r.LastUsed = now
-		s.dirty = true
+		s.generation++
 	}
 	if now < r.CookieIssued || now-r.CookieIssued >= 86400 {
 		r.CookieIssued = now
-		s.dirty = true
+		s.generation++
 		a.cookie = secret.New(s.cookies.SetSession(token))
 	}
 	return a
@@ -100,7 +100,7 @@ func (s *Store) AuthenticateDeviceToken(token secret.Secret) *Authenticated {
 	}
 	if r.LastUsed == nil || *r.LastUsed != now {
 		r.LastUsed = &now
-		s.dirty = true
+		s.generation++
 	}
 	return &Authenticated{Identity: r.Identity, ID: r.ID, Device: true}
 }
@@ -110,7 +110,7 @@ func (s *Store) allowed(id Identity) bool {
 		return true
 	}
 	s.dropWhere(func(owner Identity) bool { return owner == id })
-	s.dirty = true
+	s.generation++
 	if err := s.save(true); err != nil {
 		slog.Warn("could not write the sign-in store", "error", err)
 	}

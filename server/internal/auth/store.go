@@ -70,12 +70,13 @@ func (s *Store) CreateSession(id Identity, agent string) (NewSession, error) {
 	s.dropExpired(now)
 	s.makeSessionRoom(id)
 	s.file.Sessions = append(s.file.Sessions, r)
-	s.dirty = true
+	s.generation++
 	if err := s.save(true); err != nil {
 		s.file.Sessions = slices.DeleteFunc(
 			s.file.Sessions,
 			func(v sessionRecord) bool { return v.ID == r.ID },
 		)
+		s.generation++
 		return NewSession{}, err
 	}
 	return NewSession{r.info(), token, s.cookies}, nil
@@ -132,12 +133,13 @@ func (s *Store) CreateDeviceToken(id Identity, name string) (NewDeviceToken, err
 		return NewDeviceToken{}, ErrTooManyDeviceTokens
 	}
 	s.file.Devices = append(s.file.Devices, r)
-	s.dirty = true
+	s.generation++
 	if err := s.save(true); err != nil {
 		s.file.Devices = slices.DeleteFunc(
 			s.file.Devices,
 			func(v deviceRecord) bool { return v.ID == r.ID },
 		)
+		s.generation++
 		return NewDeviceToken{}, err
 	}
 	return NewDeviceToken{r.info(), token}, nil

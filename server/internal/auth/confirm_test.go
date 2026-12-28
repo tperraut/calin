@@ -17,6 +17,7 @@ func TestConfirm(t *testing.T) {
 	c := NewManualClock(100)
 	q := NewConfirmations(c)
 	h := SessionHolder("a")
+	safe(t, SessionHolder("private-id"), "private-id")
 	other := browserHolder("a")
 	equal(t, q.Redeem(nil, h, "x"), ErrMissing)
 	for _, s := range []string{"", "x", randomText(32)} {
@@ -42,23 +43,15 @@ func TestConfirm(t *testing.T) {
 		equal(t, q.Redeem(&s, test.holder, test.action), test.want)
 		equal(t, q.Redeem(&s, h, "x"), ErrUnknown)
 	}
-	for _, n := range []int{16, 256} {
-		q := NewConfirmations(c)
-		first := issue(q, h).Token.Reveal()
-		second := issue(q, other).Token.Reveal()
-		for i := range n - 1 {
-			owner := h
-			if n == 256 {
-				owner = SessionHolder(fmt.Sprint(i))
-			}
-			issue(q, owner)
-		}
-		if n == 16 {
-			issue(q, h)
-		}
-		equal(t, q.Redeem(&first, h, "x"), ErrUnknown)
-		noErr(t, q.Redeem(&second, other, "x"))
+	bobs := issue(q, other).Token.Reveal()
+	oldest := issue(q, h).Token.Reveal()
+	next := issue(q, h).Token.Reveal()
+	for range 15 {
+		issue(q, h)
 	}
+	noErr(t, q.Redeem(&bobs, other, "x"))
+	equal(t, q.Redeem(&oldest, h, "x"), ErrUnknown)
+	noErr(t, q.Redeem(&next, h, "x"))
 }
 
 func TestBrowserCookie(t *testing.T) {
@@ -129,6 +122,7 @@ func TestPairing(t *testing.T) {
 		check(t, strings.ContainsRune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r))
 	}
 	typed := strings.ToLower(s[:4] + " -" + s[4:])
+	c.Advance(599)
 	b, e := p.PairWithCode(&typed, " ")
 	noErr(t, e)
 	_, e = p.Pair(&s, "")
@@ -139,6 +133,16 @@ func TestPairing(t *testing.T) {
 	check(t, l[0].Current && !l[1].Current && l[0].UserAgent == nil && *l[1].UserAgent == "ab")
 	equal(t, *l[0].PairedWith, proto.PairedWithCode)
 	equal(t, *l[1].PairedWith, proto.PairedWithFirst)
+	equal(t, l[0].PairedAt, uint64(699))
+	equal(t, l[1].PairedAt, uint64(100))
+	long, e := p.NewCode(a)
+	noErr(t, e)
+	third, e := p.Pair(new(long.Code.Reveal()), strings.Repeat("x", 1000))
+	noErr(t, e)
+	equal(t, len(*p.List(p.Holder(third))[0].UserAgent), 200)
+	for _, b := range p.List(nil) {
+		check(t, !b.Current)
+	}
 	v, e = p.NewCode(a)
 	noErr(t, e)
 	c.Advance(600)
@@ -185,6 +189,22 @@ func TestPairingLimits(t *testing.T) {
 	equal(t, e, ErrAlreadyPaired)
 	_, e = p.Pair(new(code(a)), "")
 	equal(t, e, ErrTooManyBrowsers)
+}
+
+func TestWrongPairingCodesReset(t *testing.T) {
+	p := NewPairedBrowsers(NewManualClock(start))
+	first := pair(t, p, nil)
+	wrong := func() { _, err := p.Pair(new("WRONGWRO"), ""); equal(t, err, ErrWrongCode) }
+	for range 5 {
+		wrong()
+	}
+	code, err := p.NewCode(first)
+	noErr(t, err)
+	for range 4 {
+		wrong()
+	}
+	_, err = p.Pair(new(code.Code.Reveal()), "")
+	noErr(t, err)
 }
 
 func bytesAt(t *testing.T, path string) string {
@@ -315,5 +335,39 @@ func TestConcurrentRevoke(t *testing.T) {
 		} else {
 			equal(t, err, ErrNotPaired)
 		}
+	}
+}
+
+func TestConfirmationCap(t *testing.T) {
+	clock := NewManualClock(start)
+	q := NewConfirmations(clock)
+	var tokens [257]string
+	for i := range tokens {
+		token, err := q.Issue(SessionHolder(fmt.Sprint(i)), "x")
+		noErr(t, err)
+		tokens[i] = token.Token.Reveal()
+	}
+	equal(t, len(q.pending), 256)
+	equal(t, q.Redeem(&tokens[0], SessionHolder("0"), "x"), ErrUnknown)
+	noErr(t, q.Redeem(&tokens[1], SessionHolder("1"), "x"))
+	clock.Advance(600)
+	_, err := q.Issue(SessionHolder("0"), "x")
+	noErr(t, err)
+	equal(t, len(q.pending), 1)
+}
+
+func TestBrowserSecretHalves(t *testing.T) {
+	c := Cookies{}
+	cookie, key := strings.Repeat("A", 43), strings.Repeat("K", 43)
+	b := BrowserSecret{secret.New(cookie), secret.New(key)}
+	equal(t, c.SetBrowser(&b, false), "calin_browser="+cookie+"; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict")
+	hdr := "other=1; calin_browser=" + cookie
+	got := c.Browser([]string{hdr}, key)
+	check(t, got != nil && got.cookie.Equal(b.cookie) && got.Key.Equal(b.Key))
+	for _, bad := range []string{"", "short", key + "=", key + "A"} {
+		check(t, c.Browser([]string{hdr}, bad) == nil)
+	}
+	for _, bad := range []string{"calin_browser=short", "calin_browser=", "calin_browserx=" + cookie, "", hdr + "; calin_browser=" + strings.Repeat("B", 43)} {
+		check(t, c.Browser([]string{bad}, key) == nil)
 	}
 }

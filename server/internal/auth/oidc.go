@@ -12,13 +12,16 @@ import (
 	"calin/internal/secret"
 )
 
+const providerTimeout = 10 * time.Second
+
 type OIDCClient struct {
 	config             PublicConfig
 	cookies            Cookies
 	clock              Clock
 	http               *outbound.Client
 	held               atomic.Pointer[ready]
-	fetching           sync.Mutex
+	mu                 sync.Mutex
+	fetching           *metadataFetch
 	failures           int
 	retryAt, requested uint64
 	lastError          string
@@ -36,14 +39,14 @@ type LoginSuccess struct {
 	Next     string
 }
 
+func providerHTTPConfig(loopback bool) outbound.Config {
+	return outbound.Config{LoopbackHTTP: loopback, MaxBytes: 1 << 20, Timeout: providerTimeout}
+}
+
 func NewOIDCClient(config PublicConfig, clock Clock, cookies Cookies) *OIDCClient {
 	return &OIDCClient{
 		config: config, cookies: cookies, clock: clock,
-		http: outbound.New(outbound.Config{
-			LoopbackHTTP: config.LoopbackHTTP,
-			MaxBytes:     1 << 20,
-			Timeout:      10 * time.Second,
-		}),
+		http:    outbound.New(providerHTTPConfig(config.LoopbackHTTP)),
 		pending: pendingLogins{capacity: 2048, perAddress: 8},
 		limiter: NewFailureLimiter(clock),
 	}
@@ -139,7 +142,11 @@ func (c *OIDCClient) verify(
 	if err != nil {
 		return Identity{}, err
 	}
-	if err = token.verify(c.refresh(ctx, token.id).published); err != nil {
+	r, err := c.metadataFor(ctx, token.id)
+	if err != nil {
+		return Identity{}, err
+	}
+	if err = token.verify(r.published); err != nil {
 		return Identity{}, err
 	}
 	return validateClaims(token.payload, issuer, c.config.ClientID, nonce, c.clock.Now())

@@ -26,3 +26,18 @@ func TestParseURL(t *testing.T) {
 		t.Error("expected a credentials error")
 	}
 }
+
+func TestPunycode(t *testing.T) {
+	for _, host := range []string{"xn--a", "xn--zzzz-.com", "safe.XN--a", "xn--", "xn--a."} {
+		u, err := ParseURL("https://" + host)
+		if u != nil || err != errInvalidURL {
+			t.Errorf("%s parsed as %v, %v", host, u, err)
+		}
+	}
+	for _, host := range []string{"xn--bcher-kva.example", "xn--bcher-kva.example.", "a_b.xn--bcher-kva"} {
+		u, err := ParseURL("https://" + host)
+		if err != nil || u.Host != host {
+			t.Errorf("%s parsed as %v, %v", host, u, err)
+		}
+	}
+}

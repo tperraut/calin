@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -138,5 +140,33 @@ func TestLimits(t *testing.T) {
 				t.Fatal(path, err)
 			}
 		}
+	}
+}
+
+func TestTLSHandshake(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	first := make(chan byte, 1)
+	go func() {
+		defer close(first)
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		var b [1]byte
+		if _, err := io.ReadFull(conn, b[:]); err == nil {
+			first <- b[0]
+		}
+	}()
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "https://"+listener.Addr().String()+"/keys", nil)
+	_, err = New(Config{Timeout: 2 * time.Second}).Do(req)
+	listener.Close()
+	if b := <-first; err == nil || b != 0x16 {
+		t.Fatalf("first record %x, err %v", b, err)
 	}
 }

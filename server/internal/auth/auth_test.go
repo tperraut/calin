@@ -106,6 +106,7 @@ func TestSecrets(t *testing.T) {
 	)
 	equal(t, logSafe("a\nb\x1b[0mé"), "a?b?[0m?")
 	equal(t, len(logSafe(strings.Repeat("x", 500))), 123)
+	equal(t, logSafe(strings.Repeat("x", 121)), strings.Repeat("x", 120)+"...")
 }
 
 func TestCookies(t *testing.T) {
@@ -127,6 +128,11 @@ func TestCookies(t *testing.T) {
 			p+a+"; Path=/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
 		)
 		equal(t, c.ClearPending(), p+"; Path=/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
+		token := randomToken()
+		pair, _, _ := strings.Cut(c.SetSession(token), ";")
+		check(t, c.Session([]string{pair}).Equal(token))
+		pair, _, _ = strings.Cut(c.SetPending(token), ";")
+		check(t, c.Pending([]string{pair}).Equal(token))
 		for _, h := range [][]string{{c.SetSession(secret.New(a))},
 			{"x=y;" + s + a + ";foo"},
 			{" " + strings.TrimSuffix(s, "=") + " = " + a + " "},
@@ -149,6 +155,7 @@ func TestCookies(t *testing.T) {
 			{s + a[3:] + "%41"},
 			{s + "\"" + a},
 			{s + a + "," + s + a},
+			{s + strings.Repeat("A", 4096) + "; " + s + a},
 			{s + strings.Repeat("x", 5000), s + a}} {
 			equal(t, c.Session(h).Reveal(), "")
 		}
@@ -159,6 +166,10 @@ func TestCookies(t *testing.T) {
 		all := c.sessions([]string{s + strings.Repeat("a", 5000), s + a, s + a, s + "\"" + b + "\""})
 		equal(t, len(all), 2)
 		equal(t, all[1].Reveal(), b)
+		all = c.sessions([]string{s + b + "; theme=dark; " + s + "\"" + a + "\""})
+		equal(t, len(all), 2)
+		equal(t, all[0].Reveal(), b)
+		equal(t, all[1].Reveal(), a)
 		var hs []string
 		for i := range 10 {
 			hs = append(hs, s+fmt.Sprintf("%043d", i))
@@ -177,6 +188,11 @@ func TestBearer(t *testing.T) {
 	d := newDeviceToken()
 	s := d.Reveal()
 	check(t, strings.HasPrefix(s, "calin_"))
+	equal(t, len(s), 49)
+	check(t, ParseDeviceToken(s).Equal(d))
+	equal(t, ParseDeviceToken(s[6:]).Reveal(), "")
+	equal(t, hash(secret.New(s[6:])), sha256.Sum256([]byte(s[6:])))
+	check(t, hash(d) != hash(secret.New(s[6:])))
 	safe(t, d, s)
 	equal(t, hash(d), sha256.Sum256([]byte(s)))
 	for _, h := range []string{"Bearer " + s, "bearer " + s, " BEARER    " + s + " ", "Bearer " + s + strings.Repeat(" ", 256-7-len(s))} {
@@ -295,4 +311,14 @@ func TestClock(t *testing.T) {
 	c.Set(7)
 	equal(t, c.Now(), uint64(7))
 	check(t, SystemClock{}.Now() > 1735689600)
+}
+
+func TestNextOriginResolution(t *testing.T) {
+	for _, s := range []string{"//other.example", "https://calin.invalid.example/", "http://calin.invalid/", "//calin.invalid:8443/path", "https://name@calin.invalid/"} {
+		check(t, !resolvesLocally(s), s)
+	}
+	for _, s := range []string{"/%", "/%xx", "/../%2Fexample", "/a/..//other.example", "/a?to=//other.example"} {
+		check(t, resolvesLocally(s), s)
+		equal(t, NextPath(s), s)
+	}
 }
