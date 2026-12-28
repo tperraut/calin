@@ -53,3 +53,14 @@ conversation of a short task and the HTML page. Replay includes opening the sock
 and ends at the subscription acknowledgement. Memory samples use the server
 process's resident set from `ps`. A sampled peak can miss short spikes. Repeat on
 the same idle machine when comparing builds.
+
+## Long runs
+
+```sh
+node e2e/parity/soak.mjs target/release/calin 480 > soak.jsonl
+```
+
+For the given minutes, ten workers start tasks, send messages, read pages, open sockets and
+terminals, and archive. Each line gives the server's resident memory, threads, open files and
+child processes. A number that keeps growing after the first hour is a leak. An error is counted
+and the worker goes on with a new task. Needs Linux.
