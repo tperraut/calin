@@ -63,7 +63,7 @@ func sessionBranch(ctx context.Context, dir, remote, branch, never string) (stri
 	if !known {
 		return "", "", &NotFoundError{"remote " + remote}
 	}
-	ref, err := localRef(branch)
+	ref, err := pushRef(branch)
 	if err != nil {
 		return "", "", err
 	}
@@ -83,11 +83,8 @@ func sessionBranch(ctx context.Context, dir, remote, branch, never string) (stri
 func overNetwork(op operation, limit time.Duration, dir string, args ...string) error {
 	limited, cancel := op.within(limit)
 	defer cancel()
-	done, err := noSSHPrompt(writeGit(limited, dir, args...)).execWithin(limit)
-	if err != nil {
-		return err
-	}
-	return done.succeeded()
+	_, err := noSSHPrompt(writeGit(limited, dir, args...)).runWithin(limit)
+	return err
 }
 
 func HasRemote(ctx context.Context, dir, remote string) (bool, error) {
@@ -191,8 +188,19 @@ func countCommits(ctx context.Context, dir, commits string) (uint32, error) {
 }
 
 func localRef(branch string) (string, error) {
-	if branch == "" || branch[0] == '-' || branch[0] == '+' || strings.ContainsAny(branch, "\n: ") {
-		return "", &CommandError{"git push", text.Quote(branch) + " is not a valid branch name"}
+	if branch == "" || branch[0] == '-' || strings.ContainsAny(branch, "\n: ") {
+		return "", invalidBranch(branch)
 	}
 	return "refs/heads/" + branch, nil
+}
+
+func pushRef(branch string) (string, error) {
+	if strings.HasPrefix(branch, "+") {
+		return "", invalidBranch(branch)
+	}
+	return localRef(branch)
+}
+
+func invalidBranch(branch string) error {
+	return &CommandError{"git check-ref-format", text.Quote(branch) + " is not a valid branch name"}
 }

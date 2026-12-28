@@ -25,8 +25,8 @@
 // What changes something runs to its end, or to its own time limit, whoever waits for it. It only
 // refuses to start when the context is done already. In a repository: [CloneRepo],
 // [InitRepository], [PrepareWorktreesDir], [CreateWorktree], [RemoveWorktree], [CommitAll],
-// [CommitFile], [PushBranch], [FetchBranch], [DeleteSessionBranch], [PullHome],
-// [FreeBuildFolders] and [RunClean]. On GitHub: [GitHub.CreatePullRequest], [GitHub.EditBody],
+// [CommitFile], [PushBranch], [FetchBranch], [DeleteSessionBranch], [RefreshDefaultBranch],
+// [SetDefaultBranch], [PullHome], [FreeBuildFolders] and [RunClean]. On GitHub: [GitHub.CreatePullRequest], [GitHub.EditBody],
 // [GitHub.Comment], [GitHub.MarkReady], [GitHub.RequestReview], [GitHub.SetIssueState],
 // [GitHub.RerunFailed], [GitHub.Merge], [GitHub.MoveItem] and [GitHub.AddItem]. [WriteFile] takes
 // no context.

@@ -82,6 +82,14 @@ func (s sandbox) clone(origin, name string) string {
 	return s.path(name)
 }
 
+// cloned makes a bare `remote.git` on `main` with one commit, and `clone`, cloned from it.
+func (s sandbox) cloned() (remote, clone string) {
+	s.t.Helper()
+	remote = s.path("remote.git")
+	git(s.t, s.root, "clone", "-q", "--bare", s.repo("seed"), remote)
+	return remote, s.clone(remote, "clone")
+}
+
 func tryGit(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-c", "core.quotepath=off"}, args...)...)
 	cmd.Dir = dir

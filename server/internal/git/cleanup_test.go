@@ -17,9 +17,7 @@ type merged struct {
 func newMerged(t *testing.T) merged {
 	t.Helper()
 	s := newSandbox(t)
-	git(t, s.root, "clone", "-q", "--bare", s.repo("seed"), "origin.git")
-	origin := s.path("origin.git")
-	clone := s.clone(origin, "clone")
+	origin, clone := s.cloned()
 	worktree := s.path("clone/.worktrees/fix-abc123")
 	made := must(CreateWorktree(t.Context(), clone, worktree, mergedBranch, nil))(t)
 	write(t, worktree, "fix.txt", "fixed\n")

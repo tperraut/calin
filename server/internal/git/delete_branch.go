@@ -82,7 +82,7 @@ func (d *BranchDeletion) check(op operation) (dir, ref string, err error) {
 	if dir, err = workDir(d.Clone); err != nil {
 		return "", "", err
 	}
-	if ref, err = localRef(d.Branch); err != nil {
+	if ref, err = pushRef(d.Branch); err != nil {
 		return "", "", err
 	}
 	if err := requireCommitID(d.Tip); err != nil {

@@ -134,9 +134,6 @@ func (c committer) requireIdentity(ctx context.Context) error {
 }
 
 func (c committer) run(git *command) error {
-	done, err := git.execWithin(c.limit)
-	if err != nil {
-		return err
-	}
-	return done.succeeded()
+	_, err := git.runWithin(c.limit)
+	return err
 }

@@ -54,6 +54,10 @@ func gitChanges(t *testing.T) []change {
 	m := newMerged(t)
 	tip := m.push()
 	m.removeWorktree()
+	refreshed := newCloned(t)
+	refreshed.moveDefault("next")
+	set := newCloned(t)
+	git(t, set.clone, "push", "-q", "origin", "main:dev")
 	h := newHomes(t)
 	h.commitLocally("local.txt", "l\n")
 	h.publish("remote.txt", "r\n")
@@ -89,6 +93,14 @@ func gitChanges(t *testing.T) []change {
 			isTrue(t, err != nil || done.State == RemoteDeleted, done)
 			return err
 		}, func() bool { return !m.localExists() && !m.remoteExists() }},
+		{"RefreshDefaultBranch", "fetch",
+			func(ctx context.Context) error {
+				return second(RefreshDefaultBranch(ctx, refreshed.clone, "origin", ampleLimit))
+			},
+			func() bool { return refreshed.current() == "next" }},
+		{"SetDefaultBranch", "remote set-head",
+			func(ctx context.Context) error { return SetDefaultBranch(ctx, set.clone, "origin", "dev") },
+			func() bool { return set.current() == "dev" }},
 		{"PullHome", "pull", func(ctx context.Context) error {
 			if end := PullHome(ctx, h.home, ampleLimit); end.Kind != Pulled {
 				return &IOError{end.Message, context.Canceled}

@@ -148,6 +148,14 @@ func (c *command) run() ([]byte, error) {
 	return done.stdout, done.succeeded()
 }
 
+func (c *command) runWithin(limit time.Duration) ([]byte, error) {
+	done, err := c.execWithin(limit)
+	if err != nil {
+		return nil, err
+	}
+	return done.stdout, done.succeeded()
+}
+
 func (c *command) text() (string, error) {
 	stdout, err := c.run()
 	return withoutNewline(stdout), err

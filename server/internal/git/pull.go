@@ -215,11 +215,8 @@ func gitPathExists(ctx context.Context, dir, name string) (bool, error) {
 func abortRebase(op operation, dir string) error {
 	limited, cancel := op.within(rebaseAbortLimit)
 	defer cancel()
-	done, err := writeGit(limited, dir, "rebase", "--abort").execWithin(rebaseAbortLimit)
-	if err != nil {
-		return err
-	}
-	return done.succeeded()
+	_, err := writeGit(limited, dir, "rebase", "--abort").runWithin(rebaseAbortLimit)
+	return err
 }
 
 // saidBy is what a finished command said: git writes a conflict list to its standard output and
