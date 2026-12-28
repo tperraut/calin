@@ -12,3 +12,13 @@ memory::tests::linux_reads_this_very_process_and_the_child_it_started	ported	ser
 memory::tests::ps_output_is_read_line_by_line	ported	server.TestPS
 memory::tests::status_gives_the_parent_and_the_resident_bytes	ported	server.TestStatus
 memory::tests::the_server_is_read_from_the_table_by_its_pid	ported	server.TestPS
+guard::tests::each_refusal_says_why	ported	server.TestHosts,TestOrigins
+guard::tests::in_public_mode_only_the_public_origin_drives_the_public_host	ported	server.TestOrigins
+guard::tests::in_public_mode_the_host_is_the_public_one_or_loopback	ported	server.TestHosts
+guard::tests::loopback_hosts_are_recognized	ported	server.TestLoopback
+guard::tests::origins_must_match_the_host_or_be_loopback	ported	server.TestOrigins
+guard::tests::the_api_and_the_sign_in_routes_are_told_from_the_rest	ported	server.TestPrefixes
+guard::tests::two_host_or_origin_headers_are_refused_unless_all_would_pass	ported	server.TestRepeatedHeaders
+headers::tests::the_policy_names_every_directive_once	ported	server.TestCSP
+headers::tests::the_socket_source_is_the_pages_own_origin_and_never_what_a_client_made_up	ported	server.TestSocketSource
+headers::tests::through_a_private_origin_the_socket_source_is_that_origin	ported	server.TestSocketSource
