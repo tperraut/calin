@@ -1,3 +1,5 @@
 package server
 
-var liveRoutes []route
+var liveRoutes = []route{
+	{"GET", apiRoot + "/ws", paired, (*request).events},
+}

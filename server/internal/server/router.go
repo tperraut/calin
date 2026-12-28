@@ -48,6 +48,8 @@ type App struct {
 	listeners       []*privateListener
 	cloud           gcloud
 	push            *notifications
+	viewers         viewers
+	sockets         sync.WaitGroup
 	routes          []route
 	confirmations   *auth.Confirmations
 	attempts        *auth.FailureLimiter

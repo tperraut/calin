@@ -154,6 +154,7 @@ func (s *Server) Run(ctx context.Context) error {
 }
 func (a *App) Close() error {
 	a.shutdown()
+	a.sockets.Wait()
 	a.cloud.cancel()
 	a.cloud.pending.Wait()
 	if a.push == nil {
