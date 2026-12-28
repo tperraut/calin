@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"calin/internal/core"
 	"calin/internal/core/store"
@@ -45,11 +46,14 @@ func (m *Manager) refuseImported(sessionID string) error {
 // own worktree, for a `write` repo.
 func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.RepoMode, branch string) error {
 	held, err := m.store.ImportedWorktrees(ctx)
-	if err != nil || len(held) == 0 {
+	if err != nil {
 		return err
 	}
-	if err := refuseWithin(held, repo.Path); err != nil {
+	if err := m.refuseWithin(held, repo.Path); err != nil {
 		return err
+	}
+	if len(held) == 0 {
+		return nil
 	}
 	switch mode {
 	case proto.RepoModeRead:
@@ -75,22 +79,33 @@ func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.R
 	return nil
 }
 
-// refusePath refuses a path that is, or is inside, the worktree of an imported task.
+// refusePath refuses a path in the worktree or the session folder of an imported task.
 func (m *Manager) refusePath(ctx context.Context, path string) error {
 	held, err := m.store.ImportedWorktrees(ctx)
 	if err != nil {
 		return err
 	}
-	return refuseWithin(held, path)
+	return m.refuseWithin(held, path)
 }
 
-func refuseWithin(held []store.ImportedWorktree, path string) error {
-	if len(held) == 0 {
-		return nil
-	}
+func (m *Manager) refuseWithin(held []store.ImportedWorktree, path string) error {
 	real, err := files.Resolve(path)
 	if err != nil {
 		return core.Storage(err)
+	}
+	sessions, err := files.Resolve(m.store.Home().SessionsDir())
+	if err != nil {
+		return core.Storage(err)
+	}
+	if inside, ok := strings.CutPrefix(real, sessions+string(filepath.Separator)); ok {
+		id, _, _ := strings.Cut(inside, string(filepath.Separator))
+		imported, err := m.isImported(id)
+		if err != nil {
+			return err
+		}
+		if imported {
+			return conflict("%s is in the folder of a task imported from the Rust server", path)
+		}
 	}
 	for _, worktree := range held {
 		root, err := files.Resolve(worktree.Path)

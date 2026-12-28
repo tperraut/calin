@@ -375,3 +375,32 @@ func TestAnAgentIsRefusedEditsInTheWorktreeOfAnImportedTask(t *testing.T) {
 		equal(t, *no.Message, path+" is in the worktree of a task imported from the Rust server")
 	}
 }
+
+func TestNothingLandsInTheFolderOfAnImportedTask(t *testing.T) {
+	workspace := gitRepo(t, t.TempDir(), "workspace")
+	f := start(t, filepath.Join(workspace, "data"), options{})
+	imported, agent := f.puppet("from the Rust server")
+	f.settleTurn(agent)
+	f.shutdown()
+	folder := f.m.store.Home().SessionDir(imported)
+	writeFile(t, folder, "imported.json", "{}")
+	nested := gitRepo(t, folder, "work/nested")
+	f = start(t, f.dir, options{})
+	before := content(t, folder)
+
+	id := f.createIn("mine", attachIn(f.registerAs(workspace, "workspace"), proto.RepoModeLive))
+	live := f.spawnedRepo(id)
+	path := "data/sessions/" + imported
+	log, err := f.files(id).ReadFile(live.ID, path+"/events.ndjson")
+	check(t, err)
+	_, err = f.save(id, live.ID, path+"/events.ndjson", "x", &log.Hash)
+	refused(t, err, core.Conflict, folder+"/events.ndjson is in the folder of a task imported from the Rust server")
+	_, err = f.save(id, live.ID, path+"/new.txt", "x", nil)
+	refused(t, err, core.Conflict, folder+"/new.txt is in the folder of a task imported from the Rust server")
+	_, err = f.attachTo(id, attachIn(f.registerAs(nested, "nested"), proto.RepoModeLive))
+	refused(t, err, core.Conflict, nested+" is in the folder of a task imported from the Rust server")
+	sameContent(t, before, content(t, folder))
+
+	_, err = f.save(id, live.ID, "data/sessions/"+id+"/new.txt", "x", nil)
+	check(t, err)
+}
