@@ -80,22 +80,7 @@ func (d *driver) beginPoll() (*reply[struct{}], error) {
 	if d.status != proto.SessionStatusShipping || s.isShipping() || d.m.registry.DryRun() {
 		return nil, nil
 	}
-	type target struct {
-		repo   proto.SessionRepo
-		number uint32
-	}
-	var targets []target
-	for _, p := range d.pullRequests {
-		if p.State == proto.PullRequestStateMerged {
-			continue
-		}
-		for _, repo := range d.repos {
-			if repo.ID == p.SessionRepoID {
-				targets = append(targets, target{repo, p.Number})
-				break
-			}
-		}
-	}
+	targets := d.pollTargets()
 	if len(targets) == 0 {
 		return nil, d.finishWhenDelivered()
 	}
@@ -118,6 +103,27 @@ func (d *driver) beginPoll() (*reply[struct{}], error) {
 		report(observed)
 	})
 	return waiting, nil
+}
+
+type pollTarget struct {
+	repo   proto.SessionRepo
+	number uint32
+}
+
+func (d *driver) pollTargets() []pollTarget {
+	var targets []pollTarget
+	for _, p := range d.pullRequests {
+		if p.State == proto.PullRequestStateMerged {
+			continue
+		}
+		for _, repo := range d.repos {
+			if repo.ID == p.SessionRepoID {
+				targets = append(targets, pollTarget{repo, p.Number})
+				break
+			}
+		}
+	}
+	return targets
 }
 
 func (s *shippingState) endPolling(err error) {

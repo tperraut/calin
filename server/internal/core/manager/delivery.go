@@ -61,24 +61,32 @@ func (p shipPlan) run(stop context.Context, report func(shipStep) bool) {
 		report(shipStep{&proto.EventError{Message: "nothing to ship: no repository attached for writing differs from its base"}})
 		return
 	}
+	p.linkAll(stop, sent, report)
+}
+
+func (p shipPlan) linkAll(stop context.Context, sent []delivered, report func(shipStep) bool) {
+	ctx := context.WithoutCancel(stop)
 	anyNew := slices.ContainsFunc(sent, func(one delivered) bool { return one.opened })
 	for _, one := range sent {
 		if stop.Err() != nil {
 			return
 		}
-		described, err := p.link(ctx, one, anyNew)
-		if err != nil && !report(shipFailure(one.repo.Name, fmt.Errorf("description failed: %w", err))) {
-			return
-		}
-		if described || one.changed {
-			one.pull.UpdatedAt = nowMS()
-			if !report(shipStep{&proto.EventPullRequestUpdated{PullRequest: one.pull}}) {
-				return
-			}
-		} else if !one.opened && !report(shipStep{}) {
+		if !p.describePull(ctx, one, anyNew, report) {
 			return
 		}
 	}
+}
+
+func (p shipPlan) describePull(ctx context.Context, one delivered, anyNew bool, report func(shipStep) bool) bool {
+	described, err := p.link(ctx, one, anyNew)
+	if err != nil && !report(shipFailure(one.repo.Name, fmt.Errorf("description failed: %w", err))) {
+		return false
+	}
+	if described || one.changed {
+		one.pull.UpdatedAt = nowMS()
+		return report(shipStep{&proto.EventPullRequestUpdated{PullRequest: one.pull}})
+	}
+	return one.opened || report(shipStep{})
 }
 
 func shipFailure(repo string, err error) shipStep {
@@ -111,18 +119,12 @@ func (p shipPlan) deliver(ctx context.Context, repo proto.SessionRepo) (result *
 		}
 	}()
 	dir, branch, base := repo.Path, *repo.Branch, *repo.BaseRef
-	changes, err := git.Changes(ctx, dir, base)
+	differs, err := differsFromBase(ctx, dir, base, branch)
 	if err != nil {
 		return nil, fmt.Errorf("changes failed: %w", err)
 	}
-	if len(changes) == 0 {
-		ahead, err := git.CommitsAhead(ctx, dir, base, branch)
-		if err != nil {
-			return nil, fmt.Errorf("changes failed: %w", err)
-		}
-		if ahead == 0 {
-			return nil, nil
-		}
+	if !differs {
+		return nil, nil
 	}
 	committed, err := p.commit(ctx, dir, branch)
 	if err != nil {
@@ -135,6 +137,21 @@ func (p shipPlan) deliver(ctx context.Context, repo proto.SessionRepo) (result *
 	if ahead == 0 {
 		return nil, nil
 	}
+	return p.publish(ctx, repo, committed)
+}
+
+func differsFromBase(ctx context.Context, dir, base, branch string) (bool, error) {
+	changes, err := git.Changes(ctx, dir, base)
+	if err != nil || len(changes) != 0 {
+		return len(changes) != 0, err
+	}
+	ahead, err := git.CommitsAhead(ctx, dir, base, branch)
+	return ahead > 0, err
+}
+
+func (p shipPlan) publish(ctx context.Context, repo proto.SessionRepo, committed bool) (*delivered, error) {
+	var err error
+	dir, branch := repo.Path, *repo.Branch
 	d := &delivered{repo: repo}
 	previous, known := p.known[repo.ID]
 	if p.m.registry.DryRun() {

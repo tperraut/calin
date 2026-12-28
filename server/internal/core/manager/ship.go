@@ -55,16 +55,18 @@ func (m *Manager) Ship(ctx context.Context, id string, request proto.ShipRequest
 	}
 	draft := request.Draft == nil || *request.Draft
 	body := core.ClonePtr(request.Body)
-	return m.tell(ctx, id, func(d *driver) error {
-		if !canShip(d.status) || d.turn.running || d.preparation != nil {
-			return noShipping(d.status)
-		}
-		if d.shipping.isShipping() {
-			return conflict("the session is already being shipped; wait for that to finish")
-		}
-		d.startShip(title, body, draft)
-		return nil
-	})
+	return m.tell(ctx, id, func(d *driver) error { return d.beginShip(title, body, draft) })
+}
+
+func (d *driver) beginShip(title, body *string, draft bool) error {
+	if !canShip(d.status) || d.turn.running || d.preparation != nil {
+		return noShipping(d.status)
+	}
+	if d.shipping.isShipping() {
+		return conflict("the session is already being shipped; wait for that to finish")
+	}
+	d.startShip(title, body, draft)
+	return nil
 }
 
 func (d *driver) startShip(title, body *string, draft bool) {

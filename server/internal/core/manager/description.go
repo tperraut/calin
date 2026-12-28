@@ -18,15 +18,7 @@ const (
 type relatedPull struct{ name, url string }
 
 func describe(current string, body *string, issue string, related []relatedPull) string {
-	before, rest, found := strings.Cut(current, blockPrefix)
-	_, rest, opened := strings.Cut(rest, "-->")
-	inside, after, closed := strings.Cut(rest, blockEnd)
-	if !found || !opened || !closed {
-		before, inside, after = "", "", ""
-		if !isBlank(current) {
-			after = "\n\n" + current
-		}
-	}
+	before, inside, after := descriptionParts(current)
 	text, _, _ := strings.Cut(inside, blockIssue)
 	text, _, _ = strings.Cut(text, blockRelated)
 	if body != nil {
@@ -48,6 +40,19 @@ func describe(current string, body *string, issue string, related []relatedPull)
 		parts = append(parts, links.String())
 	}
 	return before + blockBegin + "\n" + strings.Join(parts, "\n") + blockEnd + after
+}
+
+func descriptionParts(current string) (before, inside, after string) {
+	before, rest, found := strings.Cut(current, blockPrefix)
+	_, rest, opened := strings.Cut(rest, "-->")
+	inside, after, closed := strings.Cut(rest, blockEnd)
+	if !found || !opened || !closed {
+		before, inside, after = "", "", ""
+		if !isBlank(current) {
+			after = "\n\n" + current
+		}
+	}
+	return before, inside, after
 }
 
 func sameDescription(a, b string) bool {
