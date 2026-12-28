@@ -347,6 +347,9 @@ pub(super) struct Driver {
     open: Vec<OpenRequest>,
     /// The running items of the current turn, by item id.
     turn_items: HashMap<String, TurnItem>,
+    /// The `item_started` event of each finished call of the running agent
+    /// that may still start a subagent, by item id.
+    task_calls: HashMap<String, String>,
     /// When the first tool call of the turn began.
     called_since: Option<i64>,
     /// The subagents the running agent has open: the runner's key for each
@@ -505,6 +508,7 @@ impl Driver {
             waited: HashMap::new(),
             open: Vec::new(),
             turn_items: HashMap::new(),
+            task_calls: HashMap::new(),
             called_since: None,
             subagents: HashMap::new(),
             question: None,
@@ -2493,6 +2497,7 @@ impl Driver {
         }
         self.handle = None;
         self.unheeded = None;
+        self.task_calls.clear();
         // What it was handed and never read goes to its next start, first.
         while let Some(unread) = self.sent.pop_back() {
             self.pending.push_front(unread);
@@ -3259,7 +3264,12 @@ impl Driver {
         }
         self.file_changes(event, item).await?;
         self.created_links(event, item).await?;
-        let started_at = started.map_or(event.ts, |item| item.started_at);
+        let started_at = started.as_ref().map_or(event.ts, |item| item.started_at);
+        if let (Some(started), ItemContent::Tool { tool_kind, .. }) = (started, &item.content)
+            && *tool_kind == ToolKind::Task
+        {
+            self.task_calls.insert(item.id.clone(), started.event_id);
+        }
         self.manager().call_ended(item, started_at);
         Ok(())
     }
@@ -3299,6 +3309,13 @@ impl Driver {
         self.check_budget().await
     }
 
+    /// The `item_started` event of a call that starts a subagent: a call that
+    /// left it running in the background may have returned before it starts.
+    fn call_of(&self, item_id: &str) -> Option<String> {
+        let running = self.turn_items.get(item_id).map(|item| &item.event_id);
+        running.or_else(|| self.task_calls.get(item_id)).cloned()
+    }
+
     /// The agent started a subagent inside its process: it becomes an agent
     /// of the session, spawned by the tool call that started it (the
     /// "Subagents" semantics in `calin-proto/src/api.rs`).
@@ -3332,8 +3349,7 @@ impl Driver {
         let cause = start
             .item_id
             .as_ref()
-            .and_then(|item_id| self.turn_items.get(item_id))
-            .map(|item| item.event_id.clone())
+            .and_then(|item_id| self.call_of(item_id))
             .or_else(|| self.cause.clone());
         self.subagents.insert(start.key, agent.id.clone());
         let spawned = EventBody::AgentSpawned { agent };

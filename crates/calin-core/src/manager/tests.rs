@@ -263,6 +263,22 @@ async fn events_until(
     }
 }
 
+/// A store whose index is rebuilt from a copy of the logs under `home`.
+async fn reindexed(home: &Path) -> (TempDir, Store) {
+    let copy = TempDir::new().unwrap();
+    let sessions = copy.path().join("sessions");
+    for entry in std::fs::read_dir(home.join("sessions")).unwrap() {
+        let from = entry.unwrap().path();
+        let to = sessions.join(from.file_name().unwrap());
+        std::fs::create_dir_all(&to).unwrap();
+        for file in ["session.json", "events.ndjson"] {
+            std::fs::copy(from.join(file), to.join(file)).unwrap();
+        }
+    }
+    let store = Store::open(Home::new(copy.path())).await.unwrap();
+    (copy, store)
+}
+
 /// The artifacts folder an agent was started with, as its process sees it.
 fn artifacts_of(params: &StartParams) -> PathBuf {
     let (name, dir) = &params.env[0];
