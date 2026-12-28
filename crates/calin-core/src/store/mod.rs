@@ -507,12 +507,23 @@ impl Store {
             .await
     }
 
+    /// Replaces the prices of each provider the catalog has usable ones for. An error without
+    /// OpenAI's, which the cost estimates need, so that the caller asks again soon.
     pub async fn set_model_prices(&self, catalog: Vec<u8>) -> Result<()> {
         let prices = tokio::task::spawn_blocking(move || pricing::parse(&catalog))
             .await
             .map_err(std::io::Error::other)??;
+        let prices_codex = prices.contains_key(calin_agents::CODEX_RUNNER_ID);
         self.call(|reply| Cmd::SetModelPrices { prices, reply })
-            .await
+            .await?;
+        if !prices_codex {
+            return Err(Error::Invalid("no usable OpenAI prices in catalog".into()));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn output_prices(&self) -> Result<pricing::OutputPrices> {
+        self.call(|reply| Cmd::OutputPrices { reply }).await
     }
 
     /// Totals and a breakdown of what agents spent in a range, from the

@@ -719,6 +719,7 @@ mod tests {
                     label: (*m).into(),
                     description: String::new(),
                     default: index == 0,
+                    output_price: None,
                 })
                 .collect(),
             checked_at: None,

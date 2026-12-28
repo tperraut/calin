@@ -17,6 +17,11 @@ pub struct ModelInfo {
     /// The one the runner uses when none is chosen, when the CLI says which.
     #[serde(default)]
     pub default: bool,
+    /// US dollars per million output tokens in the public price catalog, when
+    /// it knows the model: the app orders model families by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub output_price: Option<f64>,
 }
 
 /// A runner this server can start, with what its CLI last said about itself.

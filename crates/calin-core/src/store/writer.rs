@@ -139,8 +139,11 @@ pub(super) enum Cmd {
         reply: Reply<SessionUsage>,
     },
     SetModelPrices {
-        prices: HashMap<String, super::pricing::Rates>,
+        prices: super::pricing::Prices,
         reply: Reply<()>,
+    },
+    OutputPrices {
+        reply: Reply<super::pricing::OutputPrices>,
     },
     Usage {
         query: UsageQuery,
@@ -419,6 +422,9 @@ impl Writer {
                 }
                 Cmd::SetModelPrices { prices, reply } => {
                     let _ = reply.send(super::pricing::replace(&mut self.db, prices));
+                }
+                Cmd::OutputPrices { reply } => {
+                    let _ = reply.send(super::pricing::output_prices(&self.db));
                 }
                 Cmd::Usage { query, reply } => {
                     let _ = reply.send(usage::usage(&self.db, &query));

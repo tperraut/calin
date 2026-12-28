@@ -15,4 +15,9 @@ label: string, description: string,
 /**
  * The one the runner uses when none is chosen, when the CLI says which.
  */
-default: boolean, };
+default: boolean, 
+/**
+ * US dollars per million output tokens in the public price catalog, when
+ * it knows the model: the app orders model families by it.
+ */
+output_price?: number, };

@@ -311,6 +311,7 @@ mod tests {
                             label: "M".into(),
                             description: String::new(),
                             default: false,
+                            output_price: None,
                         }]),
                         _ => Err("down".into()),
                     },

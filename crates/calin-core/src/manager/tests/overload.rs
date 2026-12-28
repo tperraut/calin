@@ -23,6 +23,7 @@ impl Runner for CatalogPuppet {
                 label: id.into(),
                 description: String::new(),
                 default: id == "a",
+                output_price: None,
             });
             Discovery {
                 signed_in: Some(true),
@@ -488,4 +489,24 @@ async fn user_interrupt_or_stop_during_recovery_cancels_the_switch() {
             None
         );
     }
+}
+
+#[tokio::test]
+async fn listed_models_carry_the_output_price_of_their_own_runner() {
+    let (fixture, _root, _clock) = session(None).await;
+    let catalog = br#"{"openai":{"models":{"a":{"cost":{"input":2,"output":8}}}},
+        "anthropic":{"models":{"b":{"cost":{"input":4,"output":20}}}}}"#;
+    let prices = async |runner: &str| {
+        let runners = fixture.manager.runners().await;
+        let found = runners.into_iter().find(|one| one.id == runner).unwrap();
+        let priced = found.models.into_iter().map(|m| (m.id, m.output_price));
+        priced.collect::<Vec<_>>()
+    };
+    let none = ["b", "a", "c"].map(|id| (id.to_owned(), None));
+    assert_eq!(prices("codex").await, none);
+    let store = fixture.manager.store();
+    store.set_model_prices(catalog.to_vec()).await.unwrap();
+    assert_eq!(prices("custom").await, none);
+    let [b, _, c] = none;
+    assert_eq!(prices("codex").await, [b, ("a".to_owned(), Some(8.0)), c]);
 }
