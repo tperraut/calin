@@ -476,6 +476,7 @@ func gitRepo(t *testing.T, parent, name string) string {
 	runGit(t, path, "init", "-q", "-b", "main")
 	runGit(t, path, "config", "user.name", "Calin Test")
 	runGit(t, path, "config", "user.email", "test@calin.invalid")
+	runGit(t, path, "config", "maintenance.auto", "false")
 	writeFile(t, path, "README.md", "# readme\n")
 	runGit(t, path, "add", "-A")
 	runGit(t, path, "commit", "-q", "-m", "initial")

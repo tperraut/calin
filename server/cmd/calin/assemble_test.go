@@ -321,9 +321,6 @@ func TestASessionStartedOverHTTPIsFollowedOnTheSocket(t *testing.T) {
 	s := startServing(t, data)
 	s.pair()
 	code, body, _ := s.do(http.MethodPost, api+"/sessions", `{"prompt":"hello","permission_mode":"autonomous"}`, s.browser)
-	if code == http.StatusMethodNotAllowed {
-		t.Skip("needs the route POST /sessions")
-	}
 	if code != http.StatusCreated {
 		t.Fatalf("HTTP %d: %s", code, body)
 	}

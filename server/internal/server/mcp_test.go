@@ -427,7 +427,6 @@ func TestProposedCommands(t *testing.T) {
 	equal(t, noTool.Error.Code, -32602)
 	equal(t, fileText(t, filepath.Join(home, ".calin/repos.yaml")), yaml)
 
-	a.needs("POST", "/repo-proposals/{id}/accept")
 	accept := apiRoot + "/repo-proposals/" + proposals[1].ID + "/accept"
 	token := a.endpoint[strings.LastIndexByte(a.endpoint, '/')+1:]
 	for _, headers := range [][]string{nil, {"Authorization", "Bearer " + token}, {"Origin", "http://" + local}} {

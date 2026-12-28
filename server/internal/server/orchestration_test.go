@@ -205,7 +205,6 @@ func TestQuestion(t *testing.T) {
 	a.emit(agents.TurnEnded{})
 	a.reaches(a.id, proto.SessionStatusWaiting)
 
-	a.needs("POST", "/sessions/{id}/questions/{question_id}")
 	path := "/sessions/" + a.id + "/questions/" + question.ID
 	for _, refusal := range []struct {
 		path, body string
@@ -239,8 +238,6 @@ func TestQuestion(t *testing.T) {
 
 func TestGraphAndTimeline(t *testing.T) {
 	a := lead(t, managedOptions{})
-	a.needs("GET", "/sessions/{id}/graph")
-	a.needs("GET", "/sessions/{id}/timeline")
 	_, child := a.dispatches("Helper")
 	a.reaches(child.id, proto.SessionStatusRunning)
 	graphOf := func(id, query string) proto.Graph {

@@ -68,6 +68,13 @@ func (d *driver) verdictOn(ask *agents.PermissionAsk) (workspace.Verdict, []work
 	if verdict.Decision == workspace.Ask && d.allowedTools[ask.Request.ToolName] && target.CoveredBySessionAllow() {
 		verdict = workspace.Verdict{Decision: workspace.Allow}
 	}
+	if verdict.Decision != workspace.Deny && ask.Access.Kind == agents.Files && ask.Access.Write {
+		for _, path := range ask.Access.Paths {
+			if err := d.m.refusePath(d.ctx, path); err != nil {
+				return workspace.Verdict{Decision: workspace.Deny, Reason: err.Error()}, target.Places
+			}
+		}
+	}
 	return verdict, target.Places
 }
 

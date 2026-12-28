@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
-	"strings"
 
 	"calin/internal/core/automations"
 	"calin/internal/proto"
+	"calin/internal/text"
 )
 
 // The automations as the web app edits them (integrations spec, section 3). `automation_rules.go`
@@ -30,7 +30,7 @@ func (m *Manager) ListAutomations(ctx context.Context) []proto.Automation {
 		all = append(all, stored.View(now, m.config.TimeZone, names, statuses))
 	}
 	slices.SortFunc(all, func(a, b proto.Automation) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(text.Lower(a.Name), text.Lower(b.Name)), cmp.Compare(a.ID, b.ID))
 	})
 	return all
 }

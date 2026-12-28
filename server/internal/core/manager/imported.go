@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"calin/internal/core"
 	"calin/internal/core/store"
@@ -40,20 +41,25 @@ func (m *Manager) refuseImported(sessionID string) error {
 	return nil
 }
 
-// refuseHeld refuses to put a task to work in the worktree of an imported one, or on a branch one
-// holds. branch is that of the task's own worktree, for a `write` repo.
+// refuseHeld refuses to attach the worktree of an imported task, even to read: a check or a terminal
+// there can still write. It also refuses to work on a branch one holds. branch is that of the task's
+// own worktree, for a `write` repo.
 func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.RepoMode, branch string) error {
-	if mode == proto.RepoModeRead {
+	held, err := m.store.ImportedWorktrees(ctx)
+	if err != nil {
+		return err
+	}
+	if err := m.refuseWithin(held, repo.Path); err != nil {
+		return err
+	}
+	if len(held) == 0 {
 		return nil
 	}
-	held, err := m.store.ImportedWorktrees(ctx)
-	if err != nil || len(held) == 0 {
-		return err
-	}
-	if err := refuseWithin(held, repo.Path); err != nil {
-		return err
-	}
-	if mode == proto.RepoModeLive {
+	switch mode {
+	case proto.RepoModeRead:
+		return nil
+	case proto.RepoModeWrite:
+	case proto.RepoModeLive:
 		if branch, err = git.CurrentBranch(ctx, repo.Path); err != nil {
 			return core.GitFailure(err)
 		}
@@ -73,22 +79,33 @@ func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.R
 	return nil
 }
 
-// refusePath refuses a path that is, or is inside, the worktree of an imported task.
+// refusePath refuses a path in the worktree or the session folder of an imported task.
 func (m *Manager) refusePath(ctx context.Context, path string) error {
 	held, err := m.store.ImportedWorktrees(ctx)
 	if err != nil {
 		return err
 	}
-	return refuseWithin(held, path)
+	return m.refuseWithin(held, path)
 }
 
-func refuseWithin(held []store.ImportedWorktree, path string) error {
-	if len(held) == 0 {
-		return nil
-	}
+func (m *Manager) refuseWithin(held []store.ImportedWorktree, path string) error {
 	real, err := files.Resolve(path)
 	if err != nil {
 		return core.Storage(err)
+	}
+	sessions, err := files.Resolve(m.store.Home().SessionsDir())
+	if err != nil {
+		return core.Storage(err)
+	}
+	if inside, ok := strings.CutPrefix(real, sessions+string(filepath.Separator)); ok {
+		id, _, _ := strings.Cut(inside, string(filepath.Separator))
+		imported, err := m.isImported(id)
+		if err != nil {
+			return err
+		}
+		if imported {
+			return conflict("%s is in the folder of a task imported from the Rust server", path)
+		}
 	}
 	for _, worktree := range held {
 		root, err := files.Resolve(worktree.Path)
@@ -112,6 +129,10 @@ func (m *Manager) sameClone(ctx context.Context, repo *proto.Repo, worktree stor
 	if parent := filepath.Dir(worktree.Path); filepath.Base(parent) == git.WorktreesDir {
 		places = append(places, filepath.Dir(parent))
 	}
+	ours, err := git.CommonDir(ctx, repo.Path)
+	if err != nil {
+		return false, err
+	}
 	var unreadable error
 	for _, place := range places {
 		if !exists(place) {
@@ -122,8 +143,9 @@ func (m *Manager) sameClone(ctx context.Context, repo *proto.Repo, worktree stor
 			unreadable = err
 			continue
 		}
-		ours, err := git.CommonDir(ctx, repo.Path)
-		return ours == theirs, err
+		if ours == theirs {
+			return true, nil
+		}
 	}
 	return repo.ID == worktree.RepoID, unreadable
 }

@@ -93,7 +93,7 @@ func (r *request) callTool() response {
 	if !live {
 		return noToolEndpoint()
 	}
-	body, bad := readBody(r.Request, plain)
+	body, bad := readBody(r.Request, defaultBodyLimit, plain)
 	if bad.code != 0 {
 		return bad
 	}

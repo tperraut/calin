@@ -338,3 +338,39 @@ func TestTheChecksOfARepoWhoseWorkIsCommittedStillRun(t *testing.T) {
 	equal(t, checksIn(t, events), []ranCheck{{"echo docs-one", proto.ItemStatusCompleted, "docs-one\n"}})
 	wantLeft(t, events, "tests", [2]string{"pass", "passed"})
 }
+
+func TestAShipNodeAsksAgainWhetherGitHubCanBeUsed(t *testing.T) {
+	gh := newWorkGH(t)
+	f := newFlowWith(t, options{config: gh.config}, "", map[string]string{"ship": shipFlow})
+	id := f.follow("ship", "a task")
+	lead := f.lead()
+	lead.prompt()
+	gh.set("unsigned", "")
+	contains(t, f.m.GitHubProblem(f.ctx), "not signed in")
+	gh.clear("unsigned")
+	lead.answer("added")
+	wantLeft(t, f.reviewed(id), "ship", [2]string{"failed", "no pull request was opened"})
+}
+
+func TestARunTakesTheEndOfAShipItStarted(t *testing.T) {
+	d := &driver{}
+	equal(t, d.runShipped(), false)
+	for _, pulls := range [][]proto.PullRequest{nil, {{URL: "one"}, {URL: "two"}}} {
+		d.pullRequests = pulls
+		d.workflow.run = &run{waits: shipWait{"ship"}}
+		equal(t, d.runShipped(), true)
+	}
+}
+
+func TestAGateTakesNoAnswerToAnotherQuestion(t *testing.T) {
+	w := workflowState{run: &run{waits: answerWait{node: "gate", questionID: "own", gate: true}}}
+	equal(t, w.answered("other", gateApprove, nil), false)
+	equal(t, w.answered("own", gateApprove, nil), true)
+}
+
+func TestALeadThatRestsLeavesItsNodeWithWhatItSaid(t *testing.T) {
+	d := &driver{}
+	d.workflow.run = &run{waits: &leadWait{node: "work", said: "done"}}
+	d.leadRested()
+	equal(t, d.workflow.run.done, agentResult("work", nil, "done"))
+}

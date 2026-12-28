@@ -78,11 +78,10 @@ func ListFolders(path *string, hidden bool) (proto.FolderListing, error) {
 		}
 	}
 	slices.SortFunc(result.Folders, func(a, b proto.FolderEntry) int {
-		return cmp.Or(strings.Compare(lower(a.Name), lower(b.Name)), strings.Compare(a.Name, b.Name))
+		return cmp.Or(strings.Compare(text.Lower(a.Name), text.Lower(b.Name)), strings.Compare(a.Name, b.Name))
 	})
 	result.Truncated = len(result.Folders) > MaxFolders || len(entries) == 10*MaxFolders
 	result.Folders = result.Folders[:min(len(result.Folders), MaxFolders)]
 	return result, nil
 }
-func lower(s string) string  { return strings.ToLower(strings.ReplaceAll(s, "İ", "i\u0307")) }
 func isDir(path string) bool { info, e := os.Stat(path); return e == nil && info.IsDir() }

@@ -212,8 +212,11 @@ func (m *Manager) Rename(ctx context.Context, sessionID, title string) error {
 		return invalid("the title must be one line of at most %d characters", maxTitle)
 	}
 	detail, err := m.Get(ctx, sessionID)
-	if err != nil || detail.Session.Title == title {
+	if err != nil {
 		return err
+	}
+	if detail.Session.Title == title {
+		return m.refuseImported(sessionID)
 	}
 	return m.appendDirectly(ctx, sessionID, nil, &proto.EventSessionRenamed{Title: title})
 }
@@ -222,8 +225,11 @@ func (m *Manager) Rename(ctx context.Context, sessionID, title string) error {
 // Any state, archived included; asking for what already is changes nothing.
 func (m *Manager) SetPinned(ctx context.Context, sessionID string, pinned bool) error {
 	detail, err := m.Get(ctx, sessionID)
-	if err != nil || detail.Session.Pinned == pinned {
+	if err != nil {
 		return err
+	}
+	if detail.Session.Pinned == pinned {
+		return m.refuseImported(sessionID)
 	}
 	return m.appendDirectly(ctx, sessionID, nil, &proto.EventSessionPinned{Pinned: pinned})
 }

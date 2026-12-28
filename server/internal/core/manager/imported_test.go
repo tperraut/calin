@@ -145,6 +145,8 @@ func TestARestartTouchesNoImportedTaskAndEveryCommandOnOneIsRefused(t *testing.T
 		"auto resume":          func() error { return f.m.SetAutoResume(f.ctx, left.limited, false) },
 		"rename":               func() error { return f.m.Rename(f.ctx, left.review, "other") },
 		"pin":                  func() error { return f.m.SetPinned(f.ctx, left.review, true) },
+		"unpin":                func() error { return f.m.SetPinned(f.ctx, left.review, false) },
+		"same title":           func() error { return f.m.Rename(f.ctx, left.review, review.Session.Title) },
 		"interrupt":            func() error { return f.m.Interrupt(f.ctx, left.running) },
 		"stop":                 func() error { return f.m.Stop(f.ctx, left.running) },
 		"stop in review":       func() error { return f.m.Stop(f.ctx, left.review) },
@@ -260,7 +262,7 @@ func TestNoTaskWorksInTheWorktreeOfAnImportedOne(t *testing.T) {
 	sessions, err := f.m.List(f.ctx)
 	check(t, err)
 	for _, repo := range inside {
-		for _, mode := range []proto.RepoMode{proto.RepoModeWrite, proto.RepoModeLive} {
+		for _, mode := range []proto.RepoMode{proto.RepoModeRead, proto.RepoModeWrite, proto.RepoModeLive} {
 			wantHeld(t, f.startOn(repo, mode, nil), repo.Path)
 			_, err := f.attachTo(id, attachIn(repo, mode))
 			wantHeld(t, err, repo.Path)
@@ -270,11 +272,6 @@ func TestNoTaskWorksInTheWorktreeOfAnImportedOne(t *testing.T) {
 	check(t, err)
 	equal(t, len(now), len(sessions))
 	sameContent(t, before, content(t, held.Path))
-
-	// Reading it changes nothing.
-	read, err := f.attachTo(id, attachIn(inside[0], proto.RepoModeRead))
-	check(t, err)
-	equal(t, read.Path, held.Path)
 }
 
 func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
@@ -303,6 +300,10 @@ func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
 	wantBranchHeld(f.startOn(sameClone, proto.RepoModeWrite, held.Branch), sameClone)
 	api = f.registerAs(api.Path, "api again")
 	runGit(t, twin, "checkout", "-q", *held.Branch)
+	wantBranchHeld(f.startOn(sameClone, proto.RepoModeLive, nil), sameClone)
+
+	// Nor that another repo now stands where its worktree was.
+	gitRepo(t, filepath.Dir(held.Path), filepath.Base(held.Path))
 	wantBranchHeld(f.startOn(sameClone, proto.RepoModeLive, nil), sameClone)
 
 	// Another branch of that clone, and the same name in another clone, are free.
@@ -353,4 +354,55 @@ func TestTheChangesOfAnImportedTaskAreThoseOfItsBranchAndNeverItsUncommittedWork
 	// So they are when the catalog has forgotten the clone.
 	check(t, f.m.RemoveRepo(f.ctx, api.ID))
 	wantCommitted()
+}
+
+func TestAnAgentIsRefusedEditsInTheWorktreeOfAnImportedTask(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	for _, mode := range []proto.PermissionMode{proto.PermissionModeAcceptEdits, proto.PermissionModeAutonomous} {
+		wanted := requestIn(mode, "mine", "puppet")
+		wanted.Repos = []proto.AttachRepoRequest{attachIn(api, proto.RepoModeLive)}
+		f.create(wanted)
+		agent := f.agent()
+		edit := func(path string) agents.Decision {
+			ask := askFor("ask "+path, "")
+			ask.Request.ItemID = nil
+			ask.Access = agents.ToolAccess{Kind: agents.Files, Paths: []string{path}, Write: true}
+			agent.emit(t, ask)
+			return agent.input(t).(agents.Decision)
+		}
+		equal(t, edit(filepath.Join(api.Path, "README.md")).Decision, proto.PermissionDecisionAllow)
+		path := filepath.Join(held.Path, "README.md")
+		no := edit(path)
+		equal(t, no.Decision, proto.PermissionDecisionDeny)
+		equal(t, *no.Message, path+" is in the worktree of a task imported from the Rust server")
+	}
+}
+
+func TestNothingLandsInTheFolderOfAnImportedTask(t *testing.T) {
+	workspace := gitRepo(t, t.TempDir(), "workspace")
+	f := start(t, filepath.Join(workspace, "data"), options{})
+	imported, agent := f.puppet("from the Rust server")
+	f.settleTurn(agent)
+	f.shutdown()
+	folder := f.m.store.Home().SessionDir(imported)
+	writeFile(t, folder, "imported.json", "{}")
+	nested := gitRepo(t, folder, "work/nested")
+	f = start(t, f.dir, options{})
+	before := content(t, folder)
+
+	id := f.createIn("mine", attachIn(f.registerAs(workspace, "workspace"), proto.RepoModeLive))
+	live := f.spawnedRepo(id)
+	path := "data/sessions/" + imported
+	log, err := f.files(id).ReadFile(live.ID, path+"/events.ndjson")
+	check(t, err)
+	_, err = f.save(id, live.ID, path+"/events.ndjson", "x", &log.Hash)
+	refused(t, err, core.Conflict, folder+"/events.ndjson is in the folder of a task imported from the Rust server")
+	_, err = f.save(id, live.ID, path+"/new.txt", "x", nil)
+	refused(t, err, core.Conflict, folder+"/new.txt is in the folder of a task imported from the Rust server")
+	_, err = f.attachTo(id, attachIn(f.registerAs(nested, "nested"), proto.RepoModeLive))
+	refused(t, err, core.Conflict, nested+" is in the folder of a task imported from the Rust server")
+	sameContent(t, before, content(t, folder))
+
+	_, err = f.save(id, live.ID, "data/sessions/"+id+"/new.txt", "x", nil)
+	check(t, err)
 }

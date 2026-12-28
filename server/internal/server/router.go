@@ -318,14 +318,19 @@ func (r *request) browserSecret() *auth.BrowserSecret {
 	return r.app.cookies.Browser(r.values("Cookie"), key)
 }
 
+func (row route) supports(method string) bool {
+	return row.method == method || row.method == "GET" && method == "HEAD"
+}
+
 func (r *request) route(path string) *route {
+	fixed := slices.ContainsFunc(r.app.routes, func(row route) bool { return row.path == path })
 	var allow []string
 	for i := range r.app.routes {
 		row := &r.app.routes[i]
-		if !matches(row.path, path) {
+		if row.path != path && (fixed || !matches(row.path, path)) {
 			continue
 		}
-		if row.method != r.Method && !(row.method == "GET" && r.Method == "HEAD") {
+		if !row.supports(r.Method) {
 			allow = append(allow, row.method)
 			if row.method == "GET" {
 				allow = append(allow, "HEAD")

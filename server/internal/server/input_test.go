@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"calin/internal/core"
+	"calin/internal/git"
 	"calin/internal/proto"
 )
 
@@ -86,4 +87,13 @@ func TestBadQuery(t *testing.T) {
 	_, err := boolQuery("full=wrong", "full")
 	equal(t, err.code, 400)
 	equal(t, string(err.body), "{\"error\":\"Failed to deserialize query string: full: provided string was not `true` or `false`\"}")
+}
+
+func TestTheReasonOfAnInternalErrorIsForTheLogOnly(t *testing.T) {
+	logs := logged(t)
+	failure := core.GitFailure(&git.CommandError{Command: "git show main:notes.md", Stderr: "fatal: not a git repository"})
+	result := coreFailure(failure)
+	equal(t, result.code, 500)
+	equal(t, string(result.body), `{"error":"internal error"}`)
+	requireLog(t, logs, "ERROR", "request failed", "git show main:notes.md", "fatal: not a git repository")
 }

@@ -31,6 +31,12 @@ func Lossy(b []byte) string {
 	return out.String()
 }
 
+// Lower is s in lower case, with the one letter that becomes two characters
+// (https://www.unicode.org/Public/UCD/latest/ucd/SpecialCasing.txt).
+func Lower(s string) string {
+	return strings.ToLower(strings.ReplaceAll(s, "İ", "i\u0307"))
+}
+
 func invalidPrefix(b []byte) int {
 	low, high, need := byte(0x80), byte(0xBF), 0
 	switch lead := b[0]; {

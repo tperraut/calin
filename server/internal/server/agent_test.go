@@ -242,16 +242,6 @@ func put(t *testing.T, root, name, text string) {
 	check(t, os.WriteFile(path, []byte(text), 0o644))
 }
 
-func (m *managed) needs(method, path string) {
-	m.t.Helper()
-	for _, row := range m.routes {
-		if row.method == method && row.path == apiRoot+path {
-			return
-		}
-	}
-	m.t.Skip("needs the route " + method + " " + path)
-}
-
 func fileText(t *testing.T, path ...string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(path...))

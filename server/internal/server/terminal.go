@@ -53,16 +53,10 @@ func (t *terminals) acquire(owner string) (release func()) {
 }
 
 func (r *request) terminal() response {
-	size, bad := r.terminalSize()
-	if bad.code != 0 {
-		return bad
-	}
-	repo, bad := queryValue(r.URL.RawQuery, "session_repo_id")
-	if bad.code != 0 {
-		return bad
-	}
-	if repo != nil && *repo == "" {
-		repo = nil
+	q := r.query()
+	size, repo := q.terminalSize(), q.nonempty("session_repo_id")
+	if q.bad.code != 0 {
+		return q.bad
 	}
 	id := r.PathValue("id")
 	dir, err := r.app.manager.TerminalDir(r.Context(), id, repo)
@@ -74,9 +68,10 @@ func (r *request) terminal() response {
 }
 
 func (r *request) homeTerminal() response {
-	size, bad := r.terminalSize()
-	if bad.code != 0 {
-		return bad
+	q := r.query()
+	size := q.terminalSize()
+	if q.bad.code != 0 {
+		return q.bad
 	}
 	dir, err := r.app.manager.HomeTerminalDir()
 	if err != nil {
@@ -86,36 +81,23 @@ func (r *request) homeTerminal() response {
 	return r.openTerminal(homeRepo, size)
 }
 
-func (r *request) terminalSize() (term.Config, response) {
+func (q *query) terminalSize() term.Config {
 	config := term.NewConfig("")
-	for _, size := range []struct {
-		name  string
-		value *uint16
+	for _, side := range []struct {
+		name string
+		into *uint16
 	}{{"cols", &config.Cols}, {"rows", &config.Rows}} {
-		value, bad := queryValue(r.URL.RawQuery, size.name)
-		if bad.code != 0 {
-			return config, bad
-		}
+		value := q.optional(side.name)
 		if value == nil {
 			continue
 		}
 		n, err := text.Uint16(*value)
 		if err != nil {
-			return config, failure(400, "Failed to deserialize query string: "+size.name+": "+err.Error())
+			q.fail(side.name + ": " + err.Error())
 		}
-		*size.value = n
+		*side.into = n
 	}
-	return config, response{}
-}
-
-func queryValue(query, name string) (*string, response) {
-	switch values := formQuery(query)[name]; len(values) {
-	case 0:
-		return nil, response{}
-	case 1:
-		return &values[0], response{}
-	}
-	return nil, failure(400, "Failed to deserialize query string: duplicate field `"+name+"`")
+	return config
 }
 
 func (r *request) openTerminal(owner string, config term.Config) response {
