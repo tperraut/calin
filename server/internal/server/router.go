@@ -33,6 +33,7 @@ type Config struct {
 
 type App struct {
 	sites
+	push          *notifications
 	routes        []route
 	confirmations *auth.Confirmations
 	attempts      *auth.FailureLimiter
@@ -75,6 +76,10 @@ func New(c Config) (*App, error) {
 		if err != nil {
 			return nil, fmt.Errorf("cannot open the sign-in store: %w", err)
 		}
+		a.push, err = openPush(c, p.Origin)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		a.browsers, _ = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
 	}
@@ -104,6 +109,13 @@ var routes = []route{
 	{"GET", apiRoot + "/tokens", signedIn, (*request).tokens},
 	{"POST", apiRoot + "/tokens", signedIn, (*request).createToken},
 	{"DELETE", apiRoot + "/tokens/{id}", signedIn, (*request).revokeToken},
+	{"GET", apiRoot + "/push/key", signedIn, (*request).pushKey},
+	{"GET", apiRoot + "/push/subscriptions", signedIn, (*request).subscriptions},
+	{"POST", apiRoot + "/push/subscriptions", signedIn, (*request).subscribe},
+	{"DELETE", apiRoot + "/push/subscriptions/{id}", signedIn, (*request).unsubscribe},
+	{"GET", apiRoot + "/push/preferences", signedIn, (*request).preferences},
+	{"PUT", apiRoot + "/push/preferences", signedIn, (*request).setPreferences},
+	{"POST", apiRoot + "/push/test", signedIn, (*request).testPush},
 	{"POST", apiRoot + "/confirmations", signedIn, (*request).confirm},
 	{"GET", apiRoot + "/browser", signedIn, (*request).browserStatus},
 	{"POST", apiRoot + "/browser/pair", signedIn, (*request).pairBrowser},
