@@ -23,29 +23,32 @@ const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
 
 type Config struct {
-	GcloudBin string
-	Home      string
-	Lookup    func(string) (string, bool)
-	Dev       bool
-	Clock     auth.Clock
-	Assets    fs.FS
-	Health    func(context.Context) proto.Health
+	SetToolEndpoint func(string)
+	GcloudBin       string
+	Home            string
+	Lookup          func(string) (string, bool)
+	Dev             bool
+	Clock           auth.Clock
+	Assets          fs.FS
+	Health          func(context.Context) proto.Health
 }
 
 type App struct {
 	sites
-	cloud         gcloud
-	push          *notifications
-	routes        []route
-	confirmations *auth.Confirmations
-	attempts      *auth.FailureLimiter
-	assets        fs.FS
-	health        func(context.Context) proto.Health
-	memory        memoryCache
-	cookies       auth.Cookies
-	store         *auth.Store
-	oidc          *auth.OIDCClient
-	browsers      *auth.PairedBrowsers
+	setToolEndpoint func(string)
+	listeners       []*privateListener
+	cloud           gcloud
+	push            *notifications
+	routes          []route
+	confirmations   *auth.Confirmations
+	attempts        *auth.FailureLimiter
+	assets          fs.FS
+	health          func(context.Context) proto.Health
+	memory          memoryCache
+	cookies         auth.Cookies
+	store           *auth.Store
+	oidc            *auth.OIDCClient
+	browsers        *auth.PairedBrowsers
 }
 
 func New(c Config) (*App, error) {
@@ -67,6 +70,12 @@ func New(c Config) (*App, error) {
 	}
 	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health}
 	a.routes = routes
+	a.setToolEndpoint = c.SetToolEndpoint
+	if mode.Private != nil {
+		for _, addr := range mode.Private.ListenAddrs() {
+			a.listeners = append(a.listeners, &privateListener{addr: addr})
+		}
+	}
 	a.cloud.bin = c.GcloudBin
 	if a.cloud.bin == "" {
 		a.cloud.bin = "gcloud"
@@ -293,6 +302,7 @@ func (r *request) health() response {
 	if r.app.health != nil {
 		h = r.app.health(r.Context())
 	}
+	h.PrivateNetwork = r.app.privateStatus()
 	return jsonResponse(200, &h)
 }
 
