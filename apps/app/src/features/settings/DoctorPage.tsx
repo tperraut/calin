@@ -82,20 +82,22 @@ function CheckRow(props: { check: Check }) {
   );
 }
 
-/** What this page and the server use in memory, in full words; absent before the first read. */
+/** The use of the machine and of Calin, in full words; absent before the first read. */
 function MemoryRow() {
   const { memory } = useContext(AppDataContext);
   return (
-    <Show when={memory.server() !== undefined || memory.web() !== undefined}>
-      <div class="flex items-start gap-3 border-t border-line px-4 py-3" data-memory-row="">
-        <span class="flex h-5 items-center text-muted">
-          <Icon name="memory" />
-        </span>
-        <div class="min-w-0 flex-1">
-          <div class="font-medium">Memory</div>
-          <div class="text-muted">{memoryTip(memory.web(), memory.server())}</div>
+    <Show when={memory.use()}>
+      {(use) => (
+        <div class="flex items-start gap-3 border-t border-line px-4 py-3" data-memory-row="">
+          <span class="flex h-5 items-center text-muted">
+            <Icon name="memory" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="font-medium">Processor and memory</div>
+            <div class="text-muted">{memoryTip(use())}</div>
+          </div>
         </div>
-      </div>
+      )}
     </Show>
   );
 }

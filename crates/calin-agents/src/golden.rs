@@ -82,6 +82,7 @@ pub(crate) fn to_json(output: &RunnerOutput) -> Value {
             }
             line
         }
+        RunnerOutput::PermissionVoid(request) => json!({ "permission_void": request }),
         RunnerOutput::SubagentStarted(start) => json!({ "subagent_started": {
             "key": start.key,
             "parent": start.parent,

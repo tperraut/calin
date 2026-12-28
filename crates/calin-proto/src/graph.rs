@@ -109,6 +109,16 @@ pub struct AgentActivity {
     /// When the turn that runs now began; absent between turns.
     #[ts(type = "number | null")]
     pub turn_started_at: Option<i64>,
+    /// When the newest turn that is over ended, in Unix milliseconds; absent
+    /// before a first turn ended, and from an old server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub last_turn_ended_at: Option<i64>,
+    /// When the agent failed, in Unix milliseconds; absent unless it has
+    /// failed now, and from an old server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub failed_at: Option<i64>,
     /// For a session's lead whose own turn ended: the sessions it dispatched
     /// that are still active.
     pub waiting_for: Vec<WaitedOn>,
@@ -135,6 +145,11 @@ pub struct TeamMember {
     pub effort: Option<crate::Effort>,
     /// The session's own state (not its team's).
     pub state: crate::Attention,
+    /// When the session failed, in Unix milliseconds; absent unless it has
+    /// failed now, and from an old server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub failed_at: Option<i64>,
     /// The messages its lead sent or received: briefs, notes, questions, reports.
     pub message_count: u32,
     /// What the session's agents (its lead and their subagents) reported spending.

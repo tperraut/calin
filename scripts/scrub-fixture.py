@@ -81,7 +81,14 @@ DROP_KEYS = {
 }
 
 # Codex notifications about the machine or account, not the conversation.
-CODEX_DROP_METHODS = {"remoteControl/status/changed"}
+CODEX_DROP_METHODS = {
+    "remoteControl/status/changed",
+    "account/updated",
+    "turn/moderationMetadata",
+}
+
+# Written over what a Codex message says of the account.
+CODEX_ACCOUNT_VALUES = {"planType": "team", "usedPercent": 0}
 
 # Codex notifications that stream an item's text in chunks.
 CODEX_DELTA_METHODS = {
@@ -143,7 +150,11 @@ class Scrubber:
             return [self.value(x) for x in v]
         if isinstance(v, dict):
             # Keys are scrubbed too: some maps are keyed by tool-use id.
-            return {self.text(k): self.value(x) for k, x in v.items() if k not in DROP_KEYS}
+            return {
+                self.text(k): CODEX_ACCOUNT_VALUES[k] if x is not None and k in CODEX_ACCOUNT_VALUES else self.value(x)
+                for k, x in v.items()
+                if k not in DROP_KEYS
+            }
         return v
 
     def message(self, msg: dict) -> dict | None:

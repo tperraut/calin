@@ -3,7 +3,7 @@
 //! | Method | Path | Request | Response |
 //! | --- | --- | --- | --- |
 //! | GET | `/health` | | [`Health`], or [`PublicHealth`] when sign-in is required and absent |
-//! | GET | `/system/memory` | | [`SystemMemory`]: resident memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
+//! | GET | `/system/memory` | | [`SystemMemory`]: memory of the server process and of the processes it started, and the processor and memory use of the machine (read at most every 5 s: macOS runs `ps`) |
 //! | GET | `/gcloud` | | [`GcloudStatus`]: whether `gcloud` is installed and signed in (asked at most once a minute; the access token is never read) and the sign-in in progress |
 //! | POST | `/gcloud/login` | [`StartGcloudLoginRequest`] | [`GcloudStatus`] after starting `gcloud auth login` (with `--no-launch-browser` when `remote`); a sign-in already waiting is kept; `409` when `gcloud` is not installed |
 //! | POST | `/gcloud/login/code` | [`GcloudLoginCodeRequest`] | [`GcloudStatus`]; hands the code to the waiting sign-in; `400` for an empty, long or multi-word code, `409` when none waits for a code |
@@ -510,23 +510,38 @@ pub struct Health {
     pub private_network: Option<PrivateNetworkStatus>,
 }
 
-/// The memory the Calin server uses, as the operating system counts it
-/// (`GET /system/memory`).
+/// The memory Calin uses, and the processor and memory use of the machine it
+/// runs on, as the operating system counts them (`GET /system/memory`).
+///
+/// The memory of a process is its proportional share on Linux (a page that
+/// several processes share is split between them), else its resident memory.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Eq)]
 #[ts(export)]
 pub struct SystemMemory {
-    /// Resident memory of the `calin` process, in bytes.
+    /// Memory of the `calin` process, in bytes.
     #[ts(type = "number")]
     pub server_bytes: u64,
-    /// Resident memory of every process Calin started and that still runs
-    /// (agent CLIs, terminals, git), children and grandchildren; absent when
-    /// the system could not list them.
+    /// Memory of every process Calin started and that still runs (agent
+    /// CLIs, terminals, git), children and grandchildren; absent when the
+    /// system could not list them.
     #[serde(default)]
     #[ts(type = "number | null")]
     pub children_bytes: Option<u64>,
     /// How many processes `children_bytes` adds up.
     #[serde(default)]
     pub children_count: Option<u32>,
+    /// Memory in use on the whole machine, by Calin and everything else;
+    /// caches the system can take back are not counted.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub machine_used_bytes: Option<u64>,
+    /// Memory the machine has.
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub machine_total_bytes: Option<u64>,
+    /// How busy the machine's cores are, all together, from 0 to 100.
+    #[serde(default)]
+    pub cpu_percent: Option<u8>,
 }
 
 /// What `Health` says of private network mode.

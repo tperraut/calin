@@ -24,6 +24,16 @@ last_output_at: number | null,
  */
 turn_started_at: number | null, 
 /**
+ * When the newest turn that is over ended, in Unix milliseconds; absent
+ * before a first turn ended, and from an old server.
+ */
+last_turn_ended_at?: number, 
+/**
+ * When the agent failed, in Unix milliseconds; absent unless it has
+ * failed now, and from an old server.
+ */
+failed_at?: number, 
+/**
  * For a session's lead whose own turn ended: the sessions it dispatched
  * that are still active.
  */
