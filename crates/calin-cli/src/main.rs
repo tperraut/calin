@@ -100,14 +100,18 @@ async fn main() -> Result<()> {
 
 async fn serve(args: ServeArgs) -> Result<()> {
     let setup = Setup::from_environment(args)?;
-    let price_codex = !setup.registry.dry_run()
+    let priced = [
+        calin_agents::CODEX_RUNNER_ID,
+        calin_agents::CLAUDE_RUNNER_ID,
+    ];
+    let fetch_prices = !setup.registry.dry_run()
         && setup
             .registry
             .ids()
             .iter()
-            .any(|id| id == calin_agents::CODEX_RUNNER_ID);
+            .any(|id| priced.contains(&id.as_str()));
     let running = setup.start().await?;
-    if price_codex {
+    if fetch_prices {
         tokio::spawn(pricing::refresh(running.store.clone()));
     }
     running.serve_until(shutdown_signal()).await

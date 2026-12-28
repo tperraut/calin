@@ -342,6 +342,7 @@ fn model(id: &str, entry: &Value, label_key: &str, default: bool) -> ModelInfo {
         label: entry[label_key].as_str().unwrap_or(id).to_owned(),
         description: entry["description"].as_str().unwrap_or_default().to_owned(),
         default,
+        output_price: None,
     }
 }
 

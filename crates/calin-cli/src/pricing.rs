@@ -12,7 +12,7 @@ pub(super) async fn refresh(store: Store) {
         let delay = match load(&store).await {
             Ok(()) => Duration::from_hours(24),
             Err(error) => {
-                tracing::warn!(%error, "could not refresh Codex token prices");
+                tracing::warn!(%error, "could not refresh model token prices");
                 Duration::from_mins(15)
             }
         };

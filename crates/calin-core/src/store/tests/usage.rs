@@ -396,7 +396,7 @@ async fn estimates_need_rates_only_for_tokens_used_and_never_replace_reported_co
     let catalog = br#"{"openai":{"models":{
         "base":{"cost":{"input":2,"output":8}},
         "invalid":{"cost":{"input":-1,"output":8}}
-    }}}"#;
+    }},"anthropic":{"models":{"opus":{"cost":{"input":4,"output":20}}}}}"#;
     store.set_model_prices(catalog.to_vec()).await.unwrap();
     for (agent, runner, model, cached, reported, expected) in [
         ("uncached", "codex", "base", Some(0), 0.0, 1.0),
@@ -405,6 +405,7 @@ async fn estimates_need_rates_only_for_tokens_used_and_never_replace_reported_co
         ("invalid", "codex", "invalid", Some(0), 0.0, 0.0),
         ("reported", "codex", "base", Some(0), 0.25, 0.25),
         ("other", "mock", "base", Some(0), 0.0, 0.0),
+        ("claude", "claude", "opus", Some(0), 0.0, 0.0),
     ] {
         store
             .append(
@@ -1397,4 +1398,32 @@ async fn one_tasks_use_by_role_and_agent_with_the_same_filters() {
             .unwrap_err();
         assert!(matches!(err, Error::NotFound(_)), "{err:?}");
     }
+}
+
+#[tokio::test]
+async fn a_provider_the_catalog_breaks_keeps_its_last_prices_and_spares_the_other() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let set = async |catalog: &str| store.set_model_prices(catalog.into()).await.is_ok();
+    let prices = async || {
+        let prices = store.output_prices().await.unwrap();
+        let of = |runner: &str| prices.get(&(runner.to_owned(), "m".to_owned())).copied();
+        (of("codex"), of("claude"))
+    };
+    let models =
+        |output: u8| format!(r#"{{"models":{{"m":{{"cost":{{"input":1,"output":{output}}}}}}}}}"#);
+    for broken in ["{}", "null", "[]", r#"{"models":7}"#] {
+        assert!(
+            set(&format!(
+                r#"{{"openai":{},"anthropic":{broken}}}"#,
+                models(8)
+            ))
+            .await
+        );
+    }
+    assert_eq!(prices().await, (Some(8.0), None));
+    assert!(!set(&format!(r#"{{"anthropic":{}}}"#, models(20))).await);
+    assert_eq!(prices().await, (Some(8.0), Some(20.0)));
+    assert!(set(&format!(r#"{{"openai":{}}}"#, models(9))).await);
+    assert_eq!(prices().await, (Some(9.0), Some(20.0)));
 }

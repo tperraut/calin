@@ -2326,9 +2326,22 @@ impl SessionManager {
     }
 
     /// `GET /runners`: what each runner's CLI says about itself, the
-    /// settings' default runner first and its default models marked.
+    /// settings' default runner first and its default models marked, with
+    /// the output prices the catalog knows.
     pub async fn runners(&self) -> Vec<RunnerInfo> {
-        self.inner.runners(&self.settings().await).await
+        let mut runners = self.inner.runners(&self.settings().await).await;
+        let prices = self.inner.store.output_prices().await;
+        let prices = prices.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the model prices");
+            HashMap::new()
+        });
+        for runner in &mut runners {
+            for model in &mut runner.models {
+                let key = (runner.id.clone(), model.id.clone());
+                model.output_price = prices.get(&key).copied();
+            }
+        }
+        runners
     }
 
     /// The roles a new install starts with, for the settings' "Restore".

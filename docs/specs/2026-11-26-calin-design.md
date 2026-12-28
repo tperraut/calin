@@ -296,6 +296,11 @@ that has no choice of its own, up to 200 choices in total. The added choice show
 so users can pin a version even when an alias changes. Calin marks the first choice that
 resolves to Claude's default, or the exact ID if only `default` reports that version.
 
+`GET /runners` adds `output_price` to each model that the public price catalog knows
+(`2026-11-28-integrations.md`, "the estimated cost"). The app orders model families by the price of
+their newest version, since no CLI says which family is the strongest. Neither the server nor the
+app holds a list of model names.
+
 Each runner is tested against recorded transcripts of the real CLI. This is cezar's golden-fixture
 practice and it is what keeps a runner correct when the CLI changes.
 

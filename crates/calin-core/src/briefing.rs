@@ -934,6 +934,7 @@ mod tests {
             label: id.to_uppercase(),
             description: String::new(),
             default,
+            output_price: None,
         };
         let runner = |id: &str, signed_in: Option<bool>, models: Vec<ModelInfo>| RunnerInfo {
             id: id.to_owned(),

@@ -114,6 +114,7 @@ impl Runner for MockRunner {
             label: id.to_owned(),
             description: String::new(),
             default,
+            output_price: None,
         };
         let models = vec![model(MOCK_MODEL, true), model(MOCK_OTHER_MODEL, false)];
         Box::pin(async move {
