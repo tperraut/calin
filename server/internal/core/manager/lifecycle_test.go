@@ -53,9 +53,9 @@ func TestANewSessionRunsOneTurnAndWaitsForReview(t *testing.T) {
 	}
 	bySubagent := 0
 	for _, event := range turn {
-		switch event.Body.(type) {
-		case *proto.EventAgentSession, *proto.EventItemStarted, *proto.EventItemDelta, *proto.EventItemCompleted,
-			*proto.EventPlanUpdated, *proto.EventUsage, *proto.EventContextUsage, *proto.EventToolOutputMeasured, *proto.EventLimits:
+		switch typeName(event) {
+		case "agent_session", "item_started", "item_delta", "item_completed", "plan_updated",
+			"usage", "context_usage", "tool_output_measured", "limits":
 			// The prompt caused the turn.
 			equal(t, event.ParentID, &events[1].ID)
 			if samePtr(event.AgentID, &subagent.ID) {
@@ -63,11 +63,11 @@ func TestANewSessionRunsOneTurnAndWaitsForReview(t *testing.T) {
 			} else {
 				equal(t, event.AgentID, &lead.ID)
 			}
-		case *proto.EventFileChanged:
+		case "file_changed":
 			equal(t, event.AgentID, &lead.ID)
-		case *proto.EventAgentSpawned:
+		case "agent_spawned":
 			equal(t, event.AgentID, (*string)(nil))
-		case *proto.EventAgentStatus:
+		case "agent_status":
 			equal(t, event.AgentID, &subagent.ID)
 		default:
 			t.Fatalf("unexpected %s inside the turn", label(event))

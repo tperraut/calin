@@ -171,16 +171,11 @@ func (d *driver) lastHanded(events []*proto.Event) int {
 		return -1
 	}
 	for at, event := range slices.Backward(events) {
-		switch body := event.Body.(type) {
-		case *proto.EventAgentStatus:
-			if body.Status == proto.AgentStatusRunning && samePtr(event.AgentID, lead) {
-				return at
-			}
-		case *proto.EventAgentSpawned:
-			if body.Agent.ID == *lead {
-				return at
-			}
-		default:
+		if status, ok := event.Body.(*proto.EventAgentStatus); ok && status.Status == proto.AgentStatusRunning && samePtr(event.AgentID, lead) {
+			return at
+		}
+		if spawned, ok := event.Body.(*proto.EventAgentSpawned); ok && spawned.Agent.ID == *lead {
+			return at
 		}
 	}
 	return -1

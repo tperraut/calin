@@ -555,9 +555,16 @@ func label(event *proto.Event) string {
 		return "workflow_node:" + body.NodeID + ":" + string(body.Phase)
 	case *proto.EventWorkflowFinished:
 		return "workflow_finished:" + string(body.Status)
-	default:
-		return typeName(event)
+	case *proto.EventAgentSession, *proto.EventAgentSpawned, *proto.EventBuildFoldersFreed,
+		*proto.EventContextUsage, *proto.EventIdleReturn, *proto.EventIgnored,
+		*proto.EventInputHanded, *proto.EventInputWithdrawn, *proto.EventItemCompleted,
+		*proto.EventItemDelta, *proto.EventItemStarted, *proto.EventLimits, *proto.EventPlanUpdated,
+		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated,
+		*proto.EventRepoCommandsProposed, *proto.EventToolOutputMeasured, *proto.EventUsage,
+		*proto.EventWorkLinked, *proto.EventWorkUnlinked, *proto.EventWorkflowStarted,
+		*proto.EventWorktreeRemoved, *proto.EventWorktreeRestored:
 	}
+	return typeName(event)
 }
 
 // typeName is the event's type on the wire.

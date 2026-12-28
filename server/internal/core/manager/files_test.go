@@ -71,11 +71,11 @@ func TestCompletedEditsBecomeFileChangesCausedByTheirToolCall(t *testing.T) {
 	calls := map[string]string{}
 	var last string
 	for _, event := range events {
-		switch body := event.Body.(type) {
-		case *proto.EventItemCompleted:
-			last = body.Item.ID
+		if completed, ok := event.Body.(*proto.EventItemCompleted); ok {
+			last = completed.Item.ID
 			calls[last] = event.ID
-		case *proto.EventFileChanged:
+		}
+		if body, ok := event.Body.(*proto.EventFileChanged); ok {
 			equal(t, event.AgentID, &lead)
 			changes = append(changes, change{last, body.SessionRepoID, body.Path, body.Op, *event.ParentID})
 		}

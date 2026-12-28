@@ -382,7 +382,17 @@ func (r *idleReadings) apply(event *proto.Event, leadID string) {
 			r.idle = nil
 			return
 		}
-	default:
+	case *proto.EventAgentSession, *proto.EventAgentSpawned, *proto.EventAgentStatus,
+		*proto.EventAttachmentsDeleted, *proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged,
+		*proto.EventBranchDeleted, *proto.EventBuildFoldersFreed, *proto.EventContextUsage,
+		*proto.EventError, *proto.EventIdleReturn, *proto.EventIgnored, *proto.EventInputHanded,
+		*proto.EventInputWithdrawn, *proto.EventItemCompleted, *proto.EventItemDelta,
+		*proto.EventItemStarted, *proto.EventLimits, *proto.EventMessageSent,
+		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
+		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated,
+		*proto.EventRepoCommandsProposed, *proto.EventSessionArchived, *proto.EventSessionPinned,
+		*proto.EventSessionRenamed, *proto.EventSessionStatus, *proto.EventToolOutputMeasured,
+		*proto.EventUsage, *proto.EventWorkLinked, *proto.EventWorkUnlinked:
 	}
 	if event.AgentID != nil && *event.AgentID == leadID {
 		r.leadEvent(event)
@@ -416,6 +426,21 @@ func (r *idleReadings) leadEvent(event *proto.Event) {
 		}
 	case *proto.EventItemCompleted:
 		r.idle = nil
-	default:
+	case *proto.EventAdvisorChanged, *proto.EventAgentSpawned, *proto.EventAttachmentsDeleted,
+		*proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged, *proto.EventBranchDeleted,
+		*proto.EventBuildFoldersFreed, *proto.EventCompaction, *proto.EventEffortChanged,
+		*proto.EventError, *proto.EventFileChanged, *proto.EventIdleReturn, *proto.EventIgnored,
+		*proto.EventInputHanded, *proto.EventInputQueued, *proto.EventInputWithdrawn,
+		*proto.EventItemDelta, *proto.EventItemStarted, *proto.EventLimits,
+		*proto.EventMessageReceived, *proto.EventMessageSent, *proto.EventModelChanged,
+		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
+		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
+		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
+		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,
+		*proto.EventToolOutputMeasured, *proto.EventUsage, *proto.EventUserMessage,
+		*proto.EventWorkLinked, *proto.EventWorkUnlinked, *proto.EventWorkflowFinished,
+		*proto.EventWorkflowNode, *proto.EventWorkflowStarted, *proto.EventWorktreeRemoved,
+		*proto.EventWorktreeRestored:
 	}
 }

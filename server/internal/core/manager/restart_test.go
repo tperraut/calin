@@ -60,7 +60,7 @@ func TestShutdownEndsTheAgentsAndRecordsNothing(t *testing.T) {
 
 	f.m.Shutdown()
 	// The agent's handle is closed: its runner has ended.
-	equal(t, agent.io.Emit(agents.TurnEnded{}), false)
+	equal(t, agent.handle.Send(agents.Interrupt{}), agents.ErrGone)
 	after, err := f.m.List(f.ctx)
 	check(t, err)
 	equal(t, after, before)

@@ -286,14 +286,11 @@ func (d *driver) retryFirstStart(move *leadMove) error {
 }
 
 func isFirstInput(event *proto.Event) bool {
-	switch body := event.Body.(type) {
-	case *proto.EventUserMessage:
-		return true
-	case *proto.EventMessageReceived:
-		return body.Message.Kind == proto.MessageKindDispatch
-	default:
-		return false
+	if received, ok := event.Body.(*proto.EventMessageReceived); ok {
+		return received.Message.Kind == proto.MessageKindDispatch
 	}
+	_, written := event.Body.(*proto.EventUserMessage)
+	return written
 }
 
 // runHeld runs the held turn now.

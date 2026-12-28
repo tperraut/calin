@@ -90,9 +90,22 @@ func (h *history) apply(event *proto.Event, leadID string) {
 			return
 		}
 		h.applyLeads(event, leadID)
-	default:
-		h.applyLeads(event, leadID)
+	case *proto.EventAdvisorChanged, *proto.EventAgentSession, *proto.EventAgentSpawned,
+		*proto.EventAgentStatus, *proto.EventAttachmentsDeleted, *proto.EventAutoResumeArmed,
+		*proto.EventAutoResumeChanged, *proto.EventBranchDeleted, *proto.EventBuildFoldersFreed,
+		*proto.EventCompaction, *proto.EventContextUsage, *proto.EventEffortChanged,
+		*proto.EventError, *proto.EventIdleReturn, *proto.EventIgnored, *proto.EventInputHanded,
+		*proto.EventInputQueued, *proto.EventItemCompleted, *proto.EventItemDelta,
+		*proto.EventItemStarted, *proto.EventLimits, *proto.EventMessageSent,
+		*proto.EventModelChanged, *proto.EventPermissionRequested, *proto.EventPermissionResolved,
+		*proto.EventPlanUpdated, *proto.EventPullRequestOpened, *proto.EventPullRequestUpdated,
+		*proto.EventRepoAttached, *proto.EventRepoCommandsProposed, *proto.EventSessionPinned,
+		*proto.EventSessionRenamed, *proto.EventStepsSet, *proto.EventTodoChanged,
+		*proto.EventToolOutputMeasured, *proto.EventUsage, *proto.EventWorkLinked,
+		*proto.EventWorkUnlinked, *proto.EventWorkflowFinished, *proto.EventWorkflowNode,
+		*proto.EventWorkflowStarted, *proto.EventWorktreeRemoved, *proto.EventWorktreeRestored:
 	}
+	h.applyLeads(event, leadID)
 }
 
 func (h *history) received(id string, message *proto.AgentMessage) {
@@ -121,7 +134,22 @@ func (h *history) applyLeads(event *proto.Event, leadID string) {
 		h.summary = nil
 	case *proto.EventItemCompleted:
 		h.completed(event.ID, &body.Item)
-	default:
+	case *proto.EventAdvisorChanged, *proto.EventAgentSpawned, *proto.EventAttachmentsDeleted,
+		*proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged, *proto.EventBranchDeleted,
+		*proto.EventBuildFoldersFreed, *proto.EventCompaction, *proto.EventContextUsage,
+		*proto.EventEffortChanged, *proto.EventError, *proto.EventFileChanged,
+		*proto.EventIdleReturn, *proto.EventIgnored, *proto.EventInputHanded,
+		*proto.EventInputQueued, *proto.EventInputWithdrawn, *proto.EventLimits,
+		*proto.EventMessageReceived, *proto.EventMessageSent, *proto.EventModelChanged,
+		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
+		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
+		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
+		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,
+		*proto.EventToolOutputMeasured, *proto.EventUsage, *proto.EventUserMessage,
+		*proto.EventWorkLinked, *proto.EventWorkUnlinked, *proto.EventWorkflowFinished,
+		*proto.EventWorkflowNode, *proto.EventWorkflowStarted, *proto.EventWorktreeRemoved,
+		*proto.EventWorktreeRestored:
 	}
 }
 

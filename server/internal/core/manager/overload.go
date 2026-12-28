@@ -102,9 +102,24 @@ func isProgress(body proto.EventBody) bool {
 		return saysSomething(body.Item.Content)
 	case *proto.EventPlanUpdated:
 		return len(body.Entries) > 0
-	default:
-		return false
+	case *proto.EventAdvisorChanged, *proto.EventAgentSession, *proto.EventAgentSpawned,
+		*proto.EventAgentStatus, *proto.EventAttachmentsDeleted, *proto.EventAutoResumeArmed,
+		*proto.EventAutoResumeChanged, *proto.EventBranchDeleted, *proto.EventBuildFoldersFreed,
+		*proto.EventCompaction, *proto.EventContextUsage, *proto.EventEffortChanged,
+		*proto.EventError, *proto.EventFileChanged, *proto.EventIdleReturn, *proto.EventIgnored,
+		*proto.EventInputHanded, *proto.EventInputQueued, *proto.EventInputWithdrawn,
+		*proto.EventLimits, *proto.EventMessageReceived, *proto.EventMessageSent,
+		*proto.EventModelChanged, *proto.EventPermissionRequested, *proto.EventPermissionResolved,
+		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
+		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
+		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,
+		*proto.EventToolOutputMeasured, *proto.EventUsage, *proto.EventUserMessage,
+		*proto.EventWorkLinked, *proto.EventWorkUnlinked, *proto.EventWorkflowFinished,
+		*proto.EventWorkflowNode, *proto.EventWorkflowStarted, *proto.EventWorktreeRemoved,
+		*proto.EventWorktreeRestored:
 	}
+	return false
 }
 
 func saysSomething(content proto.ItemContent) bool {

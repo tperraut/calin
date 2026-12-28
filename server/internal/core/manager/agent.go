@@ -401,10 +401,12 @@ func (d *driver) onOutputWhileStopping(output agents.Output) (bool, error) {
 		return true, nil
 	case agents.Exited:
 		return false, nil
-	default:
-		// Recorded as it is mid-turn.
-		return true, d.onOutput(output)
+	case agents.CompactionAvailable, agents.Event, agents.InputTaken, agents.LimitReached,
+		agents.Limits, agents.NativeSession, agents.PermissionVoid, agents.SubagentEnded,
+		agents.SubagentEvent, agents.SubagentStart:
 	}
+	// Recorded as it is mid-turn.
+	return true, d.onOutput(output)
 }
 
 func (d *driver) disarmUnheeded() {
