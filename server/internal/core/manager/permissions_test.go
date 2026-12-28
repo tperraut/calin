@@ -171,6 +171,9 @@ func TestInAutonomousModeThePolicyAllowsAtOnceAndRecordsIt(t *testing.T) {
 		equal(t, events[child].ParentID, &events[parent].ID)
 		equal(t, events[child].AgentID, &lead)
 	}
+	for _, asked := range bodiesOf[*proto.EventPermissionRequested](events) {
+		equal(t, asked.Request.AsksUser, new(false))
+	}
 	// The session never waited, and the user has nothing left to answer.
 	refused(t, f.m.ResolvePermission(f.ctx, id, "p1", proto.PermissionDecisionDeny, nil), core.Conflict, "")
 }
@@ -435,4 +438,60 @@ func TestTwoOpenRequestsWithOneIDAreAnsweredAndWithdrawnOneAtATime(t *testing.T)
 		wantLabels(t, rest, over.label, "session_status:running")
 		equal(t, rest[0].ParentID, &asked[len(asked)-1].ID)
 	}
+}
+
+func TestAnAllowOpensTheFirstRepoOfASessionAndDropsTheUsersWords(t *testing.T) {
+	f := newFixture(t)
+	id := f.createAsking("start")
+	agent := f.spawned(id)
+	added, err := f.attachTo(id, attach(f.register(t.TempDir(), "api")))
+	check(t, err)
+	words := new("go ahead")
+	for _, step := range []agents.Decision{allowedOpening("w1", added), decided("w2", proto.PermissionDecisionAllow, words)} {
+		seen := f.headOf(id)
+		agent.emit(t, fileAccessAsk(step.RequestID, true, added.Path+"/README.md"))
+		f.waitingRequest(id, seen)
+		check(t, f.m.ResolvePermission(f.ctx, id, step.RequestID, proto.PermissionDecisionAllow, words))
+		agent.wantInput(t, step)
+	}
+}
+
+func TestAnAnswerThatLeavesTheSessionWaitingNeedsNoSlot(t *testing.T) {
+	f := queueOf(t, 1)
+	a, agentA := f.createRunning("a")
+	agentA.emit(t, askFor("p1", ""), askFor("p2", ""))
+	f.until(a, 0, nowWaiting)
+	b, agentB := f.createRunning("b")
+	eventually(t, "both requests wait", func() bool { return len(f.openPermissions()) == 2 })
+
+	f.allow(a, "p1")
+	agentA.wantInput(t, decided("p1", proto.PermissionDecisionAllow, nil))
+	f.wantStatuses([]string{a, b}, nowWaiting, nowRunning)
+
+	f.allow(a, "p2")
+	agentA.wantNoInput(t)
+	f.wantStatuses([]string{a, b}, nowQueued, nowRunning)
+	f.settleTurn(agentB)
+	agentA.wantInput(t, decided("p2", proto.PermissionDecisionAllow, nil))
+}
+
+func TestAnAnswerToARequestOnlyTheLogHasOpenIsCausedByThatRequest(t *testing.T) {
+	f := newFixture(t)
+	id := f.createAsking("ask")
+	agent := f.spawned(id)
+	f.settleTurn(agent)
+	lead := leadIn(t, f.log(id))
+	f = f.restart(options{})
+	var asked []*proto.Event
+	for _, requestID := range []string{"p1", "p2"} {
+		event, err := f.m.store.Append(f.ctx, id, byAgent(&lead, &proto.EventPermissionRequested{Request: askFor(requestID, "").Request}, nil))
+		check(t, err)
+		asked = append(asked, event)
+	}
+	f.allow(id, "p2")
+	closed := f.untilResolved(id, asked[1].Seq)
+	equal(t, closed[0].Body, resolvedAs("p2", proto.PermissionDecisionAllow, proto.DecisionSourceUser, nil))
+	equal(t, closed[0].ParentID, &asked[1].ID)
+	equal(t, closed[0].AgentID, &lead)
+	equal(t, f.openPermissions(), []string{"p1"})
 }

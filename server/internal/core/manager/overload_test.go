@@ -377,3 +377,12 @@ func TestListedModelsCarryTheOutputPriceOfTheirOwnRunner(t *testing.T) {
 	equal(t, prices("custom"), none)
 	equal(t, prices("codex"), map[string]*float64{"b": nil, "a": new(8.0), "c": nil})
 }
+
+func TestOnlyARequestOfTheLeadBreaksTheOverloadStreak(t *testing.T) {
+	o := startOverloadable(t, "")
+	o.root.inConversation(t)
+	o.root.emit(t, agents.Overloaded, askFor("p1", ""), agents.Overloaded, subagentAsks("p2"), agents.Overloaded)
+	o.root.wantInput(t, decided("p1", proto.PermissionDecisionAllow, nil))
+	o.root.wantInput(t, decided("p2", proto.PermissionDecisionAllow, nil))
+	o.root.wantInput(t, agents.Interrupt{})
+}

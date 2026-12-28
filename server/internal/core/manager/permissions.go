@@ -218,10 +218,10 @@ func (d *driver) forwardDecision(open openRequest, decision proto.PermissionDeci
 func (d *driver) newGrants(repos []int) []agents.DirGrant {
 	var grants []agents.DirGrant
 	for _, at := range repos {
-		if at >= len(d.repos) || d.agent.granted[d.repos[at].ID] {
+		repo := d.repos[at]
+		if d.agent.granted[repo.ID] {
 			continue
 		}
-		repo := d.repos[at]
 		d.agent.granted[repo.ID] = true
 		grants = append(grants, agents.DirGrant{Dir: repo.Path, Write: repo.Mode != proto.RepoModeRead})
 	}
