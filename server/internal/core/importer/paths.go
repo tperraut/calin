@@ -42,10 +42,6 @@ func inside(root, path string) bool {
 }
 
 func homesForImport(src, dst core.Home) (core.Home, core.Home, error) {
-	user, err := os.UserHomeDir()
-	if err != nil {
-		return src, dst, err
-	}
 	source, err := files.Canonicalize(src.Root())
 	if err != nil {
 		return src, dst, err
@@ -54,14 +50,11 @@ func homesForImport(src, dst core.Home) (core.Home, core.Home, error) {
 	if err != nil {
 		return src, dst, err
 	}
-	live, err := resolve(filepath.Join(user, ".calin"))
-	if err != nil {
+	if err := core.RefuseRustHome(target); err != nil {
 		return src, dst, err
 	}
-	for _, protected := range []string{source, live} {
-		if inside(protected, target) || inside(target, protected) {
-			return src, dst, errors.New("target overlaps the source or ~/.calin")
-		}
+	if inside(source, target) || inside(target, source) {
+		return src, dst, errors.New("target overlaps the source")
 	}
 	if strings.Contains(target, "?") {
 		return src, dst, errors.New("target cannot contain SQLite options")

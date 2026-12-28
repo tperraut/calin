@@ -18,6 +18,7 @@ const EnvArtifactsDir = "CALIN_ARTIFACTS_DIR"
 const (
 	artifactsFolder = "artifacts"
 	defaultDir      = ".calin"
+	goDir           = ".calin-go"
 )
 
 var ErrNoUserHome = errors.New("cannot find the user's home directory; set " + EnvHome + " or pass --home")
@@ -97,22 +98,28 @@ func (h Home) ArtifactsDir(sessionID string) string {
 // ResolveHome returns the data directory: explicit (the --home flag) if given, else CALIN_HOME,
 // else ~/.calin. This is the only place that reads the environment for it.
 func ResolveHome(explicit *string) (Home, error) {
-	user, err := os.UserHomeDir()
-	if err != nil {
-		user = ""
-	}
-	return homeFrom(explicit, os.Getenv(EnvHome), user)
+	return homeFrom(explicit, os.Getenv(EnvHome), userHome(), defaultDir)
 }
 
-func homeFrom(explicit *string, env, user string) (Home, error) {
-	root, err := pickRoot(explicit, env, user)
+// ResolveGoHome is ResolveHome with ~/.calin-go as the default (spec
+// docs/specs/2026-12-28-go-server.md, section 3).
+func ResolveGoHome(explicit *string) (Home, error) {
+	return homeFrom(explicit, os.Getenv(EnvHome), userHome(), goDir)
+}
+
+func homeFrom(explicit *string, env, user, dir string) (Home, error) {
+	root, err := pickRoot(explicit, env, user, dir)
 	if err != nil {
 		return Home{}, err
 	}
 	if root == "" {
 		return Home{}, fmt.Errorf("cannot resolve the data directory: %w", errEmptyPath)
 	}
-	absolute, err := filepath.Abs(root)
+	resolve := filepath.Abs
+	if goesUp(root) {
+		resolve = landing
+	}
+	absolute, err := resolve(root)
 	if err != nil {
 		return Home{}, fmt.Errorf("cannot resolve the data directory: %w", err)
 	}
@@ -121,14 +128,14 @@ func homeFrom(explicit *string, env, user string) (Home, error) {
 
 var errEmptyPath = errors.New("cannot make an empty path absolute")
 
-func pickRoot(explicit *string, env, user string) (string, error) {
+func pickRoot(explicit *string, env, user, dir string) (string, error) {
 	switch {
 	case explicit != nil:
 		return *explicit, nil
 	case env != "":
 		return env, nil
 	case user != "":
-		return filepath.Join(user, defaultDir), nil
+		return filepath.Join(user, dir), nil
 	default:
 		return "", ErrNoUserHome
 	}
