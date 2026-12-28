@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -114,8 +112,8 @@ func serveUntil(ctx context.Context, l net.Listener, h http.Handler) error {
 		DisableGeneralOptionsHandler: true,
 		// hyper 1.13 defaults. net/http adds 4096 bytes in initialReadLimitSize.
 		MaxHeaderBytes: 8192 + 4096*100 - 4096, MaxHeaderValueCount: 100,
-		ReadHeaderTimeout: 30 * time.Second, ReadTimeout: 30 * time.Second,
-		ErrorLog: log.New(io.Discard, "", 0),
+		ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second,
+		ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
 	}
 	drained := make(chan error, 1)
 	stop := context.AfterFunc(ctx, func() { drained <- srv.Shutdown(context.Background()) })
@@ -128,6 +126,8 @@ func serveUntil(ctx context.Context, l net.Listener, h http.Handler) error {
 
 func (s *Server) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(ctx, s.app.shutdown)
+	defer stop()
 	var private sync.WaitGroup
 	for i, l := range s.private {
 		p := s.app.listeners[i]
@@ -153,6 +153,7 @@ func (s *Server) Run(ctx context.Context) error {
 	return errors.Join(err, s.app.Close())
 }
 func (a *App) Close() error {
+	a.shutdown()
 	a.cloud.cancel()
 	a.cloud.pending.Wait()
 	if a.push == nil {

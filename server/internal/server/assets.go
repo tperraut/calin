@@ -59,7 +59,7 @@ func fallback(files fs.FS, h http.Header, method, raw string) response {
 		cache = "public, max-age=31536000, immutable"
 	}
 	h.Set("Cache-Control", cache)
-	return response{200, contentType(name), data}
+	return response{code: 200, contentType: contentType(name), body: data}
 }
 
 var types = map[string]string{

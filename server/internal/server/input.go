@@ -27,7 +27,7 @@ func coreFailure(err error) response {
 		case core.Closed, core.InUse, core.Corrupt, core.Git, core.IO, core.Index, core.Encoding:
 		}
 	}
-	return failure(500, "internal error")
+	return internalError("request failed", err)
 }
 
 var formEscapes = regexp.MustCompile(`%[0-9A-Fa-f]{2}|%|;`)
@@ -66,10 +66,21 @@ func boolQuery(query, name string) (bool, response) {
 
 const defaultBodyLimit = 2 << 20
 
+var invalidSpacing = regexp.MustCompile(`[ \t][;=]|=[ \t]`)
+var quotedParameter = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+func jsonMediaType(raw string) bool {
+	media, _, err := mime.ParseMediaType(raw)
+	if err != nil || invalidSpacing.MatchString(quotedParameter.ReplaceAllString(raw, `""`)) {
+		return false
+	}
+	subtype, ok := strings.CutPrefix(media, "application/")
+	return ok && (subtype == "json" || len(subtype) > len("+json") && strings.HasSuffix(subtype, "+json"))
+}
+
 func readJSON[T any](r *http.Request) (T, response) {
 	var zero T
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" && !(strings.HasPrefix(media, "application/") && strings.HasSuffix(media, "+json")) {
+	if !jsonMediaType(r.Header.Get("Content-Type")) {
 		return zero, failure(400, "Expected request with `Content-Type: application/json`")
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, defaultBodyLimit))

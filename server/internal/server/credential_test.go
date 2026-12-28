@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"calin/internal/proto"
@@ -61,5 +62,44 @@ func TestOpenWithoutPairing(t *testing.T) {
 	for _, req := range []string{"GET /api/v1/browser", "HEAD /api/v1/browser", "POST /api/v1/browser/pair", "POST /api/v1/browser", "GET /api/v1/browser/pair", "POST /api/v1/browser/codes", "GET /api/v1/browsers", "GET /api/v1/browser/", "GET /api/v1/browser?x=1", "GET /api/v1/health", "GET /api/v1/me", "GET /api/v1/ws", "GET /api/browser", "GET /browser", "GET /api/v1/browser/../sessions"} {
 		method, path, _ := strings.Cut(req, " ")
 		equal(t, openWithoutPairing(method, path), req == "GET /api/v1/browser" || req == "HEAD /api/v1/browser" || req == "POST /api/v1/browser/pair")
+	}
+}
+
+func TestSessionSocket(t *testing.T) {
+	for _, action := range []string{"logout", "revoke", "already-revoked", "recheck", "shutdown"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := open(t, config(t, publicEnv()))
+				cookie := session(t, a, "alice@example.com")
+				who := a.store.AuthenticateRequest([]string{cookie}, nil)
+				parent, stop := context.WithCancel(t.Context())
+				defer stop()
+				r := &request{app: a, who: who}
+				socket := r.credentialContext(parent)
+				synctest.Wait()
+				equal(t, socket.Err(), nil)
+				switch action {
+				case "logout":
+					status(t, call(a, "POST", "/auth/logout", "", "Cookie", cookie), 204)
+				case "revoke":
+					status(t, call(a, "DELETE", apiRoot+"/auth/sessions/"+who.ID, "", "Cookie", cookie), 204)
+				case "already-revoked":
+					other := session(t, a, "alice@example.com")
+					_, err := a.store.RevokeSession(who.Identity, who.ID)
+					check(t, err)
+					status(t, call(a, "DELETE", apiRoot+"/auth/sessions/"+who.ID, "", "Cookie", other), 404)
+				case "recheck":
+					_, err := a.store.RevokeSession(who.Identity, who.ID)
+					check(t, err)
+					time.Sleep(time.Minute - time.Nanosecond)
+					equal(t, socket.Err(), nil)
+					time.Sleep(time.Nanosecond)
+				case "shutdown":
+					check(t, a.Close())
+				}
+				synctest.Wait()
+				equal(t, socket.Err(), context.Canceled)
+			})
+		})
 	}
 }

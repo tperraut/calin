@@ -119,6 +119,7 @@ func TestPanicIsLogged(t *testing.T) {
 	check(t, conn.SetDeadline(time.Now().Add(4*time.Second)))
 	_, _ = io.ReadAll(conn)
 	stop()
+	requireLog(t, logs, "ERROR", "http: panic serving", "handler failed", "review_test.go")
 	if !strings.Contains(logs.String(), "handler failed") {
 		t.Error("a handler panic left no trace")
 	}

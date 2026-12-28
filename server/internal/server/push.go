@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"unicode"
 
+	"calin/internal/auth"
 	"calin/internal/proto"
 	"calin/internal/push"
 )
@@ -56,6 +58,9 @@ func openPush(c Config, origin string) (*notifications, error) {
 	store, err := push.Open(filepath.Join(c.Home, PushSubscriptionsFile), clock)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the push subscription store: %w", err)
+	}
+	if report := store.LoadReport(); report.File == auth.Corrupt {
+		slog.Warn("the push subscription store could not be read and starts empty: every device subscribes again", "report", report)
 	}
 	cfg := push.NewConfig(subject)
 	if c.Dev {
@@ -133,7 +138,7 @@ func (r *request) subscribe() response {
 	case push.ErrP256dh, push.ErrAuth, push.ErrTooLong, push.ErrNotURL, push.ErrNotHTTPS, push.ErrCredentials, push.ErrPort, push.ErrFragment, push.ErrHost:
 		return failure(400, err.Error())
 	}
-	return failure(500, "internal error")
+	return internalError("a push request failed", err)
 }
 
 func (r *request) unsubscribe() response {
@@ -142,7 +147,7 @@ func (r *request) unsubscribe() response {
 	}
 	removed, err := r.app.push.store.Remove(r.who.Identity.String(), r.PathValue("id"))
 	if err != nil {
-		return failure(500, "internal error")
+		return internalError("a push request failed", err)
 	}
 	if !removed {
 		return failure(404, "no such push subscription")
@@ -167,7 +172,7 @@ func (r *request) setPreferences() response {
 		return bad
 	}
 	if err := r.app.push.store.SetPreferences(r.who.Identity.String(), p); err != nil {
-		return failure(500, "internal error")
+		return internalError("a push request failed", err)
 	}
 	return r.preferences()
 }

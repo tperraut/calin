@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"calin/internal/auth"
@@ -34,6 +36,9 @@ type Config struct {
 }
 
 type App struct {
+	closing  context.Context
+	shutdown context.CancelFunc
+	uploads  chan struct{}
 	sites
 	revoked         revocations
 	setToolEndpoint func(string)
@@ -87,10 +92,16 @@ func New(c Config) (*App, error) {
 		a.cookies.Suffix = "_go"
 	}
 	if a.public == nil {
-		a.browsers, _ = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
+		var report auth.BrowsersLoaded
+		a.browsers, report = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
+		if report.File == auth.Corrupt {
+			slog.Warn("browsers.json could not be read: browser pairing is locked")
+		}
 	} else if err := a.openPublic(c); err != nil {
 		return nil, err
 	}
+	a.closing, a.shutdown = context.WithCancel(context.Background())
+	a.uploads = make(chan struct{}, 4)
 	return a, nil
 }
 
@@ -101,6 +112,10 @@ func (a *App) openPublic(c Config) error {
 		return fmt.Errorf("cannot open the sign-in store: %w", err)
 	}
 	a.store = store
+	if report := store.LoadReport(); report.File == auth.Corrupt {
+		report.Reason = safeReason(report.Reason)
+		slog.Warn("the sign-in store could not be read and starts empty: everyone signs in again", "report", report)
+	}
 	a.push, err = openPush(c, a.public.Origin)
 	return err
 }
@@ -112,12 +127,13 @@ const (
 	anyone
 	paired
 	confirmed
+	tool
 )
 
 type route struct {
 	method, path string
 	access       access
-	handle       func(*request) response
+	handle       handler
 }
 
 var routes = []route{
@@ -163,16 +179,39 @@ type request struct {
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.serve(w, r, false) }
 
 func (a *App) serve(w http.ResponseWriter, r *http.Request, privateListener bool) {
-	path := r.URL.EscapedPath()
+	watchBody(w, r)
+	if len(r.RequestURI) > 65534 {
+		w.WriteHeader(http.StatusRequestURITooLong)
+		return
+	}
+	if !strings.HasPrefix(r.RequestURI, "/") && r.RequestURI != "*" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	path, _, _ := strings.Cut(r.RequestURI, "?")
 	h := w.Header()
-	a.headers(h, r.Host, path)
 	req := request{Request: r, app: a, out: h}
 	res := req.dispatch(path, privateListener)
-	if req.who != nil {
-		if cookie := req.who.SetCookie(); cookie != "" && !a.setsSession(h) {
-			h.Add("Set-Cookie", cookie)
-		}
+	a.headers(h, r.Host, path)
+	req.refreshSession()
+	if res.stream != nil {
+		res.stream(&streamWriter{ResponseWriter: w, secure: sync.OnceFunc(func() { a.headers(h, r.Host, path) })})
+		return
 	}
+	res.write(w, r.Method)
+}
+
+func (r *request) refreshSession() {
+	if r.who == nil {
+		return
+	}
+	if cookie := r.who.SetCookie(); cookie != "" && !r.app.setsSession(r.out) {
+		r.out.Add("Set-Cookie", cookie)
+	}
+}
+
+func (res response) write(w http.ResponseWriter, method string) {
+	h := w.Header()
 	if res.contentType != "" {
 		h.Set("Content-Type", res.contentType)
 	}
@@ -180,7 +219,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request, privateListener bool
 		h.Set("Content-Length", strconv.Itoa(len(res.body)))
 	}
 	w.WriteHeader(res.code)
-	if r.Method != "HEAD" && len(res.body) > 0 {
+	if method != "HEAD" && len(res.body) > 0 {
 		_, _ = w.Write(res.body)
 	}
 }
@@ -191,17 +230,26 @@ func (r *request) peer() netip.Addr {
 }
 
 func (r *request) dispatch(path string, privateListener bool) response {
+	row := r.route(path)
 	if refusal := r.guard(path, privateListener); refusal.code != 0 {
 		return refusal
 	}
-	if r.app.public != nil && apiPath(path) && !toolEndpoint(path) {
-		r.who = r.app.store.AuthenticateRequest(r.values("Cookie"), r.values("Authorization"))
-		health := path == apiRoot+"/health" && (r.Method == "GET" || r.Method == "HEAD")
-		if r.who == nil && !health {
-			return r.unauthorized()
-		}
+	if refusal := r.authenticate(path); refusal.code != 0 {
+		return refusal
 	}
-	return r.route(path)
+	if row == nil {
+		if r.out.Get("Allow") != "" {
+			return failure(405, "this route does not support that method")
+		}
+		return fallback(r.app.assets, r.out, r.Method, path)
+	}
+	if refusal := r.authorize(row.access, privateListener); refusal.code != 0 {
+		return refusal
+	}
+	if bad := r.parameters(row.path, path); bad.code != 0 {
+		return bad
+	}
+	return row.handle(r)
 }
 
 func (r *request) guard(path string, privateListener bool) response {
@@ -250,9 +298,10 @@ func (r *request) browserSecret() *auth.BrowserSecret {
 	return r.app.cookies.Browser(r.values("Cookie"), key)
 }
 
-func (r *request) route(path string) response {
+func (r *request) route(path string) *route {
 	var allow []string
-	for _, row := range r.app.routes {
+	for i := range r.app.routes {
+		row := &r.app.routes[i]
 		if !matches(row.path, path) {
 			continue
 		}
@@ -263,22 +312,21 @@ func (r *request) route(path string) response {
 			}
 			continue
 		}
-		if refusal := r.authorize(row.access); refusal.code != 0 {
-			return refusal
-		}
-		if bad := r.parameters(row.path, path); bad.code != 0 {
-			return bad
-		}
-		return row.handle(r)
+		return row
 	}
 	if len(allow) > 0 {
 		r.out.Set("Allow", strings.Join(allow, ","))
-		return failure(405, "this route does not support that method")
 	}
-	return fallback(r.app.assets, r.out, r.Method, path)
+	return nil
 }
 
-func (r *request) authorize(level access) response {
+func (r *request) authorize(level access, privateListener bool) response {
+	if level == tool {
+		if !r.directLoopback(privateListener) {
+			return failure(404, "unknown tool endpoint")
+		}
+		return response{}
+	}
 	if level != anyone && r.app.public != nil && r.who == nil {
 		return r.unauthorized()
 	}

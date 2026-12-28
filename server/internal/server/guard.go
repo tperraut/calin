@@ -77,6 +77,10 @@ func forwarded(h http.Header) bool {
 	return false
 }
 
+func (r *request) directLoopback(privateListener bool) bool {
+	return !privateListener && r.through == nil && r.peer().Unmap().IsLoopback() && loopback(r.Host) && !forwarded(r.Header)
+}
+
 func websocket(h http.Header) bool {
 	return strings.Contains(strings.ToLower(headerASCII(h.Get("Upgrade"))), "websocket")
 }

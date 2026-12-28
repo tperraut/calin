@@ -46,8 +46,32 @@ func (r *request) unauthorized() response {
 	return failure(401, "sign-in is required")
 }
 
+func (r *request) authenticate(path string) response {
+	if r.app.public == nil || !apiPath(path) || toolEndpoint(path) {
+		return response{}
+	}
+	r.who = r.app.store.AuthenticateRequest(r.values("Cookie"), r.values("Authorization"))
+	health := path == apiRoot+"/health" && (r.Method == "GET" || r.Method == "HEAD")
+	if r.who == nil && !health {
+		return r.unauthorized()
+	}
+	return response{}
+}
+
 func (r *request) client() netip.Addr {
-	return auth.ClientAddress(r.peer(), r.values("X-Forwarded-For"))
+	peer := r.peer()
+	if !peer.IsValid() {
+		slog.Error("a request arrived without its peer address")
+		return peer
+	}
+	return auth.ClientAddress(peer, r.values("X-Forwarded-For"))
+}
+
+func safeReason(reason string) string {
+	if prefix, _, quoted := strings.Cut(reason, `"`); quoted {
+		return prefix + "[redacted]"
+	}
+	return reason
 }
 
 func nextParameter(query string) string {
@@ -73,7 +97,7 @@ const pageEnd = `<p><a href="/">Back to Calin</a></p>
 `
 
 func failurePage(code int) response {
-	return response{code, htmlType, []byte(pageStart + auth.LoginError{}.PublicMessage() + "</h1>\n" + pageEnd)}
+	return response{code: code, contentType: htmlType, body: []byte(pageStart + auth.LoginError{}.PublicMessage() + "</h1>\n" + pageEnd)}
 }
 
 func (r *request) redirect(location, cookie string) response {
@@ -86,12 +110,14 @@ func (r *request) login() response {
 	if r.app.oidc == nil {
 		return plain(404, "not found")
 	}
-	if !r.peer().IsValid() {
+	client := r.client()
+	if !client.IsValid() {
 		return plain(500, "internal error")
 	}
-	start, err := r.app.oidc.BeginLogin(r.Context(), r.client(), nextParameter(r.URL.RawQuery))
+	start, err := r.app.oidc.BeginLogin(r.Context(), client, nextParameter(r.URL.RawQuery))
 	if err != nil {
-		return response{503, htmlType, []byte(pageStart + "Sign-in is temporarily unavailable</h1>\n<p>Please try again in a moment.</p>\n" + pageEnd)}
+		slog.Warn("sign-in cannot start", "reason", safeReason(err.Error()))
+		return response{code: 503, contentType: htmlType, body: []byte(pageStart + "Sign-in is temporarily unavailable</h1>\n<p>Please try again in a moment.</p>\n" + pageEnd)}
 	}
 	return r.redirect(start.AuthorizationURL(), start.SetCookie())
 }
@@ -102,22 +128,22 @@ func (r *request) callback() response {
 		return plain(404, "not found")
 	}
 	defer r.out.Add("Set-Cookie", a.cookies.ClearPending())
-	if !r.peer().IsValid() {
+	client := r.client()
+	if !client.IsValid() {
 		return plain(500, "internal error")
 	}
 	pending := a.cookies.Pending(r.values("Cookie"))
-	login, err := a.oidc.FinishLogin(r.Context(), r.client(), pending, auth.ParseCallback(r.URL.RawQuery))
+	login, err := a.oidc.FinishLogin(r.Context(), client, pending, auth.ParseCallback(r.URL.RawQuery))
 	if err != nil {
+		slog.Warn("sign-in failed", "reason", safeReason(err.Error()))
 		if errors.Is(err, auth.ErrRateLimited) {
 			return failurePage(429)
-		}
-		if errors.Is(err, auth.ErrStateMismatch) {
-			slog.Warn("sign-in failed", "reason", auth.ErrStateMismatch)
 		}
 		return failurePage(400)
 	}
 	session, err := a.store.CreateSession(login.Identity, headerASCII(r.UserAgent()))
 	if err != nil {
+		slog.Error("sign-in failed: the session could not be created", "error", err)
 		return failurePage(500)
 	}
 	slog.Info("signed in", "identity", login.Identity.String())
@@ -135,6 +161,7 @@ func (r *request) logout() response {
 	a.revoked.signal()
 	r.out.Add("Set-Cookie", a.cookies.ClearSession())
 	if err != nil {
+		slog.Error("a sign-out is not on disk yet", "error", err)
 		return response{code: 500}
 	}
 	if who != nil {

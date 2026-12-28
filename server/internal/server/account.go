@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
 
@@ -25,10 +26,7 @@ func optionalMillis(sec *uint64) *int64 {
 
 func jsonList[T proto.Message](items []T) response {
 	data, err := proto.MarshalList(items)
-	if err != nil {
-		return plain(500, "internal error")
-	}
-	return response{200, "application/json", data}
+	return encodedResponse(200, data, err)
 }
 
 func localMode() response { return failure(409, "this server runs in local mode: nobody signs in") }
@@ -64,23 +62,29 @@ func (r *request) sessions() response {
 	return jsonList(list)
 }
 
+func (r *request) revocation(revoked bool, err error, missing string) response {
+	r.app.revoked.signal()
+	if err != nil {
+		slog.Error("a revocation is not on disk yet", "error", err)
+		return failure(500, "revoked, but not yet saved: try again")
+	}
+	if !revoked {
+		return failure(404, missing)
+	}
+	return response{code: 204}
+}
+
 func (r *request) revokeSession() response {
 	if r.who == nil {
 		return localMode()
 	}
 	id := r.PathValue("id")
 	revoked, err := r.app.store.RevokeSession(r.who.Identity, id)
-	r.app.revoked.signal()
-	if err != nil {
-		return failure(500, "revoked, but not yet saved: try again")
-	}
-	if !revoked {
-		return failure(404, "no such session")
-	}
-	if !r.who.Device && id == r.who.ID {
+	res := r.revocation(revoked, err, "no such session")
+	if res.code == 204 && !r.who.Device && id == r.who.ID {
 		r.out.Add("Set-Cookie", r.app.cookies.ClearSession())
 	}
-	return response{code: 204}
+	return res
 }
 
 func tokenInfo(s auth.DeviceTokenInfo) proto.DeviceTokenInfo {
@@ -120,7 +124,7 @@ func (r *request) createToken() response {
 		case !r.app.public.AllowList.Allows(r.who.Identity):
 			return failure(401, "sign-in is required")
 		}
-		return failure(500, "internal error")
+		return internalError("could not create a device token", err)
 	}
 	return jsonResponse(201, &proto.CreatedDeviceToken{Token: created.Token.Reveal(), Info: tokenInfo(created.Info)})
 }
@@ -130,12 +134,5 @@ func (r *request) revokeToken() response {
 		return localMode()
 	}
 	revoked, err := r.app.store.RevokeDeviceToken(r.who.Identity, r.PathValue("id"))
-	r.app.revoked.signal()
-	if err != nil {
-		return failure(500, "revoked, but not yet saved: try again")
-	}
-	if !revoked {
-		return failure(404, "no such device token")
-	}
-	return response{code: 204}
+	return r.revocation(revoked, err, "no such device token")
 }

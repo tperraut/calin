@@ -10,6 +10,7 @@ import (
 )
 
 func TestAxumJSON(t *testing.T) {
+	equal(t, jsonMediaType(`Application/problem+json; label="a = b; c"`), true)
 	const syntax = "Failed to parse the request body as JSON: "
 	const data = "Failed to deserialize the JSON body into the target type: "
 	for _, tc := range []struct{ body, want string }{
@@ -30,7 +31,7 @@ func TestAxumJSON(t *testing.T) {
 		equal(t, err.code, 400)
 		equal(t, string(err.body), `{"error":"`+tc.want+`"}`)
 	}
-	for _, typ := range []string{"", "text/plain", "application/xml"} {
+	for _, typ := range []string{"", "text/plain", "application/xml", "application/json\t; charset=utf-8", "application/json; charset= utf-8", "application/json; charset\t=utf-8"} {
 		r := httptest.NewRequest("POST", "/", nil)
 		r.Header.Set("Content-Type", typ)
 		_, err := readJSON[proto.CreateDeviceTokenRequest](r)
