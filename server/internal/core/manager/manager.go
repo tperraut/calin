@@ -39,6 +39,7 @@ type Manager struct {
 	tokens core.Tokens
 	limits core.LimitBoard
 
+	scheduler    *scheduler
 	queue        *queue
 	drivers      drivers
 	background   *background
@@ -95,6 +96,8 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		github:      git.NewGitHub(config.GHBin).WithTimeout(config.GHTimeout),
 		drivers:     drivers{live: map[string]*driverHandle{}},
 		background:  newBackground(),
+		// Nothing missed before the start is made up (integrations spec, section 3).
+		scheduler: newScheduler(config.Clock.NowMS()),
 
 		downloads:     downloads{active: map[git.AttachmentID]*download{}, slots: make(chan struct{}, 4)},
 		githubSlots:   make(chan struct{}, githubParallel),
@@ -120,9 +123,11 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 	}
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
+	if config.Automations {
+		m.startAutomations()
+	}
 	m.startHomePull()
 	m.startGitHubPoll()
-	slog.Warn("some features are not ported to the Go server yet", "missing", unported)
 	return m, nil
 }
 

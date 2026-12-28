@@ -18,11 +18,6 @@ func isRefusal(err error) bool {
 	return errors.As(err, &refused) && refused.IsRefusal()
 }
 
-// notPorted refuses what a later step of the port brings.
-func notPorted(what string) error {
-	return core.Errorf(core.Conflict, "%s is not ported to the Go server yet", what)
-}
-
 // isClosed is true once the session is over for good or until the user continues it.
 func isClosed(status proto.SessionStatus) bool {
 	return status == proto.SessionStatusDone || isCutShort(status)

@@ -13,7 +13,7 @@ import (
 // `shipping`, each on its own, then what could not be read when a turn ended, then the rest of
 // GitHub's state, repo by repo (GitHub work spec, section 4).
 func (m *Manager) startGitHubPoll() {
-	if m.registry.DryRun() {
+	if m.registry.DryRun() || m.config.PullRequestPoll == 0 {
 		return
 	}
 	m.background.start(func(ctx context.Context) {
@@ -26,7 +26,7 @@ func (m *Manager) startGitHubPoll() {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(max(m.config.PullRequestPoll, time.Millisecond)):
+			case <-time.After(m.config.PullRequestPoll):
 			}
 		}
 	})

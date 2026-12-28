@@ -241,7 +241,7 @@ func (d *driver) agentEvent(body proto.EventBody, subagent *string) error {
 		d.noteCall(event, &body.Item)
 		return d.itemCompleted(event, &body.Item, subagent)
 	case *proto.EventUsage:
-		return d.spent(body)
+		return d.spent()
 	case *proto.EventContextUsage:
 		if subagent != nil {
 			return nil

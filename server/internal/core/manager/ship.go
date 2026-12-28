@@ -3,7 +3,6 @@ package manager
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"calin/internal/core"
 	"calin/internal/core/settings"
@@ -72,11 +71,7 @@ func (d *driver) beginShip(title, body *string, draft bool) error {
 func (d *driver) startShip(title, body *string, draft bool) {
 	subject := orEmpty(title)
 	if isBlank(subject) {
-		line, _, _ := strings.Cut(strings.TrimSpace(d.title), "\n")
-		subject = strings.TrimSpace(line)
-		if subject == "" {
-			subject = "Calin session"
-		}
+		subject = firstLine(d.title)
 	}
 	plan := shipPlan{m: d.m, id: d.id, title: subject, body: core.ClonePtr(body), draft: draft, issue: core.ClonePtr(d.issue), repos: slices.Clone(d.repos), known: map[string]proto.PullRequest{}}
 	for _, pull := range d.pullRequests {

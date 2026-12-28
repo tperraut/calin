@@ -12,7 +12,6 @@ import (
 )
 
 const pullStart int64 = 1_796_021_970_000
-const minuteMS int64 = 60_000
 
 type pulling struct {
 	*fixture

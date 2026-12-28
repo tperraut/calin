@@ -2,6 +2,7 @@ package manager
 
 import (
 	"calin/internal/proto"
+	"calin/internal/workflow"
 )
 
 // reservation keeps repos registered until they are attached. Whoever holds one releases it, once
@@ -45,8 +46,12 @@ type resumeLaunch struct {
 // has ended meanwhile, the inputs that waited behind it.
 type resumeTurn struct{}
 
+// resumeAction is a node of the workflow run that is work.
+type resumeAction struct{ action workflow.Action }
+
 func (resumeLaunch) resumption() {}
 func (resumeTurn) resumption()   {}
+func (resumeAction) resumption() {}
 
 // takeSlot is true when the session may be `preparing` or `running`: it holds a queue slot, or took
 // a free one just now. A child session always may: the queue is for root sessions.
@@ -98,6 +103,8 @@ func (d *driver) onGranted() error {
 	switch then := waited.then.(type) {
 	case resumeLaunch:
 		return d.launch(then.input, then.repos)
+	case resumeAction:
+		return d.begin(then.action)
 	case resumeTurn:
 	}
 	switch {

@@ -23,7 +23,8 @@ type Config struct {
 	GHBin string
 	// GHTimeout is how long one invocation of it may take before it is killed.
 	GHTimeout time.Duration
-	// PullRequestPoll is how often the pull requests of a `shipping` session are looked at.
+	// PullRequestPoll is how often GitHub is looked at: the pull requests of `shipping` sessions,
+	// then the rest; 0 never does.
 	PullRequestPoll time.Duration
 	// Clock tells the time for usage ranges, limits and automations.
 	Clock core.Clock

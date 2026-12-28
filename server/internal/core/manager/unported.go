@@ -1,8 +1,0 @@
-package manager
-
-// unported are the Rust server's features this package does not have yet. Start names them in the
-// log; each one's place is the file of its name, or a method that returns notPorted.
-var unported = []string{
-	"workflow runs",
-	"automations",
-}

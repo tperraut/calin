@@ -292,8 +292,8 @@ func (d *driver) step() bool {
 		return d.goesOn(d.onShipped(step, open), "could not record a step of the ship")
 	case observed := <-d.shipping.poll.out():
 		return d.goesOn(d.onPolled(observed), "could not record the pull requests")
-	case record := <-d.workflow.results():
-		return d.goesOn(record(d), "could not record a step of the workflow")
+	case step, open := <-d.workflow.out():
+		return d.goesOn(d.onWorked(step, open), "could not record a step of the workflow")
 	}
 }
 

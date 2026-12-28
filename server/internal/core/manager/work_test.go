@@ -420,7 +420,7 @@ func TestArchivedLink(t *testing.T) {
 	check(t, f.m.SetArchived(f.ctx, p.id, true))
 	gh := newWorkGH(t)
 	gh.fifty(13)
-	next := f.restart(options{config: gh.config})
+	next := f.restart(options{config: func(c *Config) { gh.config(c); c.PullRequestPoll = 0 }})
 	repo := next.m.ListRepos()[0]
 	before := next.get(p.id)
 	equal(t, before.Session.Archived && len(before.PullRequests) == 0, true)
