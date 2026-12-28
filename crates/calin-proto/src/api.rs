@@ -38,6 +38,9 @@
 //! | GET | `/home/pull` | | [`HomePull`] |
 //! | POST | `/home/pull` | | [`HomePull`] after pulling the home repo now (a pull already running is waited for); 409 without a home repo; in dry run a made-up `up_to_date`, no git |
 //! | PUT | `/repos/{id}/commands` | [`RepoCommands`] | [`RepoCommandsSaved`]; writes the repo's `setup`, `checks` and `clean` to `repos.yaml`, keeping its comments; never commits; 409 for a repo it does not declare or an entry not written one key per line, 400 for a command that is not one line |
+//! | GET | `/repos/{id}/branches` | | `Vec<String>`, by name: the branches of `origin` the clone has fetched; 409 without a clone or an `origin` |
+//! | PUT | `/repos/{id}/default-branch` | [`DefaultBranchRequest`] | `Vec<Repo>`; the clone's own record of the default branch (`origin/HEAD`), never GitHub's; 404 for a branch `GET /repos/{id}/branches` does not list |
+//! | POST | `/repos/{id}/default-branch/refresh` | | `Vec<Repo>` after asking `origin` for its default branch and fetching it, which replaces one set by hand; in dry run nothing is asked |
 //! | GET | `/repo-sets` | | `Vec<RepoSet>`, in the home repo's order |
 //! | GET | `/repo-proposals` | | `Vec<RepoProposal>`: commands agents proposed, oldest first |
 //! | POST | `/repo-proposals/{id}/accept` | | [`RepoCommandsSaved`]; writes the proposal as `PUT /repos/{id}/commands` does, then forgets it; 404 once decided or replaced |
@@ -208,6 +211,9 @@
 //!   proposal) are paired-browser routes: they set commands Calin runs in
 //!   worktrees, and no agent or local process may accept a proposal an agent
 //!   made. Listing proposals only needs a signed-in caller.
+//! - **A repo's default branch**: setting and refreshing it are paired-browser
+//!   routes, as new tasks start from it. Listing branches only needs a
+//!   signed-in caller.
 //! - **`path` query parameters** are relative to the repo root, use `/`, and
 //!   must stay inside it: an absolute path, a `..` segment, or a symlink that
 //!   leads outside is a 400. An empty or absent `path` on `tree` lists the root.

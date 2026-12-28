@@ -102,3 +102,88 @@ async fn a_task_in_a_repo_with_no_remote_starts_from_what_is_checked_out() {
     let task = attached(&mut on.fixture, &repo, None).await;
     assert_eq!(head(&task.path), tip);
 }
+
+fn base_of(repos: &[Repo], id: &str) -> Option<String> {
+    let repo = repos.iter().find(|repo| repo.id == id).unwrap();
+    repo.default_branch.clone()
+}
+
+#[tokio::test]
+async fn a_refresh_follows_the_remote_for_the_list_and_for_new_tasks() {
+    let mut on = on_feature().await;
+    let manager = on.fixture.manager.clone();
+    // `next` becomes the default on the remote; this clone never fetched it.
+    let remote = on.clones.path().join("api.git");
+    let other = on.clones.path().join("other");
+    git(
+        on.clones.path(),
+        &["clone", "-q", remote.to_str().unwrap(), "other"],
+    );
+    git(&other, &["checkout", "-q", "-b", "next"]);
+    git(&other, &["config", "user.name", "Calin Test"]);
+    git(&other, &["config", "user.email", "test@calin.invalid"]);
+    let tip = commit(&other, "next.txt");
+    git(&other, &["push", "-q", "origin", "next"]);
+    git(&remote, &["symbolic-ref", "HEAD", "refs/heads/next"]);
+    assert_eq!(manager.repo_branches(&on.api.id).await.unwrap(), ["main"]);
+
+    let repos = manager.refresh_default_branch(&on.api.id).await.unwrap();
+    assert_eq!(base_of(&repos, &on.api.id).as_deref(), Some("next"));
+    assert_eq!(repos, manager.list_repos().await);
+    let task = attached(&mut on.fixture, &on.api, None).await;
+    assert_eq!(head(&task.path), tip);
+
+    // A choice lasts until the next refresh, over a restart too.
+    let repos = manager
+        .set_default_branch(&on.api.id, "main".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(base_of(&repos, &on.api.id).as_deref(), Some("main"));
+    manager.shutdown().await;
+    drop(manager);
+    let Fixture {
+        manager,
+        starts: _starts,
+        dir,
+    } = on.fixture;
+    drop(manager);
+    let (restarted, _starts) = manager_in(&dir, false).await;
+    let listed = restarted.list_repos().await;
+    assert_eq!(base_of(&listed, &on.api.id).as_deref(), Some("main"));
+    let repos = restarted.refresh_default_branch(&on.api.id).await.unwrap();
+    assert_eq!(base_of(&repos, &on.api.id).as_deref(), Some("next"));
+}
+
+#[tokio::test]
+async fn what_cannot_be_a_default_branch_is_refused_and_a_dry_run_asks_no_remote() {
+    let on = on_feature().await;
+    let manager = &on.fixture.manager;
+    let local = git_repo(on.clones.path(), "local");
+    let local = register(manager, &local).await;
+    let unknown = manager.set_default_branch(&on.api.id, "feature".to_owned());
+    let unknown = unknown.await.unwrap_err();
+    assert!(
+        matches!(&unknown, Error::Missing(why) if why.contains("\"feature\" on origin")),
+        "{unknown:?}"
+    );
+    for refused in [
+        manager.refresh_default_branch(&local.id).await,
+        manager
+            .set_default_branch(&local.id, "main".to_owned())
+            .await,
+    ] {
+        assert!(
+            matches!(&refused, Err(Error::Conflict(why)) if why.contains("no remote")),
+            "{refused:?}"
+        );
+    }
+    let nowhere = manager.refresh_default_branch("nope").await;
+    assert!(matches!(nowhere, Err(Error::Missing(_))), "{nowhere:?}");
+
+    let dir = TempDir::new().unwrap();
+    let (dry, _starts) = manager_in(&dir, true).await;
+    let api = register(&dry, &on.clone).await;
+    std::fs::remove_dir_all(on.clones.path().join("api.git")).unwrap();
+    let repos = dry.refresh_default_branch(&api.id).await.unwrap();
+    assert_eq!(base_of(&repos, &api.id).as_deref(), Some("main"));
+}
