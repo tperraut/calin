@@ -175,6 +175,13 @@ try {
   );
   await what.fill("Add a health check endpoint\nand cover it with a test.");
   // The text is a draft: it survives leaving the page, and the box is empty once the task starts.
+  // The options the user changed and the attached files stay with it.
+  const optionOf = (group, name) => page.getByRole("group", { name: group, exact: true }).getByRole("button", { name, exact: true });
+  const draftFile = page.getByRole("list", { name: "Attached files" }).getByText("draft.txt");
+  await optionOf("Effort", "low").click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("kept\n") });
+  await page.getByRole("button", { name: "Remove draft.txt" }).waitFor();
+  await page.getByRole("list", { name: "Attached files" }).getByText("Sending…").waitFor({ state: "hidden" });
   await page.goto(`${base}/settings`);
   await page.goto(`${base}/new`);
   await what.waitFor();
@@ -182,6 +189,12 @@ try {
     "the text typed in the new task box is still there after leaving and coming back",
     (await what.inputValue()) === "Add a health check endpoint\nand cover it with a test.",
   );
+  check(
+    "the option changed and the file attached are still there too",
+    (await optionOf("Effort", "low").getAttribute("aria-pressed")) === "true" && (await draftFile.isVisible()),
+  );
+  await optionOf("Effort", "Default").click();
+  await page.getByRole("button", { name: "Remove draft.txt" }).click();
   const runners = (await api("GET", "/runners")).body;
   const mock = runners.find((r) => r.id === "mock");
   const modelGroup = (page) => page.getByRole("group", { name: "Model", exact: true });
@@ -1361,7 +1374,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await page.reload();
   await issues.waitFor({ timeout: 20000 });
   await issues.getByRole("link", { name: /Start a task/ }).first().click();
-  await page.waitForURL(/\/new\?text=/, { timeout: 10000 });
+  await page.waitForURL(/\/new$/, { timeout: 10000 });
   const filled = await taskPrompt(page).inputValue();
   check("Start a task from an issue fills the new task with its link", /\/issues\/\d+/.test(filled), filled);
 

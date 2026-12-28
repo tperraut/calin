@@ -1,6 +1,6 @@
 import type { Attachment } from "@calin/client/gen/Attachment";
-import { createSignal, useContext } from "solid-js";
-import { AppDataContext } from "../../app/data";
+import type { Api } from "@calin/client/api/http";
+import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
 
 /** One file the user picked: going up, staged on the server, or refused. */
@@ -8,12 +8,29 @@ export type Staged = {
   key: number;
   name: string;
   size: number;
+  /** When it was picked, in ms: the server keeps it a day from then. */
+  at: number;
   state: "uploading" | "ready" | "failed";
   /** The staged upload, once the server accepted it. */
   attachment?: Attachment;
   /** Why the server refused it. */
   error?: string;
 };
+
+/** A staged file as a box that outlives its page remembers it. */
+export type KeptFile = { at: number; attachment: Attachment };
+
+/** How long the server keeps an upload that was never sent (`calin-core/src/attachments.rs`). */
+const STAGED_FOR_MS = 24 * 60 * 60 * 1000;
+
+const stagedFrom = (key: number, { at, attachment }: KeptFile): Staged => ({
+  key,
+  name: attachment.name,
+  size: attachment.size,
+  at,
+  state: "ready",
+  attachment,
+});
 
 /**
  * The files staged for the next message (workspace spec, section 1), for any box that sends one:
@@ -22,20 +39,29 @@ export type Staged = {
  * `attachments` and the files are cleared once it is sent. The server judges each file; this
  * keeps its words for the chip.
  *
- * The list lives with the box, not with a draft: leaving the page drops it (the server sweeps
- * what was staged within a day), unlike the typed text.
+ * A task's message box makes its own list, so leaving the page drops it (the server sweeps what
+ * was staged within a day), unlike the typed text. The new-task page's list lives as long as the
+ * app and is `kept` in this browser, so its files come back with the text.
  */
-export function createStaging() {
-  const { api } = useContext(AppDataContext);
-  const [items, setItems] = createSignal<readonly Staged[]>([]);
+export function createStaging(
+  api: Pick<Api, "uploadAttachment" | "forgetAttachment">,
+  kept?: { files: readonly KeptFile[]; save: (files: readonly KeptFile[]) => void },
+) {
+  const initial = (kept?.files ?? []).map((file, key) => stagedFrom(key, file));
+  const [items, setItems] = createSignal<readonly Staged[]>(initial);
   const [dragging, setDragging] = createSignal(false);
-  let next = 0;
+  let next = initial.length;
   // The list as a plain value, for the callbacks (an upload that ends, a discard) that are not
   // a place to read a signal.
-  let latest: readonly Staged[] = [];
+  let latest: readonly Staged[] = initial;
   const update = (change: (known: readonly Staged[]) => readonly Staged[]) => {
     latest = change(latest);
     setItems(latest);
+    kept?.save(
+      latest.flatMap(({ at, attachment }) =>
+        attachment === undefined ? [] : [{ at, attachment }],
+      ),
+    );
   };
 
   const patch = (key: number, change: Partial<Staged>) =>
@@ -45,7 +71,10 @@ export function createStaging() {
   const add = (list: FileList | readonly File[] | null | undefined): void => {
     for (const file of Array.from(list ?? [])) {
       const key = next++;
-      update((known) => [...known, { key, name: file.name, size: file.size, state: "uploading" }]);
+      update((known) => [
+        ...known,
+        { key, name: file.name, size: file.size, at: Date.now(), state: "uploading" },
+      ]);
       api.uploadAttachment(file.name, file).then(
         (attachment) => {
           // Removed while it was going up: the server still holds it.
@@ -80,16 +109,26 @@ export function createStaging() {
     /** Files the server staged again (a queued message taken back): ready to send at once. */
     restore: (attachments: readonly Attachment[]): void => {
       for (const attachment of attachments) {
-        const key = next++;
-        const staged: Staged = {
-          key,
-          name: attachment.name,
-          size: attachment.size,
-          state: "ready",
-          attachment,
-        };
+        const staged = stagedFrom(next++, { at: Date.now(), attachment });
         update((known) => [...known, staged]);
       }
+    },
+    /** Marks the files the server no longer keeps, so that none is sent. */
+    expire: (): void => {
+      const gone = (one: Staged) => one.state === "ready" && Date.now() - one.at >= STAGED_FOR_MS;
+      if (!latest.some(gone)) return;
+      update((known) =>
+        known.map((one) =>
+          gone(one)
+            ? {
+                ...one,
+                state: "failed",
+                attachment: undefined,
+                error: "an unsent file is kept for a day; attach it again",
+              }
+            : one,
+        ),
+      );
     },
     /** Spread on the box that takes drops. */
     drop: {

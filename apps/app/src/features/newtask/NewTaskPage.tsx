@@ -1,4 +1,3 @@
-import type { TaskPreferences } from "@calin/client/gen/TaskPreferences";
 import { TaskPreferencesFields } from "./TaskPreferencesFields";
 import { useNavigate } from "@solidjs/router";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
@@ -6,7 +5,7 @@ import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import type { Repo } from "@calin/client/gen/Repo";
 import type { Effort } from "@calin/client/gen/Effort";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { href, taskHref } from "../../app/address";
 import { AppDataContext } from "../../app/data";
 import { createDraft } from "../../app/drafts";
@@ -20,7 +19,6 @@ import {
   runnerChoices,
 } from "../../model/choices";
 import { ComposerBox } from "../attach/ComposerBox";
-import { createStaging } from "../attach/staging";
 import { AdvisorChoice } from "../flow/Advisor";
 import { AutoResumeChoice } from "../flow/AutoResume";
 import { Composer } from "../flow/Composer";
@@ -39,9 +37,10 @@ import {
   sameLinks,
   type IssueLink,
 } from "./issueLink";
+import type { NewTaskOptions } from "./kept";
 import {
-  firstPlanner,
-  firstRole,
+  currentPlanner,
+  currentRole,
   plannerSummary,
   startRequest,
   withRunner,
@@ -114,44 +113,51 @@ function LinkedIssue(props: { label: string; number: number; view: IssueView }) 
  * the text. The agent picks the repos. `?text=` fills the box and never starts anything.
  */
 export function NewTaskPage() {
-  const { api, health } = useContext(AppDataContext);
+  const { api, health, ui, newTaskFiles: staging } = useContext(AppDataContext);
   const navigate = useNavigate();
   const address = useAddress();
   const machine = useMachine();
   const draft = createDraft(() => "new");
   const text = draft.text;
   const setText = draft.set;
-  const [chosen, setChosen] = createSignal<Planner | undefined>();
-  const [pickedRole, setPickedRole] = createSignal<string | undefined>();
-  const [permission, setPermission] = createSignal<PermissionMode | undefined>();
-  const [autoResume, setAutoResume] = createSignal(true);
-  const [preferences, setPreferences] = createSignal<TaskPreferences>();
-  const [advisor, setAdvisor] = createSignal(false);
-  const staging = createStaging();
+  const options = () => ui.newTask().options;
+  const choose = (patch: NewTaskOptions) => ui.setNewTaskOptions((now) => ({ ...now, ...patch }));
+  const resetOptions = () => ui.setNewTaskOptions(() => ({}));
+  const autoResume = () => options().autoResume ?? true;
+  const advisor = () => options().advisor ?? false;
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>();
 
-  // `?text=` (an issue's "Start a task") fills the box; the user decides when to start.
+  onSettled(() => staging.expire());
+
+  // `?text=` (an issue's "Start a task") begins another task, once: it then leaves the address, so
+  // that a reload or Back brings the draft back instead of filling the box again.
   createEffect(
     () => {
       const here = address();
       return here.view === "new" ? here.text : undefined;
     },
     (filled) => {
-      if (filled !== undefined) setText(filled);
+      if (filled === undefined) return;
+      setText(filled);
+      resetOptions();
+      staging.discard();
+      navigate(href({ view: "new" }), { replace: true });
     },
   );
 
   const tools = () => realRunners(machine.runners() ?? [], health());
   const roles = () => machine.settings()?.roles ?? [];
   // Until the user picks, the role is the planner, when the settings have that role.
-  const roleName = () => pickedRole() ?? firstRole(machine.settings());
+  const roleName = () => currentRole(machine.settings(), options().role);
   const role = () => roles().find((one) => one.name === roleName());
   // Until the user picks, the agent is the role's and the settings' choice; read where it is shown.
-  const planner = (): Planner => chosen() ?? firstPlanner(tools(), machine.settings(), role());
+  const plannerOf = (from: NewTaskOptions): Planner =>
+    currentPlanner(tools(), machine.settings(), role(), from.planner);
+  const planner = () => plannerOf(options());
   const runner = () => tools().find((one) => one.id === planner().runner);
   const mode = (): PermissionMode =>
-    permission() ?? machine.settings()?.default_permission_mode ?? "autonomous";
+    options().permission ?? machine.settings()?.default_permission_mode ?? "autonomous";
 
   // The issues the text links, each found among the registered repos, then read from the server.
   // The same list while the text names the same issues, and each read is kept under its link: a
@@ -219,7 +225,7 @@ export function NewTaskPage() {
           text: text(),
           planner: planner(),
           role: roleName(),
-          permission: permission(),
+          permission: options().permission,
           issues: views().flatMap(({ view }) =>
             view.state === "found"
               ? [{ repo_id: view.repo.id, number: view.detail.issue.number }]
@@ -227,11 +233,13 @@ export function NewTaskPage() {
           ),
           attachments: staging.ids(),
           autoResume: autoResume(),
-          preferences: preferences(),
+          preferences: options().preferences,
           advisor: advisor(),
         }),
       );
       draft.clear();
+      resetOptions();
+      staging.clear();
       // The Flow moves to the chat of the agent that is started as soon as it exists.
       markStarted(detail.session.id);
       navigate(taskHref(detail.session.id));
@@ -242,7 +250,8 @@ export function NewTaskPage() {
     }
   };
 
-  const pick = (next: Partial<Planner>) => setChosen((now) => ({ ...(now ?? planner()), ...next }));
+  const pick = (next: Partial<Planner>) =>
+    ui.setNewTaskOptions((now) => ({ ...now, planner: { ...plannerOf(now), ...next } }));
 
   return (
     <Page title="New task">
@@ -303,11 +312,8 @@ export function NewTaskPage() {
               label="Role"
               value={roleName() ?? DEFAULT}
               options={roles().map((one) => ({ value: one.name, label: one.name }))}
-              onChange={(name) => {
-                setPickedRole(name);
-                // Another role has its own tool, model and effort to start from.
-                setChosen(undefined);
-              }}
+              // Another role has its own tool, model and effort to start from.
+              onChange={(name) => choose({ role: name, planner: undefined })}
             />
           </Field>
         </Show>
@@ -327,7 +333,9 @@ export function NewTaskPage() {
                   label="Tool"
                   value={planner().runner}
                   options={runnerChoices(tools())}
-                  onChange={(id) => setChosen(withRunner(tools(), machine.settings(), id, role()))}
+                  onChange={(id) =>
+                    choose({ planner: withRunner(tools(), machine.settings(), id, role()) })
+                  }
                 />
               </Step>
               <Step name="2 · Model">
@@ -360,21 +368,21 @@ export function NewTaskPage() {
             label="Permissions"
             value={mode()}
             options={PERMISSIONS}
-            onChange={setPermission}
+            onChange={(permission) => choose({ permission })}
           />
           <span class="text-small text-muted">
             {PERMISSIONS.find((one) => one.value === mode())?.hint}
           </span>
         </Field>
         <Field label="Options" hint="For this task; you can change them later.">
-          <AutoResumeChoice option={formOption(autoResume, setAutoResume)} />
-          <AdvisorChoice fresh option={formOption(advisor, setAdvisor)} />
+          <AutoResumeChoice option={formOption(autoResume, (on) => choose({ autoResume: on }))} />
+          <AdvisorChoice fresh option={formOption(advisor, (on) => choose({ advisor: on }))} />
         </Field>
         <TaskPreferencesFields
           scope="task"
           defaults={machine.settings()?.task_preferences}
-          value={preferences()}
-          onChange={setPreferences}
+          value={options().preferences}
+          onChange={(preferences) => choose({ preferences })}
         />
       </Card>
 

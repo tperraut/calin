@@ -444,7 +444,7 @@ export function AgentConversation(props: {
   const draft = createDraft(() => `chat:${props.agentId}`);
   const [sending, setSending] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
-  const staging = createStaging();
+  const staging = createStaging(api);
   // The files are staged for this agent's session: another agent's box starts empty.
   createEffect(
     () => props.agentId,

@@ -24,6 +24,15 @@ export function firstRole(settings: Settings | undefined): string | undefined {
   return settings?.roles?.some((role) => role.name === PLANNER) === true ? PLANNER : undefined;
 }
 
+/** The user's role while the settings have it (or are not read yet), else the first one. */
+export function currentRole(
+  settings: Settings | undefined,
+  chosen: string | undefined,
+): string | undefined {
+  const known = settings === undefined || settings.roles?.some((role) => role.name === chosen);
+  return chosen !== undefined && known === true ? chosen : firstRole(settings);
+}
+
 /**
  * The model and effort chosen for `runner`: the role's own when the role runs on this runner
  * (as the server applies them), else the settings'. A model the runner does not list is dropped.
@@ -59,6 +68,26 @@ export function firstPlanner(
     runners.find((one) => one.default) ??
     runners[0];
   return { runner: runner?.id, ...defaultsOf(runner, settings, role) };
+}
+
+/**
+ * What the page shows and sends: the user's choice, else the first one. A choice kept from before
+ * may name a tool or a model this server no longer has; the default then takes its place.
+ */
+export function currentPlanner(
+  runners: readonly RunnerInfo[],
+  settings: Settings | undefined,
+  role: Role | undefined,
+  chosen: Planner | undefined,
+): Planner {
+  if (chosen === undefined) return firstPlanner(runners, settings, role);
+  // The tools are not read yet: there is nothing to check the choice against.
+  if (runners.length === 0) return chosen;
+  const runner = runners.find((one) => one.id === chosen.runner);
+  if (runner === undefined) return firstPlanner(runners, settings, role);
+  const known =
+    chosen.model === undefined || runner.models.some((model) => model.id === chosen.model);
+  return known ? chosen : { ...chosen, model: defaultsOf(runner, settings, role).model };
 }
 
 /** Another tool: its models are not the old tool's, so its own defaults replace the choice. */

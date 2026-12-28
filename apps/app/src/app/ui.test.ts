@@ -183,6 +183,7 @@ describe("the UI store", () => {
       hidden: { left: false, right: false },
       lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
       drafts: {},
+      newTask: { options: {}, files: [] },
       places: {},
       panels: {},
       columns: {},
@@ -195,6 +196,41 @@ describe("the UI store", () => {
         places: { t1: { at: "/tasks/t1/terminal", bad: 4 }, t2: "no", t3: { x: 1 } },
       }),
     ).toMatchObject({ drafts: { a: "text" }, places: { t1: { at: "/tasks/t1/terminal" } } });
+  });
+
+  it("reads the task being written field by field", () => {
+    const file = { id: "f1", name: "shot.png", content_type: "image/png", size: 3 };
+    const { newTask } = loadUi({
+      newTask: {
+        options: {
+          role: 4,
+          planner: { runner: "claude", model: 1, effort: "huge" },
+          permission: "everything",
+          autoResume: false,
+          advisor: "yes",
+          preferences: { idle_handoff: "never", check_output: true },
+        },
+        files: [
+          { at: 5, attachment: file },
+          { at: "5", attachment: file },
+          { at: 5, attachment: { id: "f2" } },
+          null,
+        ],
+      },
+    });
+    expect(newTask).toEqual({
+      options: {
+        planner: { runner: "claude" },
+        autoResume: false,
+        preferences: { check_output: true },
+      },
+      files: [{ at: 5, attachment: file }],
+    });
+    for (const broken of [null, "x", [], { options: 1, files: {} }]) {
+      const kept = loadUi({ newTask: broken }).newTask;
+      expect(kept.files).toEqual([]);
+      expect(kept.options.planner).toBeUndefined();
+    }
   });
 
   it("keeps a draft until it is emptied, and the newest few", () => {

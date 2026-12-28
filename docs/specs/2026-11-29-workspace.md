@@ -18,7 +18,10 @@ camera roll.
    file stays as a chip with the server's reason. The new task page and the message box of every
    agent's conversation share one implementation (`apps/app/src/features/attach/`). The staged
    files belong to the box, not to its draft: they are forgotten when the box goes to another
-   agent, and a send that fails keeps them.
+   agent, and a send that fails keeps them. The new task page's box outlives its page: its files
+   stay, in this browser, with the text and the options until the task starts or another one is
+   begun from an issue. The browser counts the day the server keeps a file from when it was
+   picked, and shows an older one as a chip to attach again.
 2. Sending names the staged ids: `CreateSessionRequest::attachments` or
    `SendMessageRequest::attachments`. The server moves the files into the session's folder and
    records them on the `user_message` event (`attachments`, absent when there are none). A message

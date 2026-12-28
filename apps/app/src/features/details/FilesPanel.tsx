@@ -32,7 +32,7 @@ export function FilesPanel(props: { task: string }) {
   const followUp = createFollowUp(api, () => props.task);
   const session = useSessionDetail(() => props.task);
   const attachments = useTaskAttachments(() => props.task);
-  const staging = createStaging();
+  const staging = createStaging(api);
   createEffect(
     () => props.task,
     () => staging.discard(),

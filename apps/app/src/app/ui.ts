@@ -1,6 +1,13 @@
 import { readStored, writeStored } from "@calin/client/storage";
 import { createSignal } from "solid-js";
 import { DEFAULT_VIEW, parseView, type ListView } from "../features/github/model";
+import type { KeptFile } from "../features/attach/staging";
+import {
+  EMPTY_NEW_TASK,
+  parseNewTask,
+  type NewTask,
+  type NewTaskOptions,
+} from "../features/newtask/kept";
 import { clampSize } from "../ui/clamp";
 
 /**
@@ -15,6 +22,8 @@ export type UiState = {
   lists: Record<GithubTable, ListView>;
   /** Input key → text typed and not yet sent. Oldest first; see `setDraft`. */
   drafts: Record<string, string>;
+  /** The options and files of the task being written on the New task page; its text is a draft. */
+  newTask: NewTask;
   /** Task id → where the user was in it (`TASK_AT`, the open item of a tool, a scroll position). */
   places: Record<string, Record<string, string>>;
   /** Size in px the user dragged a panel to (a width; for `composer`, a height); one not in here has its default. */
@@ -72,6 +81,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
     hidden: { left: false, right: false },
     lists: { issues: DEFAULT_VIEW, pulls: DEFAULT_VIEW },
     drafts: {},
+    newTask: EMPTY_NEW_TASK,
     places: {},
     panels: {},
     columns: {},
@@ -86,6 +96,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
       state.drafts[key] = text.slice(0, MAX_DRAFT_CHARS);
     }
   }
+  if (isRecord(stored.newTask)) state.newTask = parseNewTask(stored.newTask);
   if (isRecord(stored.places)) {
     for (const [task, place] of Object.entries(stored.places).slice(-MAX_PLACES)) {
       if (!isRecord(place)) continue;
@@ -152,7 +163,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
 /**
  * The keys of `UiState` that are configuration (layout and preferences): the ones "Export and
  * import" in Settings carries between browsers. A key that is working state (`drafts`,
- * `places`) stays out. A new configuration key (a new per-table setting, say) is added
+ * `newTask`, `places`) stays out. A new configuration key (a new per-table setting, say) is added
  * HERE and in `loadUi`, and nowhere else: export and import both read this list.
  */
 export const CONFIG_KEYS = [
@@ -206,6 +217,7 @@ export function createUiStore(initial: UiState = loadUi()) {
     hidden: createSignal(initial.hidden),
     lists: createSignal(initial.lists),
     drafts: createSignal(initial.drafts),
+    newTask: createSignal(initial.newTask),
     places: createSignal(initial.places),
     panels: createSignal(initial.panels),
     columns: createSignal(initial.columns),
@@ -220,6 +232,9 @@ export function createUiStore(initial: UiState = loadUi()) {
     },
     get lists() {
       return signals.lists[0]();
+    },
+    get newTask() {
+      return signals.newTask[0]();
     },
     // drafts and places are read from `current`, untracked, so they have no getter here.
     get panels() {
@@ -275,6 +290,15 @@ export function createUiStore(initial: UiState = loadUi()) {
         return { ...from, drafts };
       });
     },
+    newTask: (): NewTask => state.newTask,
+    /** Replaces the options of the task being written, from what they are now. */
+    setNewTaskOptions: (next: (from: NewTaskOptions) => NewTaskOptions): void =>
+      change((from) => ({
+        ...from,
+        newTask: { ...from.newTask, options: next(from.newTask.options) },
+      })),
+    setNewTaskFiles: (files: readonly KeptFile[]): void =>
+      change((from) => ({ ...from, newTask: { ...from.newTask, files } })),
     /**
      * One thing remembered of a task's screen (`TASK_AT`, an open item, a scroll position), read
      * when the screen opens; the screen holds the live value, so none tracks it.
