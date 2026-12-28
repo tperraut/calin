@@ -4,14 +4,14 @@ import type { Attachment } from "@calin/client/gen/Attachment";
 import type { IdleMode } from "@calin/client/gen/IdleMode";
 import type { PermissionMode } from "@calin/client/gen/PermissionMode";
 import type { TaskPreferences } from "@calin/client/gen/TaskPreferences";
-import { EFFORTS, PERMISSIONS } from "../../model/choices";
+import { effortChoicesWithDefault, PERMISSIONS } from "../../model/choices";
 import type { KeptFile } from "../attach/staging";
-import type { Planner } from "./planner";
+import type { PlannerChoice } from "./planner";
 
 /** Only what the user changed: an absent option follows the settings. */
 export type NewTaskOptions = {
   role?: string;
-  planner?: Planner;
+  planner?: PlannerChoice;
   permission?: PermissionMode;
   autoResume?: boolean;
   advisor?: boolean;
@@ -30,15 +30,13 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : undefine
 const flagOf = (value: unknown) => (typeof value === "boolean" ? value : undefined);
 const oneOf = <T>(known: readonly T[], value: unknown) => known.find((one) => one === value);
 
-function parsePlanner(stored: unknown): Planner | undefined {
+function parsePlanner(stored: unknown): PlannerChoice {
   const raw = recordOf(stored);
-  const runner = textOf(raw.runner);
-  if (runner === undefined) return undefined;
   return {
-    runner,
+    runner: textOf(raw.runner),
     model: textOf(raw.model),
     effort: oneOf(
-      EFFORTS.map((one) => one.value),
+      effortChoicesWithDefault().map((one) => one.value),
       raw.effort,
     ),
   };

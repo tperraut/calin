@@ -2533,7 +2533,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const phoneChoice = secondModel(page);
   await phoneChoice.waitFor({ timeout: 15000 });
   const choiceBox = await phoneChoice.boundingBox();
-  check("a phone can reach the model choices without sideways scrolling", choiceBox?.height >= 44 && choiceBox.x >= 0 && choiceBox.x + choiceBox.width <= PHONE.width && !(await overflows(page)));
+  const choiceOverflows = await overflows(page);
+  check("a phone can reach the model choices without sideways scrolling", choiceBox?.height >= 44 && choiceBox.x >= 0 && choiceBox.x + choiceBox.width <= PHONE.width && !choiceOverflows, JSON.stringify({ choiceBox, choiceOverflows }));
   await phoneChoice.click();
   await page.getByRole("button", { name: `model: ${second.label}`, exact: true }).waitFor({ timeout: 15000 });
   // Back, on the phone's top bar, leads from a task to the inbox; the browser's Back returns.

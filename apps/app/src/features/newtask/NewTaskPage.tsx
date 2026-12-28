@@ -43,12 +43,10 @@ import {
   currentRole,
   plannerSummary,
   startRequest,
-  withRunner,
+  TOOL_DEFAULT,
   type Planner,
+  type PlannerChoice,
 } from "./planner";
-
-/** The sentinel of a choice that leaves the tool's own default. */
-const DEFAULT = "";
 
 /** What one read of an issue came to. */
 type IssueRead =
@@ -128,7 +126,7 @@ export function NewTaskPage() {
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | undefined>();
 
-  onSettled(() => staging.expire());
+  onSettled(() => void staging.expire());
 
   // `?text=` (an issue's "Start a task") begins another task, once: it then leaves the address, so
   // that a reload or Back brings the draft back instead of filling the box again.
@@ -152,9 +150,8 @@ export function NewTaskPage() {
   const roleName = () => currentRole(machine.settings(), options().role);
   const role = () => roles().find((one) => one.name === roleName());
   // Until the user picks, the agent is the role's and the settings' choice; read where it is shown.
-  const plannerOf = (from: NewTaskOptions): Planner =>
-    currentPlanner(tools(), machine.settings(), role(), from.planner);
-  const planner = () => plannerOf(options());
+  const planner = (): Planner =>
+    currentPlanner(tools(), machine.settings(), role(), options().planner);
   const runner = () => tools().find((one) => one.id === planner().runner);
   const mode = (): PermissionMode =>
     options().permission ?? machine.settings()?.default_permission_mode ?? "autonomous";
@@ -211,14 +208,28 @@ export function NewTaskPage() {
   };
   const views = createMemo(() => linked().links.map((found) => ({ found, view: viewOf(found) })));
 
+  // What was kept is checked against the settings and the tools before it is sent.
+  const loaded = () =>
+    (machine.settings() !== undefined && machine.runners() !== undefined) ||
+    machine.problem() !== undefined;
   const ready = () =>
     text().trim() !== "" &&
+    loaded() &&
     !staging.uploading() &&
     views().every(({ view }) => view.state !== "reading");
   const start = async (): Promise<void> => {
     if (!ready() || busy()) return;
+    if (staging.expire()) {
+      setFailure(
+        "The task was not started: an attached file is no longer on the server. Attach it again, or start without it.",
+      );
+      return;
+    }
     setBusy(true);
     setFailure(undefined);
+    // The user may leave and write the next task before this one has started.
+    ui.setDraft("new", text());
+    const sent = { text: ui.draft("new"), options: options(), files: staging.items() };
     try {
       const detail = await api.createSession(
         startRequest({
@@ -237,9 +248,9 @@ export function NewTaskPage() {
           advisor: advisor(),
         }),
       );
-      draft.clear();
-      resetOptions();
-      staging.clear();
+      if (ui.draft("new") === sent.text) draft.clear();
+      if (options() === sent.options) resetOptions();
+      staging.clear(sent.files);
       // The Flow moves to the chat of the agent that is started as soon as it exists.
       markStarted(detail.session.id);
       navigate(taskHref(detail.session.id));
@@ -250,8 +261,8 @@ export function NewTaskPage() {
     }
   };
 
-  const pick = (next: Partial<Planner>) =>
-    ui.setNewTaskOptions((now) => ({ ...now, planner: { ...plannerOf(now), ...next } }));
+  const pick = (next: PlannerChoice) =>
+    ui.setNewTaskOptions((now) => ({ ...now, planner: { ...now.planner, ...next } }));
 
   return (
     <Page title="New task">
@@ -310,7 +321,7 @@ export function NewTaskPage() {
           >
             <Choice
               label="Role"
-              value={roleName() ?? DEFAULT}
+              value={roleName() ?? ""}
               options={roles().map((one) => ({ value: one.name, label: one.name }))}
               // Another role has its own tool, model and effort to start from.
               onChange={(name) => choose({ role: name, planner: undefined })}
@@ -333,25 +344,23 @@ export function NewTaskPage() {
                   label="Tool"
                   value={planner().runner}
                   options={runnerChoices(tools())}
-                  onChange={(id) =>
-                    choose({ planner: withRunner(tools(), machine.settings(), id, role()) })
-                  }
+                  onChange={(runner) => choose({ planner: { runner } })}
                 />
               </Step>
               <Step name="2 · Model">
                 <Choice
                   label="Model"
-                  value={planner().model ?? DEFAULT}
+                  value={planner().model ?? TOOL_DEFAULT}
                   options={modelChoicesWithDefault(runner())}
-                  onChange={(model) => pick({ model: model === DEFAULT ? undefined : model })}
+                  onChange={(model) => pick({ model })}
                 />
               </Step>
               <Step name="3 · Effort">
                 <Choice<Effort | "">
                   label="Effort"
-                  value={planner().effort ?? DEFAULT}
+                  value={planner().effort ?? TOOL_DEFAULT}
                   options={effortChoicesWithDefault()}
-                  onChange={(effort) => pick({ effort: effort === DEFAULT ? undefined : effort })}
+                  onChange={(effort) => pick({ effort })}
                 />
               </Step>
               <p class="m-0 text-muted">

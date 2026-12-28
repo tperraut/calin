@@ -16,6 +16,12 @@ export type Planner = {
   effort: Effort | undefined;
 };
 
+/** The choice that leaves a model or an effort to the tool, as opposed to no choice at all. */
+export const TOOL_DEFAULT = "";
+
+/** What the user chose of the agent; an absent field follows the role and the settings. */
+export type PlannerChoice = { runner?: string; model?: string; effort?: Effort | "" };
+
 /** The role a new task's first agent takes unless the user chooses another (the server's rule too). */
 const PLANNER = "planner";
 
@@ -70,26 +76,6 @@ export function firstPlanner(
   return { runner: runner?.id, ...defaultsOf(runner, settings, role) };
 }
 
-/**
- * What the page shows and sends: the user's choice, else the first one. A choice kept from before
- * may name a tool or a model this server no longer has; the default then takes its place.
- */
-export function currentPlanner(
-  runners: readonly RunnerInfo[],
-  settings: Settings | undefined,
-  role: Role | undefined,
-  chosen: Planner | undefined,
-): Planner {
-  if (chosen === undefined) return firstPlanner(runners, settings, role);
-  // The tools are not read yet: there is nothing to check the choice against.
-  if (runners.length === 0) return chosen;
-  const runner = runners.find((one) => one.id === chosen.runner);
-  if (runner === undefined) return firstPlanner(runners, settings, role);
-  const known =
-    chosen.model === undefined || runner.models.some((model) => model.id === chosen.model);
-  return known ? chosen : { ...chosen, model: defaultsOf(runner, settings, role).model };
-}
-
 /** Another tool: its models are not the old tool's, so its own defaults replace the choice. */
 export function withRunner(
   runners: readonly RunnerInfo[],
@@ -104,6 +90,32 @@ export function withRunner(
       settings,
       role,
     ),
+  };
+}
+
+/**
+ * What the page shows and sends: each field the user chose, else the default. A choice kept from
+ * before may name a tool or a model this server no longer has; the default then takes its place.
+ */
+export function currentPlanner(
+  runners: readonly RunnerInfo[],
+  settings: Settings | undefined,
+  role: Role | undefined,
+  chosen: PlannerChoice = {},
+): Planner {
+  const { runner: id, model, effort } = chosen;
+  const gone = id !== undefined && !runners.some((one) => one.id === id);
+  if (gone) return firstPlanner(runners, settings, role);
+  const first =
+    id === undefined
+      ? firstPlanner(runners, settings, role)
+      : withRunner(runners, settings, id, role);
+  const listed = runners.find((one) => one.id === first.runner)?.models ?? [];
+  const known = model === TOOL_DEFAULT || listed.some((one) => one.id === model);
+  return {
+    runner: first.runner,
+    model: known ? model || undefined : first.model,
+    effort: effort === undefined ? first.effort : effort || undefined,
   };
 }
 
