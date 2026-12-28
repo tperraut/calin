@@ -208,7 +208,6 @@ describe("what an agent does now", () => {
         name: "reviewer",
         role: "reviewer",
         since: 1234,
-        lastSeenAt: 1234,
         activity: sub.activity,
       },
     ]);

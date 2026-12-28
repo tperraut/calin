@@ -777,6 +777,7 @@ pub(super) fn team(
             selected_model: session.selected_model,
             effort: session.effort,
             state: session.attention.unwrap_or(Attention::Working),
+            failed_at: failed_at(db, &session.id, session.status)?,
             message_count,
             cost_usd: match cost {
                 TeamCost::Display => usage.cost_usd,
@@ -789,6 +790,19 @@ pub(super) fn team(
         });
     }
     Ok(Some(team))
+}
+
+/// When a session that has failed did; `None` for any other.
+fn failed_at(db: &Connection, session_id: &str, status: SessionStatus) -> Result<Option<i64>> {
+    if status != SessionStatus::Failed {
+        return Ok(None);
+    }
+    query_optional(
+        db,
+        "SELECT ts FROM session_states WHERE session_id = ?1 AND status = 'failed' \
+         ORDER BY seq DESC LIMIT 1",
+        [session_id],
+    )
 }
 
 /// The agents of a session in the order they were spawned.
