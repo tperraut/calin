@@ -3,7 +3,10 @@ package store
 import (
 	"cmp"
 	"slices"
+	"strconv"
+	"strings"
 
+	"calin/internal/core"
 	"calin/internal/proto"
 )
 
@@ -23,19 +26,30 @@ type interval struct {
 
 type intervals map[string][]interval
 
+// readIntervals gets each session's statuses as one text, "+" before the time of an active one: a
+// long-lived task has thousands, and handing them over from SQLite costs more than reading them.
 func readIntervals(db *database, of scope, id ...string) (intervals, error) {
 	args := make([]value, len(id))
 	for i := range id {
 		args[i] = text(id[i])
 	}
 	all := make(intervals)
-	err := db.query("SELECT session_id, ts, status FROM session_states "+string(of)+" ORDER BY session_id, seq",
-		func(r *row) bool {
-			id := r.text(0)
-			all[id] = recordStatus(all[id], r.integer(1), proto.SessionStatus(r.text(2)).IsActive())
-			return true
-		}, args...)
-	return all, err
+	var invalid error
+	err := db.query(`SELECT session_id, group_concat(iif(status IN ('preparing', 'running'), '+', '') || ts, ' ' ORDER BY seq) 
+         FROM session_states `+string(of)+" GROUP BY session_id", func(r *row) bool {
+		var spans []interval
+		for status := range strings.SplitSeq(r.text(1), " ") {
+			ts, err := strconv.ParseInt(status, 10, 64)
+			if err != nil {
+				invalid = core.IndexFailure(err)
+				return false
+			}
+			spans = recordStatus(spans, ts, status[0] == '+')
+		}
+		all[r.text(0)] = spans
+		return true
+	}, args...)
+	return all, cmp.Or(invalid, err)
 }
 
 func recordStatus(spans []interval, ts int64, active bool) []interval {

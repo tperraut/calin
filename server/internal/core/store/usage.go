@@ -93,14 +93,31 @@ func ResolveRange(from, to *int64, now int64) (start, end int64, err error) {
 	return max(start, end-maxRangeMS), end, nil
 }
 
+// member is one agent of one session.
+type member struct{ sessionID, agentID string }
+
+// spender is what a report needs to know of a session.
+type spender struct {
+	root string
+	// role is the lead's, empty for none; repo is the session's primary repo, empty for none.
+	role, repo string
+}
+
+// period is the usage of a range.
+type period struct {
+	from, to int64
+	rows     []*spending
+	// resets counts the times an agent's totals went back.
+	resets map[member]uint64
+}
+
 // spending is one row of usage that added something.
 type spending struct {
-	ts                       int64
-	sessionID, agentID, root string
-	runner                   string
-	model                    *string
-	// role is the lead's, empty for none; repo is the session's primary repo, empty for none.
-	role, repo            string
+	ts int64
+	member
+	*spender
+	runner                string
+	model                 *string
 	costUSD               float64
 	tokensIn, tokensOut   uint64
 	cacheRead, cacheWrite *uint64
@@ -172,26 +189,36 @@ func byCost(a, b *proto.UsageTotals) int {
 	return cmp.Or(cmp.Compare(b.CostUSD, a.CostUSD), cmp.Compare(b.TokensIn+b.TokensOut, a.TokensIn+a.TokensOut))
 }
 
-type namedRepo struct{ id, name string }
-
 // usageReader reads usage with the names its labels need.
 type usageReader struct {
-	db *database
-	// primaries holds each session's primary repo.
-	primaries map[string]namedRepo
+	db        *database
+	sessions  map[string]*spender
 	repoNames map[string]string
+	// leads holds the agent whose work each agent's counts as: its parent, or itself.
+	leads map[member]string
 }
 
 func newUsageReader(db *database) (*usageReader, error) {
-	u := &usageReader{db, make(map[string]namedRepo), make(map[string]string)}
-	// Oldest last, so the first primary repo a session had is the one kept.
-	err := db.query(`SELECT session_id, repo_id, name FROM session_repos WHERE is_primary = 1 
-         ORDER BY attached_seq DESC`, func(r *row) bool {
-		u.primaries[r.text(0)] = namedRepo{r.text(1), r.text(2)}
+	u := &usageReader{db, make(map[string]*spender), make(map[string]string), make(map[member]string)}
+	err := db.query("SELECT id, root_session_id, COALESCE(role, '') FROM sessions", func(r *row) bool {
+		u.sessions[r.text(0)] = &spender{root: r.text(1), role: r.text(2)}
 		return true
 	})
-	for _, repo := range u.primaries {
-		u.repoNames[repo.id] = repo.name
+	if err != nil {
+		return nil, err
+	}
+	// Oldest last, so the first primary repo a session had is the one kept.
+	names := make(map[string]string)
+	err = db.query(`SELECT session_id, repo_id, name FROM session_repos WHERE is_primary = 1 
+         ORDER BY attached_seq DESC`, func(r *row) bool {
+		if session := u.sessions[r.text(0)]; session != nil {
+			session.repo = r.text(1)
+			names[r.text(0)] = r.text(2)
+		}
+		return true
+	})
+	for id, name := range names {
+		u.repoNames[u.sessions[id].repo] = name
 	}
 	return u, err
 }
@@ -224,25 +251,44 @@ func (u *usageReader) title(sessionID string) (*string, error) {
 }
 
 // spent lists the usage of the range that added something.
-func (u *usageReader) spent(from, to int64) ([]*spending, error) {
-	var rows []*spending
-	err := u.db.query(`SELECT u.ts, u.session_id, u.agent_id, s.root_session_id, u.runner, u.model, 
-         COALESCE(s.role, ''), COALESCE(u.display_cost, 0.0), u.tokens_in, u.tokens_out, u.cache_read, u.cache_write 
-         FROM display_usage u JOIN sessions s ON s.id = u.session_id 
-         WHERE u.ts >= ?1 AND u.ts < ?2 ORDER BY u.ts, u.session_id, u.seq`, func(r *row) bool {
-		s := &spending{
-			ts: r.integer(0), sessionID: r.text(1), agentID: r.text(2), root: r.text(3),
-			runner: r.text(4), model: r.optionalText(5), role: r.text(6), costUSD: r.double(7),
-			tokensIn: uint64(max(r.integer(8), 0)), tokensOut: uint64(max(r.integer(9), 0)),
-			cacheRead: r.optionalUnsigned(10), cacheWrite: r.optionalUnsigned(11),
+func (u *usageReader) spent(from, to int64) (*period, error) {
+	p := &period{from: from, to: to, resets: make(map[member]uint64)}
+	err := u.db.query(`SELECT ts, session_id, agent_id, runner, model, COALESCE(display_cost, 0.0), 
+         tokens_in, tokens_out, cache_read, cache_write, counter_reset 
+         FROM display_usage WHERE ts >= ?1 AND ts < ?2 ORDER BY ts, session_id, seq`, func(r *row) bool {
+		of := member{r.text(1), r.text(2)}
+		session := u.sessions[of.sessionID]
+		if session == nil {
+			return true
 		}
-		if s.costUSD > 0 || s.tokensIn > 0 || s.tokensOut > 0 {
-			s.repo = u.primaries[s.sessionID].id
-			rows = append(rows, s)
+		if r.boolean(10) {
+			p.resets[of]++
+		}
+		cost, in, out := r.double(5), uint64(max(r.integer(6), 0)), uint64(max(r.integer(7), 0))
+		if cost > 0 || in > 0 || out > 0 {
+			p.rows = append(p.rows, &spending{
+				ts: r.integer(0), member: of, spender: session, runner: r.text(3), model: r.optionalText(4),
+				costUSD: cost, tokensIn: in, tokensOut: out,
+				cacheRead: r.optionalUnsigned(8), cacheWrite: r.optionalUnsigned(9),
+			})
 		}
 		return true
 	}, integer(from), integer(to))
-	return rows, err
+	return p, err
+}
+
+// lead is the agent an agent's work counts as.
+func (u *usageReader) lead(of member) (string, error) {
+	if lead, known := u.leads[of]; known {
+		return lead, nil
+	}
+	parent, err := u.db.queryText("SELECT parent_agent_id FROM agents WHERE id = ?1 AND session_id = ?2",
+		text(of.agentID), text(of.sessionID))
+	if parent == nil {
+		parent = &of.agentID
+	}
+	u.leads[of] = *parent
+	return *parent, err
 }
 
 // appliedRange makes "since the first record" concrete.
@@ -273,19 +319,19 @@ func readUsage(db *database, query *UsageQuery) (*proto.Usage, error) {
 		return nil, err
 	}
 	report := &proto.Usage{From: from, To: to, By: query.By}
-	if report.Options, err = u.options(spent); err != nil {
+	if report.Options, err = u.options(spent.rows); err != nil {
 		return nil, err
 	}
-	filtered := func(rows []*spending) []*spending {
-		return slices.DeleteFunc(rows, func(s *spending) bool { return !query.Filter.keeps(s) })
+	filter := func(p *period) {
+		p.rows = slices.DeleteFunc(p.rows, func(s *spending) bool { return !query.Filter.keeps(s) })
 	}
-	spent = filtered(spent)
-	report.Totals = totalsOf(spent)
+	filter(spent)
+	report.Totals = totalsOf(spent.rows)
 
-	groups := rankedGroups(spent, query.By)
+	groups := rankedGroups(spent.rows, query.By)
 	days := newCalendar(query.Zone, from, to)
 	if query.By == proto.UsageByDay {
-		report.Rows = days.rows(spent)
+		report.Rows = days.rows(spent.rows)
 	} else {
 		report.Rows = groups[:min(len(groups), maxSessionRows)]
 		for i := range report.Rows {
@@ -294,25 +340,24 @@ func readUsage(db *database, query *UsageQuery) (*proto.Usage, error) {
 			}
 		}
 	}
-	report.Series = days.series(spent, query.By, groups)
+	report.Series = days.series(spent.rows, query.By, groups)
 
 	report.Analytics = new(proto.UsageAnalytics)
 	// "All" has no period before it to compare with.
 	if query.From != 0 {
-		before := max(from-(to-from), 0)
-		earlier, err := u.spent(before, from)
+		earlier, err := u.spent(max(from-(to-from), 0), from)
 		if err != nil {
 			return nil, err
 		}
-		earlier = filtered(earlier)
-		report.Previous = new(totalsOf(earlier))
-		metrics, _, err := analyse(db, earlier, before, from)
+		filter(earlier)
+		report.Previous = new(totalsOf(earlier.rows))
+		metrics, _, err := u.analyse(earlier)
 		if err != nil {
 			return nil, err
 		}
 		report.Analytics.Previous = &metrics
 	}
-	report.Analytics.Current, report.Analytics.Tasks, err = analyse(db, spent, from, to)
+	report.Analytics.Current, report.Analytics.Tasks, err = u.analyse(spent)
 	return report, err
 }
 
@@ -503,11 +548,11 @@ func readSessionUsage(db *database, query *UsageQuery, rootID string) (*proto.Us
 	if err != nil {
 		return nil, err
 	}
-	spent, err := u.spent(from, to)
+	all, err := u.spent(from, to)
 	if err != nil {
 		return nil, err
 	}
-	spent = slices.DeleteFunc(spent, func(s *spending) bool { return s.root != rootID || !query.Filter.keeps(s) })
+	spent := slices.DeleteFunc(all.rows, func(s *spending) bool { return s.root != rootID || !query.Filter.keeps(s) })
 	report.Totals = totalsOf(spent)
 
 	agentRoles := make(map[string]string)

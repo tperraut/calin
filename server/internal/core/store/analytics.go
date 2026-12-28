@@ -13,7 +13,8 @@ type taskActivity struct {
 	contexts []uint64
 	failed   bool
 	resumes  uint64
-	// counts holds the compaction events by action, and the counter resets.
+	resets   uint64
+	// counts holds the compaction events by action.
 	counts map[string]uint64
 	// measured is set once a tool output was: retrievals is then known, even when 0.
 	measured   bool
@@ -44,46 +45,48 @@ func (a *taskActivity) record(kind string, first, second *uint64) {
 	}
 }
 
-func readActivity(db *database, rows []*spending, from, to int64) (map[string]*taskActivity, error) {
-	type member struct{ sessionID, agentID string }
+func (u *usageReader) activity(p *period) (map[string]*taskActivity, error) {
 	agents, sessions := make(map[member]bool), make(map[string]*taskActivity)
-	for _, s := range rows {
-		agents[member{s.sessionID, s.agentID}] = true
+	for _, s := range p.rows {
 		if sessions[s.sessionID] == nil {
 			sessions[s.sessionID] = &taskActivity{counts: make(map[string]uint64)}
 		}
-	}
-	err := db.query(`SELECT o.session_id, COALESCE(a.parent_agent_id, o.agent_id), o.kind, o.value, o.secondary 
-         FROM usage_observations o LEFT JOIN agents a ON a.id = o.agent_id AND a.session_id = o.session_id 
-         WHERE o.ts >= ?1 AND o.ts < ?2 
-         UNION ALL SELECT session_id, agent_id, 'counter_reset', NULL, NULL FROM usage 
-         WHERE ts >= ?1 AND ts < ?2 AND counter_reset = 1`, func(r *row) bool {
-		session := r.text(0)
-		activity := sessions[session]
-		if activity != nil && (r.isNull(1) || agents[member{session, r.text(1)}]) {
-			activity.record(r.text(2), r.optionalUnsigned(3), r.optionalUnsigned(4))
+		if !agents[s.member] {
+			agents[s.member] = true
+			sessions[s.sessionID].resets += p.resets[s.member]
 		}
-		return true
-	}, integer(from), integer(to))
-	if err != nil {
-		return nil, err
 	}
-	err = db.query(`SELECT s.session_id, s.status, 
-         (SELECT p.status FROM session_states p WHERE p.session_id = s.session_id 
-          AND p.seq < s.seq ORDER BY p.seq DESC LIMIT 1) 
-         FROM session_states s WHERE s.ts >= ?1 AND s.ts < ?2 
-         AND s.status IN ('failed', 'running', 'queued', 'preparing')`, func(r *row) bool {
-		activity := sessions[r.text(0)]
+	var failed error
+	err := u.db.query(`SELECT session_id, agent_id, kind, value, secondary FROM usage_observations 
+         WHERE ts >= ?1 AND ts < ?2`, func(r *row) bool {
+		of := member{sessionID: r.text(0)}
+		activity := sessions[of.sessionID]
 		if activity == nil {
 			return true
 		}
-		if r.text(1) == "failed" {
-			activity.failed = true
-		} else if !r.isNull(2) && slices.Contains([]string{"review", "failed", "done", "cancelled"}, r.text(2)) {
-			activity.resumes++
+		if !r.isNull(1) {
+			of.agentID = r.text(1)
+			if of.agentID, failed = u.lead(of); failed != nil || !agents[of] {
+				return failed == nil
+			}
+		}
+		activity.record(r.text(2), r.optionalUnsigned(3), r.optionalUnsigned(4))
+		return true
+	}, integer(p.from), integer(p.to))
+	if err = cmp.Or(failed, err); err != nil {
+		return nil, err
+	}
+	err = u.db.query(`SELECT session_id, MAX(status = 'failed'), COALESCE(SUM(status <> 'failed' AND 
+         (SELECT p.status FROM session_states p WHERE p.session_id = s.session_id 
+          AND p.seq < s.seq ORDER BY p.seq DESC LIMIT 1) IN ('review', 'failed', 'done', 'cancelled')), 0) 
+         FROM session_states s WHERE ts >= ?1 AND ts < ?2 
+         AND status IN ('failed', 'running', 'queued', 'preparing') GROUP BY session_id`, func(r *row) bool {
+		if activity := sessions[r.text(0)]; activity != nil {
+			activity.failed = r.boolean(1)
+			activity.resumes = r.unsigned(2)
 		}
 		return true
-	}, integer(from), integer(to))
+	}, integer(p.from), integer(p.to))
 	return sessions, err
 }
 
@@ -150,7 +153,7 @@ func taskMetrics(rows []*spending, activity map[string]*taskActivity) proto.Task
 			m.FailedSessions++
 		}
 		m.Resumes += did.resumes
-		m.CounterResets += did.counts["counter_reset"]
+		m.CounterResets += did.resets
 		m.Suggestions += did.counts["suggested"]
 		m.Accepted += did.counts["requested"]
 		m.Declined += did.counts["declined"]
@@ -184,11 +187,11 @@ func added(sum *uint64, n uint64) *uint64 {
 }
 
 // analyse gives the metrics of a period and of each of its tasks, the most expensive first.
-func analyse(db *database, rows []*spending, from, to int64) (proto.TaskMetrics, []proto.TaskUsage, error) {
-	if len(rows) == 0 {
+func (u *usageReader) analyse(p *period) (proto.TaskMetrics, []proto.TaskUsage, error) {
+	if len(p.rows) == 0 {
 		return proto.TaskMetrics{}, nil, nil
 	}
-	activity, err := readActivity(db, rows, from, to)
+	activity, err := u.activity(p)
 	if err != nil {
 		return proto.TaskMetrics{}, nil, err
 	}
@@ -197,13 +200,13 @@ func analyse(db *database, rows []*spending, from, to int64) (proto.TaskMetrics,
 		duration *float64
 	}
 	roots := make(map[string]root)
-	err = db.query(`SELECT s.id, s.title, (SELECT CASE WHEN last.status IN ('review','done','failed','cancelled') 
+	err = u.db.query(`SELECT s.id, s.title, (SELECT CASE WHEN last.status IN ('review','done','failed','cancelled') 
          AND last.ts >= s.created_at THEN last.ts - s.created_at END 
          FROM session_states last WHERE last.session_id = s.id AND last.ts < ?1 
          ORDER BY last.seq DESC LIMIT 1) FROM sessions s WHERE s.id = s.root_session_id`, func(r *row) bool {
 		roots[r.text(0)] = root{r.text(1), r.optionalDouble(2)}
 		return true
-	}, integer(to))
+	}, integer(p.to))
 	if err != nil {
 		return proto.TaskMetrics{}, nil, err
 	}
@@ -213,7 +216,7 @@ func analyse(db *database, rows []*spending, from, to int64) (proto.TaskMetrics,
 	}
 	var tasks []ranked
 	var tokens, durations, costs []float64
-	for _, group := range groupBy(rows, func(s *spending) string { return s.root }) {
+	for _, group := range groupBy(p.rows, func(s *spending) string { return s.root }) {
 		metrics := taskMetrics(group.rows, activity)
 		metrics.MedianTokens = new(float64(metrics.TokensIn + metrics.TokensOut))
 		tokens = append(tokens, *metrics.MedianTokens)
@@ -229,7 +232,7 @@ func analyse(db *database, rows []*spending, from, to int64) (proto.TaskMetrics,
 		}
 		tasks = append(tasks, ranked{totalsOf(group.rows), proto.TaskUsage{ID: group.key, Title: title, Metrics: metrics}})
 	}
-	summary := taskMetrics(rows, activity)
+	summary := taskMetrics(p.rows, activity)
 	summary.MedianTokens, summary.MedianDurationMS = median(tokens), median(durations)
 	if summary.CostUSD != nil {
 		summary.MedianCostUSD = median(costs)
