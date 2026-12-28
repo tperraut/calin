@@ -133,3 +133,20 @@ func TestBuildFoldersSkipImportedArchive(t *testing.T) {
 	check(t, f.m.freeBuildFolders(f.ctx, root))
 	equal(t, exists(filepath.Join(path, "target/debug/app")), true)
 }
+
+func TestArchiveLeavesFolderSharedWithImportedTask(t *testing.T) {
+	s := startSettled(t)
+	other := s.session("other", "mock")
+	s.until(other, 0, proto.SessionStatusReview)
+	borrowed := s.repo
+	borrowed.ID, borrowed.SessionID, borrowed.Primary = "borrowed", other, false
+	borrowed.Mode, borrowed.Branch = proto.RepoModeLive, nil
+	s.append(other, &proto.EventRepoAttached{Repo: borrowed})
+	s.append(s.id, &proto.EventSessionArchived{Archived: true})
+	s.shutdown()
+	writeFile(t, s.m.store.Home().SessionDir(other), "imported.json", "{}")
+	f := s.restart(options{})
+	built(t, s.repo.Path)
+	check(t, f.m.freeBuildFolders(f.ctx, s.id))
+	equal(t, exists(filepath.Join(s.repo.Path, "target/debug/app")), true)
+}

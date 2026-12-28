@@ -9,5 +9,4 @@ var unported = []string{
 	"issues",
 	"links to GitHub work",
 	"the work watcher",
-	"clean-up of merged work",
 }

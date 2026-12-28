@@ -1,0 +1,233 @@
+package manager
+
+import (
+	"cmp"
+	"context"
+	"log/slog"
+	"slices"
+
+	"calin/internal/core/workspace"
+	"calin/internal/files"
+	"calin/internal/git"
+	"calin/internal/proto"
+)
+
+type cleanupRead struct {
+	session      workspace.Session
+	repo         proto.SessionRepo
+	index        int
+	facts        workspace.Facts
+	parentBranch string
+	pulls        []proto.WorkPullRequest
+	shared       bool
+}
+
+type repoBranch struct{ repo, branch string }
+type sessionClone struct{ session, repo string }
+type knownPullsOf func(context.Context, string) ([]proto.WorkPullRequest, bool)
+
+func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known knownPullsOf) (cleanupBatch, error) {
+	sessions, err := m.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rule, root := workspace.Unused, ""
+	if task, ok := scope.(*proto.CleanupScopeTask); ok {
+		detail, err := m.Get(ctx, task.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		rule, root = workspace.Task, detail.Session.RootSessionID
+	}
+	slices.SortStableFunc(sessions, func(a, b proto.Session) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	archived := map[string]bool{}
+	for _, s := range sessions {
+		if s.ParentSessionID == nil {
+			archived[s.ID] = s.Archived
+		}
+	}
+	uses := map[repoBranch][]string{}
+	paths := map[string]int{}
+	depths := map[string]int{}
+	var levels [][]cleanupRead
+	for index, s := range sessions {
+		imported := s.Imported != nil && *s.Imported
+		candidate := !imported && (root == "" || s.RootSessionID == root)
+		if !candidate && !imported && archived[s.RootSessionID] {
+			continue
+		}
+		session, err := m.Files(ctx, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		depth := 0
+		if s.ParentSessionID != nil {
+			depth = depths[*s.ParentSessionID] + 1
+		}
+		depths[s.ID] = depth
+		for _, repo := range session.Detail.Repos {
+			paths[repo.Path]++
+			if repo.Branch == nil {
+				continue
+			}
+			if imported || !archived[s.RootSessionID] {
+				key := repoBranch{repo.RepoID, *repo.Branch}
+				uses[key] = append(uses[key], s.RootSessionID)
+			}
+			if !candidate || repo.Mode != proto.RepoModeWrite {
+				continue
+			}
+			facts := workspace.Facts{Scope: rule, Archived: archived[s.RootSessionID]}
+			if status := session.Detail.Session.Status; !status.IsSettled() {
+				facts.Busy = new(string(status))
+			}
+			for len(levels) <= depth {
+				levels = append(levels, nil)
+			}
+			levels[depth] = append(levels[depth], cleanupRead{index: index, session: session, repo: repo, facts: facts})
+		}
+	}
+	type listedPulls struct {
+		pulls []proto.WorkPullRequest
+		known bool
+	}
+	listed := map[string]listedPulls{}
+	merged := map[sessionClone]string{}
+	groups := make([]cleanupBatch, len(sessions))
+	for _, level := range levels {
+		for i := range level {
+			read := &level[i]
+			s, r := read.session.Detail.Session, read.repo
+			read.shared = paths[r.Path] > 1
+			read.facts.UsedByActive = slices.ContainsFunc(uses[repoBranch{r.RepoID, *r.Branch}], func(id string) bool { return id != s.RootSessionID })
+			if s.ParentSessionID != nil {
+				read.parentBranch = merged[sessionClone{*s.ParentSessionID, r.RepoID}]
+			}
+			if _, ok := listed[r.RepoID]; !ok && workspace.SkipReason(rule, read.facts.Busy, read.facts.Archived) == "" {
+				pulls, ok := known(ctx, r.RepoID)
+				listed[r.RepoID] = listedPulls{pulls, ok}
+			}
+			read.pulls = listed[r.RepoID].pulls
+			read.facts.Remote.PullsKnown = listed[r.RepoID].known
+		}
+		entries, err := readWorktrees(m, level, func(read cleanupRead) (cleanupEntry, error) {
+			entry := read.gather(ctx, m.registry.DryRun())
+			return entry, ctx.Err()
+		})
+		if err != nil {
+			return nil, err
+		}
+		for i, entry := range entries {
+			item := entry.item
+			if item.Merged != nil {
+				merged[sessionClone{item.SessionID, item.RepoID}] = item.Branch
+			}
+			index := level[i].index
+			groups[index] = append(groups[index], entry)
+		}
+	}
+	return slices.Concat(groups...), nil
+}
+
+func (r cleanupRead) gather(ctx context.Context, dry bool) cleanupEntry {
+	s, repo := r.session.Detail.Session, r.repo
+	item := proto.CleanupItem{SessionID: s.ID, SessionTitle: s.Title, SessionRepoID: repo.ID, RepoID: repo.RepoID, RepoName: repo.Name, Branch: *repo.Branch}
+	entry := cleanupEntry{item: item, archived: r.facts.Archived}
+	clone := r.session.ClonePath(repo.RepoID)
+	if clone == nil {
+		entry.skip = "no longer a registered repo"
+		return entry
+	}
+	if entry.skip = workspace.SkipReason(r.facts.Scope, r.facts.Busy, r.facts.Archived); entry.skip != "" {
+		return entry
+	}
+	if r.shared {
+		entry.skip = "another session uses this folder"
+		return entry
+	}
+	if err := r.inspect(ctx, *clone, &entry, dry); err != nil {
+		slog.Warn("could not read a branch to clean up", "session", s.ID, "repo", repo.Name, "err", err)
+		entry.skip = "git could not read it"
+	}
+	return entry
+}
+
+func (r cleanupRead) inspect(ctx context.Context, clone string, entry *cleanupEntry, dry bool) error {
+	repo := r.repo
+	branch := *repo.Branch
+	var target *string
+	if ref := r.session.Reference(ctx, repo); ref != nil {
+		target = ref.Target
+	}
+	status, err := git.StatusOfWorktree(ctx, clone, repo.Path, branch, repo.BaseRef)
+	if err != nil {
+		return err
+	}
+	state, err := git.StateOfBranch(ctx, clone, remote, branch, repo.BaseRef, target)
+	if err != nil {
+		return err
+	}
+	own, err := files.Canonicalize(repo.Path)
+	if err != nil {
+		own = repo.Path
+	}
+	f := r.facts
+	f.CheckedOutElsewhere = slices.ContainsFunc(state.CheckedOut, func(path string) bool { return path != own })
+	f.CalinBranch = git.IsSessionBranch(branch, entry.item.SessionID)
+	f.Worktree, f.Uncommitted, f.Stray = status.Exists, status.Uncommitted, status.Stray
+	f.BranchExists, f.DefaultBranch = state.LocalTip != nil, state.Default
+	f.Remote.Exists, f.Remote.Ahead = state.RemoteTip != nil, state.RemoteAhead
+	var recorded *proto.PullRequest
+	for _, pull := range r.session.Detail.PullRequests {
+		if pull.SessionRepoID == repo.ID {
+			recorded = &pull
+			break
+		}
+	}
+	f.BaseOfOpenPull = slices.ContainsFunc(r.pulls, func(p proto.WorkPullRequest) bool {
+		return orEmpty(p.Base) == branch && (p.State == proto.PullRequestStateDraft || p.State == proto.PullRequestStateOpen)
+	})
+	f.Delivery, err = deliveryOf(ctx, clone, branch, recorded, r.pulls)
+	if err != nil {
+		return err
+	}
+	f.Target, f.InTarget, f.OwnCommits = target, state.InTarget, state.OwnCommits
+	if target != nil {
+		f.TargetMerged, err = git.InDefault(ctx, clone, remote, *target)
+		if err != nil {
+			return err
+		}
+	}
+	if state.LocalTip != nil && r.parentBranch != "" && f.OpenPull == nil && f.ClosedPull == nil && f.MergedPull == nil {
+		in, err := git.CommitInBranch(ctx, clone, *state.LocalTip, r.parentBranch)
+		if err != nil {
+			return err
+		}
+		f.InMergedParent = in != nil && *in
+	}
+	if status.Exists {
+		entry.item.OtherBranch, err = otherBranch(ctx, clone, repo.Path, branch, r.pulls)
+		if err != nil {
+			return err
+		}
+		entry.item.Ignored = status.Ignored
+	}
+	verdict := workspace.DecideCleanup(f)
+	entry.skip = verdict.Skip
+	item := &entry.item
+	item.Worktree, item.Merged = verdict.Worktree, verdict.Merged
+	item.Uncommitted, item.UnsavedCommits = verdict.Unsaved.Uncommitted, verdict.Unsaved.Commits
+	if verdict.BranchKept != "" {
+		item.BranchKept = &verdict.BranchKept
+	}
+	if verdict.RemoteKept != "" {
+		item.RemoteKept = &verdict.RemoteKept
+	}
+	if item.Merged != nil {
+		item.LocalTip = state.LocalTip
+		if !dry && item.RemoteKept == nil {
+			item.RemoteTip = state.RemoteTip
+		}
+	}
+	return nil
+}

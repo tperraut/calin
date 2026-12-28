@@ -28,6 +28,10 @@ func (m *Manager) freeBuildFolders(ctx context.Context, archived string) error {
 	if err != nil {
 		return err
 	}
+	protected, err := m.protectedFolders(ctx)
+	if err != nil {
+		return err
+	}
 	children, err := m.descendants(ctx, archived)
 	if err != nil {
 		return err
@@ -46,7 +50,7 @@ func (m *Manager) freeBuildFolders(ctx context.Context, archived string) error {
 			return err
 		}
 		for _, repo := range detail.Repos {
-			if repo.Mode != proto.RepoModeWrite || repo.Branch == nil {
+			if repo.Mode != proto.RepoModeWrite || repo.Branch == nil || protected[repo.Path] {
 				continue
 			}
 			current, err := m.Get(ctx, archived)
@@ -136,4 +140,28 @@ func (m *Manager) setUpAgain(ctx context.Context, ref proto.WorktreeRef) {
 		}
 		return
 	}
+}
+
+func (m *Manager) protectedFolders(ctx context.Context) (map[string]bool, error) {
+	sessions, err := m.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	protected := map[string]bool{}
+	for _, s := range sessions {
+		imported := s.Imported != nil && *s.Imported
+		if !imported && !slices.ContainsFunc(s.AttachedRepos, func(repo proto.SessionRepoSummary) bool { return repo.Mode == proto.RepoModeLive }) {
+			continue
+		}
+		detail, err := m.Get(ctx, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, repo := range detail.Repos {
+			if imported || repo.Mode == proto.RepoModeLive {
+				protected[repo.Path] = true
+			}
+		}
+	}
+	return protected, nil
 }
