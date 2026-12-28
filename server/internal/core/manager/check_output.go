@@ -2,7 +2,6 @@ package manager
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,12 +23,17 @@ const (
 	maxCapture      = 8 << 20
 )
 
-var (
-	errNoCheckOutput = errors.New("Check output unavailable in this session")
-	errPageLimit     = errors.New("Expected a limit between 1 and 4096 bytes")
-	errPastTheEnd    = errors.New("Offset past the end of the check output")
-	errInsideARune   = errors.New("Offset inside a UTF-8 character")
-	errRuneTooLong   = errors.New("Increase the limit to fit the first UTF-8 character")
+// checkOutputError is what an agent reads when it asks for an output it cannot have.
+type checkOutputError string
+
+func (e checkOutputError) Error() string { return string(e) }
+
+const (
+	errNoCheckOutput checkOutputError = "Check output unavailable in this session"
+	errPageLimit     checkOutputError = "Expected a limit between 1 and 4096 bytes"
+	errPastTheEnd    checkOutputError = "Offset past the end of the check output"
+	errInsideARune   checkOutputError = "Offset inside a UTF-8 character"
+	errRuneTooLong   checkOutputError = "Increase the limit to fit the first UTF-8 character"
 )
 
 // runCheck runs a check command. With a session folder, an output longer than a page is kept there

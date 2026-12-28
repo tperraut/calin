@@ -70,9 +70,6 @@ func (m *Manager) create(ctx context.Context, request proto.CreateSessionRequest
 	if setup.Attachments, err = m.staged(request.Attachments); err != nil {
 		return nil, err
 	}
-	if workflow != nil {
-		return nil, notPorted("running a workflow")
-	}
 	// Before anything is created: every repo must exist, once.
 	release, err := m.repos.Reserve(repoIDs(request.Repos))
 	if err != nil {
@@ -87,6 +84,9 @@ func (m *Manager) create(ctx context.Context, request proto.CreateSessionRequest
 		Advisor:        request.Advisor,
 		AutomationID:   automationID,
 		SessionSetup:   setup,
+	}
+	if workflow != nil {
+		created.Workflow = &workflow.ID
 	}
 	if len(issues) > 0 {
 		created.Issue = &issues[0]
@@ -110,7 +110,7 @@ func (m *Manager) create(ctx context.Context, request proto.CreateSessionRequest
 		// Its agent has every issue's text anyway.
 		slog.Error("could not link the other issues", "session", session.ID, "err", err)
 	}
-	return m.start(ctx, session.ID, launchOrder{runner: runner, repos: release})
+	return m.start(ctx, session.ID, launchOrder{runner: runner, repos: release, workflow: workflow})
 }
 
 // titleOf is the title given; else the first issue names the task; else its prompt does.

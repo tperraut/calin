@@ -168,7 +168,9 @@ func (d *driver) stop(by stopBy) error {
 		return conflict("\"%s\" already came to rest (%s) and reported: there is nothing to cancel", d.title, d.status)
 	}
 	// The run ends with the session (workflows spec, section 6).
-	d.workflow.abort()
+	if err := d.stopRun(); err != nil {
+		return err
+	}
 	if err := d.stopWork(); err != nil {
 		return err
 	}
@@ -236,6 +238,11 @@ func (d *driver) stopPreparation() error {
 
 // fail records that the session cannot go on and fails it.
 func (d *driver) fail(message string) error {
+	// In a workflow run an agent that fails fails its node, and the run decides what becomes of the
+	// session (workflows spec, section 3).
+	if d.workflow.isRunning() {
+		return d.leadLost(message)
+	}
 	owesReport := !d.status.IsSettled()
 	followed := d.turnTracker()
 	defer followed.release()

@@ -6,6 +6,7 @@ import (
 
 	"calin/internal/agents"
 	"calin/internal/proto"
+	"calin/internal/workflow"
 )
 
 // launchOrder is what a new session's driver starts with.
@@ -17,6 +18,9 @@ type launchOrder struct {
 	repos reservation
 	// brief is set for a child session.
 	brief *brief
+	// workflow is the one the session runs, as it was when the session was created: a later edit of its
+	// file changes nothing.
+	workflow *workflow.Workflow
 }
 
 // brief is what a child was dispatched with, and the parent's event that sent it.
@@ -47,7 +51,7 @@ func (m *Manager) start(ctx context.Context, sessionID string, order launchOrder
 // start records the prompt, answers the caller, then goes on to the repos and the first turn
 // without making the caller wait for either.
 func (d *driver) start(order launchOrder, answer *reply[*proto.SessionDetail]) bool {
-	d.runner = order.runner
+	d.runner, d.workflow.next = order.runner, order.workflow
 	cause, detail, err := d.recordPrompt(order.brief)
 	answer.send(detail, err)
 	if err != nil {

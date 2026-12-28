@@ -277,7 +277,7 @@ func (d *driver) agentExited() error {
 		return err
 	}
 	if d.turn.running {
-		d.workflow.captureLead(d.turn.interrupted)
+		d.captureLead(d.turn.interrupted)
 	}
 	d.forgetTurn()
 	if err := d.expirePermissions(); err != nil {

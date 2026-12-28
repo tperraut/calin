@@ -117,7 +117,7 @@ func (d *driver) turnEnded() error {
 	if hit != nil && !interrupted {
 		return d.ranOut(hit)
 	}
-	d.workflow.captureLead(interrupted)
+	d.captureLead(interrupted)
 	return d.afterTurn()
 }
 
@@ -247,7 +247,8 @@ func (d *driver) rest() error {
 	}
 	if d.workflow.isRunning() {
 		// The lead resting ends its node, not the session.
-		return d.leadRested()
+		d.leadRested()
+		return nil
 	}
 	if d.status == proto.SessionStatusReview {
 		return nil

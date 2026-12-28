@@ -197,7 +197,8 @@ func (d *driver) receive(one *delivery) error {
 	// The report of a child a workflow node dispatched is that node's result: the lead agent gets no
 	// turn for it.
 	if one.ended != nil && d.workflow.awaits(one.message.FromSessionID) {
-		return d.childEnded(one.message.FromSessionID, one.message.Body, *one.ended)
+		d.childEnded(one.message.FromSessionID, one.message.Body, *one.ended)
+		return nil
 	}
 	return d.handOn(input{one.text, received.ID})
 }

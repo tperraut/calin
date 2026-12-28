@@ -38,8 +38,6 @@ func (d *driver) keepPullRequest(pull proto.PullRequest) {
 
 // startShip starts the background work of a ship, for the Ship action and for a workflow's `ship`
 // node alike. A blank title is the session's own. Its end calls runShipped first.
-//
-//lint:ignore U1000 the port of `driver/run.rs` calls it
 func (d *driver) startShip(_, _ *string, _ bool) {
 	slog.Error("could not ship", "session", d.id, "err", notPorted("shipping"))
 }
