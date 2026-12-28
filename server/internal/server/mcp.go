@@ -199,7 +199,7 @@ func (c toolCall) initialize() handshake {
 	if wanted, _ := c.args.text("protocolVersion"); slices.Contains(mcpVersions, wanted) {
 		hello.ProtocolVersion = wanted
 	}
-	hello.ServerInfo.Name, hello.ServerInfo.Version = "calin", c.app.version
+	hello.ServerInfo.Name, hello.ServerInfo.Version = "calin", Version
 	return hello
 }
 

@@ -34,7 +34,7 @@ func toolNames(t *testing.T, list answer) []string {
 }
 
 func TestToolHandshake(t *testing.T) {
-	a := lead(t, managedOptions{app: func(c *Config) { c.Version = "1.2.3" }})
+	a := lead(t, managedOptions{})
 
 	// Clients probe for a newer protocol first, with a string id.
 	probe := a.rpc(`"server-discover-probe-1"`, "server/discover", "{}")
@@ -53,7 +53,7 @@ func TestToolHandshake(t *testing.T) {
 	} {
 		hello := a.rpc("0", "initialize", asked).Result
 		equal(t, hello["protocolVersion"], any(spoken))
-		same(t, hello["serverInfo"], map[string]any{"name": "calin", "version": "1.2.3"})
+		same(t, hello["serverInfo"], map[string]any{"name": "calin", "version": Version})
 		same(t, hello["capabilities"], map[string]any{"tools": map[string]any{}})
 		wantStart(t, hello["instructions"].(string), "Calin's own tools for the agent of one session. Use attach_repo to work in a repository")
 	}

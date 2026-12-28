@@ -22,6 +22,7 @@ import (
 	"calin/internal/proto"
 )
 
+const Version = "0.0.1"
 const apiRoot = "/api/v1"
 const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
@@ -34,9 +35,7 @@ type Config struct {
 	Clock     auth.Clock
 	Assets    fs.FS
 	Health    func(context.Context) proto.Health
-	// Version is what the tool endpoint calls itself in its handshake.
-	Version string
-	Manager *manager.Manager
+	Manager   *manager.Manager
 	// Shell is the program of every terminal and its arguments; empty: the user's own shell.
 	Shell []string
 }
@@ -61,7 +60,6 @@ type App struct {
 	attempts      *auth.FailureLimiter
 	web           webApp
 	health        func(context.Context) proto.Health
-	version       string
 	manager       *manager.Manager
 	memory        memoryCache
 	cookies       auth.Cookies
@@ -87,7 +85,7 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, version: c.Version, manager: c.Manager, shell: c.Shell}
+	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
 	a.decided = func(decision) {}
 	if mode.Private != nil {
@@ -405,7 +403,14 @@ func (r *request) health() response {
 		return jsonResponse(200, &proto.PublicHealth{Name: "calin", Auth: "required"})
 	}
 	h := proto.Health{Name: "calin"}
-	if r.app.health != nil {
+	if m := r.app.manager; m != nil {
+		registry := m.Registry()
+		h.Version, h.DryRun, h.Runners = Version, registry.DryRun(), registry.IDs()
+		h.AdvisorProblem = registry.AdvisorProblem()
+		if problem := m.GitHubProblem(r.Context()); problem != "" {
+			h.GithubProblem = &problem
+		}
+	} else if r.app.health != nil {
 		h = r.app.health(r.Context())
 	}
 	h.PrivateNetwork = r.app.privateStatus()

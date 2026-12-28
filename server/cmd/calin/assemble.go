@@ -13,7 +13,6 @@ import (
 	"calin/internal/core/manager"
 	"calin/internal/core/store"
 	"calin/internal/install"
-	"calin/internal/proto"
 	"calin/internal/server"
 )
 
@@ -47,8 +46,7 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 	}
 	defer sessions.Shutdown()
 	app, err := server.New(server.Config{
-		Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin,
-		Version: version, Manager: sessions, Health: health(sessions),
+		Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin, Manager: sessions,
 	})
 	if err != nil {
 		return err
@@ -121,18 +119,4 @@ func managerConfig(cfg config) manager.Config {
 		c.IdleHandoff = &policy
 	}
 	return c
-}
-
-func health(sessions *manager.Manager) func(context.Context) proto.Health {
-	return func(ctx context.Context) proto.Health {
-		registry := sessions.Registry()
-		h := proto.Health{
-			Name: "calin", Version: version, DryRun: registry.DryRun(), Runners: registry.IDs(),
-			AdvisorProblem: registry.AdvisorProblem(),
-		}
-		if problem := sessions.GitHubProblem(ctx); problem != "" {
-			h.GithubProblem = &problem
-		}
-		return h
-	}
 }
