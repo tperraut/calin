@@ -3,10 +3,12 @@ package agents
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,12 +55,16 @@ func TestRegistryVersions(t *testing.T) {
 	}
 	missing := filepath.Join(t.TempDir(), "missing")
 	claude.Bin = missing
+	onlyCodex := NewRegistry(ctx, RegistryConfig{Claude: claude, Codex: codex})
+	if !slices.Equal(onlyCodex.IDs(), []string{"codex", "mock"}) || onlyCodex.Resolve(nil) != codex {
+		t.Fatal(onlyCodex.IDs())
+	}
 	codex.Bin = missing
 	if _, err := codex.Start(ctx, StartParams{Cwd: t.TempDir()}); err == nil {
 		t.Fatal("missing program")
 	}
 	reg := NewRegistry(ctx, RegistryConfig{Claude: claude, Codex: codex})
-	if !slices.Equal(reg.IDs(), []string{"mock"}) || reg.Resolve(nil).ID() != "mock" || reg.Resolve(new("other")) != nil {
+	if reg.DryRun() || !slices.Equal(reg.IDs(), []string{"mock"}) || reg.Resolve(nil).ID() != "mock" || reg.Resolve(new("mock")) != reg.Resolve(nil) || reg.Resolve(new("claude")) != nil || reg.Resolve(new("other")) != nil {
 		t.Fatal(reg.IDs())
 	}
 	for _, tc := range []struct{ id, banner, want string }{
@@ -67,6 +73,18 @@ func TestRegistryVersions(t *testing.T) {
 	} {
 		if v := version(tc.id, tc.banner); v != tc.want {
 			t.Fatal(tc, v)
+		}
+	}
+}
+
+func TestVersionWarning(t *testing.T) {
+	defer slog.SetDefault(slog.Default())
+	var log strings.Builder
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	for _, v := range []string{"2.1.332", "2.1.333"} {
+		log.Reset()
+		if !available(t.Context(), ClaudeID, script(t, "echo "+v), "2.1.332") || strings.Contains(log.String(), "level=WARN") != (v == "2.1.333") {
+			t.Fatal(v, log.String())
 		}
 	}
 }
@@ -98,7 +116,7 @@ func TestRegistryCatalog(t *testing.T) {
 				t.Fatal(reg.IDs())
 			}
 			list := reg.Catalog(ctx)
-			if !list[0].Default || list[0].ID != "mock" || !list[0].Models[0].Default || list[0].Models[1].ID != "mock-2" || list[0].CheckedAt == nil {
+			if !list[0].Default || list[0].ID != "mock" || list[0].SignedIn == nil || !*list[0].SignedIn || len(list[0].Models) != 2 || list[0].Models[0].ID != "mock-1" || !list[0].Models[0].Default || list[0].Models[1].ID != "mock-2" || list[0].Models[1].Default || list[0].CheckedAt == nil || list[0].Problem != nil {
 				t.Fatal(list)
 			}
 			limits := reg.LimitRunners()
@@ -107,7 +125,7 @@ func TestRegistryCatalog(t *testing.T) {
 					t.Fatal(list)
 				}
 				windows, err := limits[0].LimitsNow(ctx)
-				if err != nil || windows[0].Used != .1 {
+				if err != nil || len(windows) != 1 || windows[0].Name != "five_hour" || windows[0].Refused || windows[0].Used != .1 {
 					t.Fatal(windows, err)
 				}
 				continue

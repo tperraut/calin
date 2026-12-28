@@ -116,12 +116,13 @@ func TestProcessStop(t *testing.T) {
 	take[Event](t, h)
 	start := time.Now()
 	send(t, h, Stop{})
+	send(t, h, Compact{})
 	if take[Event](t, h).Body.(*proto.EventItemCompleted).Item.Status != proto.ItemStatusFailed {
 		t.Fatal("open call not failed")
 	}
 	exitOK(t, h)
 	if time.Since(start) < 550*time.Millisecond || time.Since(start) > 4*time.Second {
-		t.Fatal("killed before grace")
+		t.Fatal("stop took", time.Since(start))
 	}
 }
 
@@ -165,6 +166,10 @@ func TestProcessDrain(t *testing.T) {
 }
 
 func TestProcessFailure(t *testing.T) {
+	silent := fakeClaude(t, "exit 9")
+	if e := take[Exited](t, silent); e.Error == nil || *e.Error != "claude ended unexpectedly (exit status: 9)" {
+		t.Fatal(e)
+	}
 	for _, tc := range []struct{ script, want string }{
 		{"exit 9", "claude ended unexpectedly (exit status: 9)"},
 		{"echo 'fatal: melted' >&2; exit 3", "fatal: melted"},
@@ -270,12 +275,19 @@ func TestProcessMidTurn(t *testing.T) {
 		{result + "\n" + replay + "\n" + successLine, "TE"},
 		{successLine + "\n" + replay + "\n" + successLine, "ETE"},
 	} {
-		h := fakeClaude(t, strings.Join([]string{readInput, readInput, replay, callLine, readInput, tc.steps}, "\n"))
+		bin := script(t, strings.Join([]string{readInput, readInput, replay, callLine, readInput, tc.steps}, "\n"))
+		h, err := ClaudeRunner{Bin: bin}.Start(t.Context(), StartParams{Cwd: filepath.Dir(bin), Prompt: "first"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(h.Close)
 		take[InputTaken](t, h)
 		take[Event](t, h)
 		send(t, h, UserMessage("second"))
 		marks := ""
+		var got []Output
 		for o := range h.Outputs {
+			got = append(got, o)
 			if _, ok := o.(InputTaken); ok {
 				marks += "T"
 			}
@@ -286,9 +298,20 @@ func TestProcessMidTurn(t *testing.T) {
 		if marks != tc.marks {
 			t.Fatal(marks)
 		}
+		if got[len(got)-1] != (Exited{}) {
+			t.Fatal(got)
+		}
+		if items := completedItems(got); len(items) != 1 || items[0].Content.(*proto.ContentTool).Name != "Bash" || tc.marks == "TE" && items[0].Status != proto.ItemStatusCompleted {
+			t.Fatal(items)
+		}
+		inputs := lines(t, filepath.Dir(bin)+"/input")
+		equalJSON(t, claudeUser("first"), inputs[1])
+		equalJSON(t, claudeUser("second"), inputs[2])
 	}
-	h := fakeClaude(t, successLine+"\n"+successLine)
-	collectTurn(t, h, proto.PermissionDecisionAllow)
+	h := fakeClaude(t, initLine+"\n"+successLine+"\n"+successLine)
+	if first := collectTurn(t, h, proto.PermissionDecisionAllow); len(first) != 4 || first[2] != (InputTaken{}) {
+		t.Fatal(first)
+	}
 	take[Event](t, h)
 	exitOK(t, h)
 }
@@ -421,6 +444,9 @@ func TestProcessRecordings(t *testing.T) {
 				t.Fatal(asks, declined)
 			}
 			if missing {
+				if got[len(got)-2].(Event).Body.(*proto.EventError).Message != "No conversation found with session ID: uuid-0001" {
+					t.Fatal(got)
+				}
 				if e := take[Exited](t, h); e.Error == nil || *e.Error != missingMessage {
 					t.Fatal(e)
 				}

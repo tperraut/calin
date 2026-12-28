@@ -68,8 +68,34 @@ func TestCodexSpent(t *testing.T) {
 	}
 }
 
+func TestCodexTerminalOverload(t *testing.T) {
+	err := obj{"message": "busy", "codexErrorInfo": "serverOverloaded"}
+	for _, where := range []string{"error", "completion", "both"} {
+		c := openCodex(t, StartParams{})
+		notify(c, "turn/started", obj{"turn": obj{"id": "u"}})
+		if where != "completion" {
+			if r := notify(c, "error", obj{"turnId": "u", "error": err}); len(r.outputs) != 0 {
+				t.Fatal(r)
+			}
+		}
+		turn := obj{"id": "u", "status": "failed"}
+		if where != "error" {
+			turn["error"] = err
+		}
+		if out := notify(c, "turn/completed", obj{"turn": turn}).outputs; !reflect.DeepEqual(out, []Output{failed("busy"), OverloadFailed, TurnEnded{}}) {
+			t.Fatal(where, out)
+		}
+	}
+}
+
 func TestCodexForeignItems(t *testing.T) {
 	c := openCodex(t, StartParams{})
+	if out := endTurn(c, "child", "completed").outputs; len(out) != 0 {
+		t.Fatal(out)
+	}
+	if out := endTurn(c, "t", "failed").outputs; !reflect.DeepEqual(out, []Output{failed("the turn failed"), TurnEnded{}}) {
+		t.Fatal(out)
+	}
 	for _, method := range []string{"item/started", "item/completed"} {
 		if r := notify(c, method, obj{"threadId": "child", "item": obj{"id": "i", "type": "agentMessage", "text": "foreign"}}); len(r.outputs) != 0 {
 			t.Fatal(r)
@@ -118,12 +144,19 @@ func TestCodexToolOutputs(t *testing.T) {
 		title  string
 		output *string
 	}{
+		{obj{"type": "mcpToolCall", "server": "calin", "tool": "list_repos", "arguments": obj{}, "result": obj{"content": []obj{{"type": "text", "text": "Calin knows 0 repos."}}}}, proto.ToolKindOther, "list_repos", new("Calin knows 0 repos.")},
 		{obj{"type": "mcpToolCall", "tool": "read", "error": obj{"message": "no such repo"}}, proto.ToolKindOther, "read", new("no such repo")},
 		{obj{"type": "mcpToolCall", "tool": "list", "result": obj{"structured": 1}}, proto.ToolKindOther, "list", new(`{"structured":1}`)},
 		{obj{"type": "webSearch", "query": "calin"}, proto.ToolKindFetch, "calin", nil},
 		{obj{"type": "fileChange", "changes": []any{}}, proto.ToolKindEdit, "", nil},
 	} {
-		tool := codexContent("/work", tc.item).(*proto.ContentTool)
+		c := openCodex(t, StartParams{Cwd: "/work"})
+		tc.item["id"] = "i"
+		out := notify(c, "item/completed", obj{"threadId": "t", "item": tc.item}).outputs
+		tool := out[1].(Event).Body.(*proto.EventItemCompleted).Item.Content.(*proto.ContentTool)
+		if tc.title == "list_repos" && (tool.Name != "mcp__calin__list_repos" || string(tool.Input) != "{}" || len(tool.Locations) != 0) {
+			t.Fatal(tool)
+		}
 		if tool.ToolKind != tc.kind || tool.Title != tc.title || !same(tool.Output, tc.output) {
 			t.Fatal(tool)
 		}

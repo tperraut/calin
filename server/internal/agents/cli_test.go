@@ -13,6 +13,12 @@ import (
 )
 
 func TestCLIArgs(t *testing.T) {
+	config := ClaudeRunner{DefaultModel: new("fallback")}
+	with, env := config.command(StartParams{Advisor: true, Resume: new("resume"), Effort: new(proto.EffortXhigh)}, OutputLimits{})
+	without, _ := config.command(StartParams{Resume: new("resume"), Effort: new(proto.EffortXhigh)}, OutputLimits{})
+	if !slices.Equal(with, without) || len(env) != 0 || !strings.HasSuffix(strings.Join(with, " "), "--model fallback --effort xhigh --resume resume") {
+		t.Fatal(with, without, env)
+	}
 	base := strings.Fields("-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --replay-user-messages --permission-prompt-tool stdio --permission-mode default")
 	for _, mode := range []proto.PermissionMode{proto.PermissionModeAsk, proto.PermissionModeAutonomous, proto.PermissionModeAcceptEdits} {
 		p := StartParams{PermissionMode: mode}
@@ -32,7 +38,7 @@ func TestCLIArgs(t *testing.T) {
 	}
 	base[len(base)-1] = "default"
 	want := append(base, "--model", "m", "--effort", "high", "--agent", "Agent 1", "--resume", "resume", "--add-dir", "one two", "--add-dir", "three", "--mcp-config", `{"mcpServers":{"calin":{"type":"http","url":"http://x/secret"}}}`, "--append-system-prompt", "some text", "--settings", `{"bashOutputMaxChars":16000}`)
-	args, env := ClaudeRunner{DefaultModel: new("fallback")}.command(p, DefaultOutputLimits())
+	args, env := config.command(p, DefaultOutputLimits())
 	if !slices.Equal(args, want) || !slices.Equal(env, []string{"MAX_MCP_OUTPUT_TOKENS=10000"}) {
 		t.Fatal(args, env)
 	}
@@ -114,8 +120,15 @@ func TestOutputLimits(t *testing.T) {
 		t.Fatal(applied)
 	}
 	t.Setenv("BASH_MAX_OUTPUT_LENGTH", "1")
+	if v := outputFromEnv(); v.BashChars != 0 || v.MCPTokens != 42 {
+		t.Fatal(v)
+	}
 	t.Setenv("MAX_MCP_OUTPUT_TOKENS", "2")
 	if l := outputFromEnv(); l.BashChars != 0 || l.MCPTokens != 0 {
 		t.Fatal(l)
+	}
+	t.Setenv("BASH_MAX_OUTPUT_LENGTH", "")
+	if v := outputFromEnv(); v.BashChars != 128000 || v.MCPTokens != 0 {
+		t.Fatal(v)
 	}
 }

@@ -43,14 +43,22 @@ func TestClaudeControls(t *testing.T) {
 	equalJSON(t, c.compact(), string(raw(claudeUser("/compact"))))
 	init["model"] = "new"
 	init["slash_commands"] = nil
-	if feed(c, init)[0].(NativeSession).ID != "x" || c.canCompact() {
+	if v := feed(c, init)[0].(NativeSession); v.ID != "x" || *v.Model != "new" || c.canCompact() {
 		t.Fatal("missing change")
+	}
+	init["session_id"] = "y"
+	if v := feed(c, init); len(v) != 1 || v[0].(NativeSession).ID != "y" {
+		t.Fatal(v)
+	}
+	delete(init, "session_id")
+	if len(feed(c, init)) != 0 || len(feed(c, obj{"type": "system", "subtype": "status", "session_id": "s3"})) != 0 {
+		t.Fatal("spurious announcement")
 	}
 	r := c.line(`{"type":"result","subtype":"success","new":true}`)
 	if len(r.writes) != 1 || r.writes[0]["request_id"] != "calin-context-2" {
 		t.Fatal(r)
 	}
-	if u := contextUsage(object(parse(`{"totalTokens":1,"maxTokens":2}`))); u.UsedTokens != 1 || u.MaxTokens != 2 || u.Estimated {
+	if u := contextUsage(object(parse(`{"totalTokens":1,"maxTokens":2}`))); u.UsedTokens != 1 || u.MaxTokens != 2 || u.Estimated || len(u.Categories)+len(u.Details) != 0 {
 		t.Fatal(u)
 	}
 }
@@ -83,6 +91,9 @@ func TestClaudeStream(t *testing.T) {
 			if ids[item.ID] || len(out) != 3 || e.ID != item.ID || out[1].(Event).Body.(*proto.EventItemDelta).ItemID != item.ID {
 				t.Fatal(out)
 			}
+			if e.Status != proto.ItemStatusCompleted || prose == "thinking" && e.Content.(*proto.ContentReasoning).Text != "hi" || prose == "text" && e.Content.(*proto.ContentText).Text != "hi" {
+				t.Fatal(e)
+			}
 			ids[item.ID] = true
 		}
 		if len(stream("content_block_start", obj{"content_block": obj{"type": "thinking"}}))+len(c.finish()) != 0 {
@@ -102,6 +113,12 @@ func TestClaudeTools(t *testing.T) {
 		{"Read", obj{"file_path": "a/../b"}, "b", proto.ToolKindRead, "/work/b"},
 		{"NotebookEdit", obj{"notebook_path": " ", "file_path": "/tmp/path"}, "/tmp/path", proto.ToolKindEdit, "/tmp/path"},
 		{"Write", obj{"file_path": "file"}, "file", proto.ToolKindEdit, "/work/file"},
+		{"MultiEdit", obj{"file_path": "../x/y.rs"}, "/x/y.rs", proto.ToolKindEdit, "/x/y.rs"},
+		{"NotebookEdit", obj{"notebook_path": "/other/n.ipynb"}, "/other/n.ipynb", proto.ToolKindEdit, "/other/n.ipynb"},
+		{"Bash", obj{"command": " "}, "Bash", proto.ToolKindExecute, ""},
+		{"Read", nil, "Read", proto.ToolKindRead, ""},
+		{"mcp__calin__attach_repo", nil, "mcp__calin__attach_repo", proto.ToolKindOther, ""},
+		{"mcp__other__attach_repo", nil, "mcp__other__attach_repo", proto.ToolKindOther, ""},
 		{"Grep", obj{"pattern": "needle"}, "needle", proto.ToolKindSearch, "/work"},
 		{"Glob", obj{"pattern": "*", "path": "src"}, "*", proto.ToolKindSearch, "/work/src"},
 		{"Bash", obj{"command": " " + strings.Repeat("ü", 201) + "\nsecond"}, strings.Repeat("ü", 200) + "…", proto.ToolKindExecute, ""},
@@ -121,11 +138,33 @@ func TestClaudeTools(t *testing.T) {
 		if (len(tool.Locations) > 0) != (tc.path != "" && tc.kind != proto.ToolKindSearch) {
 			t.Fatal(tool)
 		}
+		if tc.path == "" {
+			kind := Other
+			if tc.name == "mcp__calin__attach_repo" {
+				kind = Orchestrator
+			}
+			if access.Kind != kind {
+				t.Fatal(access)
+			}
+		}
+		out := feed(newClaude("/work", "x"), obj{"type": "control_request", "request_id": "r", "request": obj{"subtype": "can_use_tool", "tool_name": tc.name, "input": tc.input}})
+		if ask := out[0].(PermissionAsk); ask.Request.ToolName != tc.name || !reflect.DeepEqual(ask.Access, access) {
+			t.Fatal(ask)
+		}
 	}
 }
 
 func TestClaudePermissions(t *testing.T) {
 	c := newClaude("/work", "c")
+	allow := Decision{RequestID: "r1", Decision: proto.PermissionDecisionAllow, Message: new("ignored")}
+	if c.decide(allow) != nil {
+		t.Fatal("unknown request")
+	}
+	feed(c, obj{"type": "control_request", "request_id": "r1", "request": obj{"subtype": "can_use_tool", "tool_name": "Write", "input": obj{"file_path": "/work/a", "content": "x"}}})
+	equalJSON(t, c.decide(allow), `{"type":"control_response","response":{"subtype":"success","request_id":"r1","response":{"behavior":"allow","updatedInput":{"file_path":"/work/a","content":"x"}}}}`)
+	if c.decide(allow) != nil {
+		t.Fatal("duplicate response")
+	}
 	ask := obj{"type": "control_request", "request_id": "r", "request": obj{"subtype": "can_use_tool", "tool_name": "Write", "tool_use_id": "id", "input": obj{"file_path": "a"}}}
 	out := feed(c, ask)
 	if len(out) != 2 || out[1].(PermissionAsk).Request.Title != "a" || len(feed(c, useTool("id", "Write", nil))) != 0 {
@@ -146,7 +185,7 @@ func TestClaudePermissions(t *testing.T) {
 	ask["request"] = obj{"subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": "b"}
 	feed(c, ask)
 	end := feed(c, obj{"type": "result"})
-	if end[0].(Event).Body.(*proto.EventItemCompleted).Item.Status != proto.ItemStatusFailed || c.decide(deny) != nil {
+	if end[0].(Event).Body.(*proto.EventItemCompleted).Item.Status != proto.ItemStatusFailed || c.decide(deny) != nil || len(end) != 3 || end[2] != (TurnEnded{}) || len(c.finish()) != 0 {
 		t.Fatal(end)
 	}
 }
@@ -225,7 +264,7 @@ func TestClaudeOutput(t *testing.T) {
 		t.Fatal(shown)
 	}
 	long := strings.Repeat("a", 65535) + "€"
-	if result := capped(long); !strings.HasSuffix(result, "\n[output truncated: first 65535 of 65538 bytes]") {
+	if result := capped(long); result != long[:65535]+"\n[output truncated: first 65535 of 65538 bytes]" || capped(long[:65535]+"b") != long[:65535]+"b" {
 		t.Fatal("bad cap")
 	}
 	c := newClaude("/work", "c")
@@ -244,7 +283,7 @@ func TestClaudeOutput(t *testing.T) {
 		feed(c, useTool(id, "Bash", obj{}))
 		out := feed(c, m)
 		v := out[1].(Event).Body.(*proto.EventToolOutputMeasured)
-		if v.ItemID != id || v.ModelBytes != 5 || v.Bound.Full != 123 || v.Bound.Unit != proto.SizeUnitBytes {
+		if out[0].(Event).Body.(*proto.EventItemCompleted).Item.ID != id || v.Tool != "Bash" || v.ReadsBack != nil || v.ItemID != id || v.ModelBytes != 5 || v.Bound.Kind != proto.OutputBoundKindSaved || v.Bound.Full != 123 || v.Bound.Unit != proto.SizeUnitBytes {
 			t.Fatal(v)
 		}
 	}
@@ -257,7 +296,7 @@ func TestClaudeOutput(t *testing.T) {
 		feed(c, useTool(id, "Read", obj{"file_path": tc.path}))
 		result := obj{"type": "user", "message": obj{"content": []obj{{"type": "tool_result", "tool_use_id": id, "is_error": !tc.ok, "content": blocks}}}}
 		v := feed(c, result)[1].(Event).Body.(*proto.EventToolOutputMeasured)
-		if !same(v.ReadsBack, tc.want) || v.ModelBytes != 3 {
+		if !same(v.ReadsBack, tc.want) || v.ModelBytes != 3 || v.Tool != "Read" || v.Bound != nil {
 			t.Fatal(v)
 		}
 	}
@@ -266,11 +305,23 @@ func TestClaudeOutput(t *testing.T) {
 		t.Fatal(bound, path)
 	}
 	bound, _ = outputBound("Read", "File content (23,456 tokens) exceeds maximum allowed tokens", nil)
-	if bound.Kind != proto.OutputBoundKindRefused || bound.Full != 23456 {
+	if bound.Kind != proto.OutputBoundKindRefused || bound.Full != 23456 || bound.Unit != proto.SizeUnitTokens {
 		t.Fatal(bound)
 	}
 	if b, _ := outputBound("Read", "File content (many tokens) exceeds maximum allowed tokens", nil); b != nil {
 		t.Fatal(b)
+	}
+	for _, text := range []string{"File content (12", "Error: result (", "Error: result (12 characters) but nothing was saved"} {
+		for _, tool := range []string{"Read", "mcp__a__b"} {
+			if b, _ := outputBound(tool, text, nil); b != nil {
+				t.Fatal(text, b)
+			}
+		}
+	}
+	for _, result := range []obj{{"persistedOutputPath": "", "persistedOutputSize": 9}, {"persistedOutputPath": "/p", "persistedOutputSize": "9"}, {"persistedOutputPath": "/p"}} {
+		if b, _ := outputBound("Bash", "x", object(parse(string(raw(result))))); b != nil {
+			t.Fatal(result, b)
+		}
 	}
 }
 
@@ -278,10 +329,15 @@ func TestClaudeUsage(t *testing.T) {
 	c := newClaude("/work", "c")
 	for i := range 2 {
 		u := feed(c, obj{"type": "result", "usage": obj{"input_tokens": 2, "output_tokens": 5, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 1}})[0].(Event).Body.(*proto.EventUsage)
-		if u.TokensIn != uint64((i+1)*6) || u.TokensOut != uint64((i+1)*5) || *u.CacheRead != uint64((i+1)*3) {
+		if u.TokensIn != uint64((i+1)*6) || u.TokensOut != uint64((i+1)*5) || *u.CacheRead != uint64((i+1)*3) || *u.CacheWrite != uint64(i+1) {
 			t.Fatal(u)
 		}
 	}
+	both := c.line(`{"type":"result","total_cost_usd":1,"usage":{"input_tokens":1000,"output_tokens":1000},"modelUsage":{"big":{"inputTokens":200,"cacheReadInputTokens":50,"cacheCreationInputTokens":50,"outputTokens":40},"small":{"inputTokens":100,"outputTokens":10}}}`).outputs[0].(Event).Body.(*proto.EventUsage)
+	if both.TokensIn != 400 || both.TokensOut != 50 || both.CostUSD != 1 {
+		t.Fatal(both)
+	}
+	c = newClaude("/work", "c")
 	for _, n := range []int{50, 20} {
 		u := feed(c, obj{"type": "result", "modelUsage": obj{"a": obj{"inputTokens": n, "outputTokens": n}}})[0].(Event).Body.(*proto.EventUsage)
 		if u.TokensIn != 50 || u.TokensOut != 50 || u.CacheRead != nil {
@@ -296,6 +352,10 @@ func TestClaudeUsage(t *testing.T) {
 	} {
 		if !reflect.DeepEqual(limitText(tc.text), tc.hit) {
 			t.Fatal(tc.text)
+		}
+		out := feed(c, obj{"type": "result", "is_error": true, "result": tc.text})
+		if out[len(out)-1] != (TurnEnded{}) || tc.hit != nil && !reflect.DeepEqual(out[2], *tc.hit) || tc.hit == nil && len(out) != 3 {
+			t.Fatal(out)
 		}
 	}
 	v := feed(c, obj{"type": "rate_limit_event", "rate_limit_info": obj{"rateLimitType": "unknown", "status": "rejected", "resetsAt": 1764000000}})[0].(Limits)[0]

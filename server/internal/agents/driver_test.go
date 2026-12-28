@@ -145,10 +145,10 @@ func TestDriverPipeEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Close()
 	stderr := process.NewDrain(reader, func([]byte) bool { return true })
 	start := time.Now()
 	e := d.exit(stderr, process.NewTail(4096))
+	writer.Close()
 	stderr.Wait(context.Background())
 	if e.Error == nil || *e.Error != "claude ended unexpectedly (exit status: 0)" || time.Since(start) < 250*time.Millisecond {
 		t.Fatal(e, time.Since(start))

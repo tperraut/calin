@@ -2,6 +2,8 @@ package agents
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,18 +53,43 @@ func TestCodexOpening(t *testing.T) {
 			if p["effort"] != "medium" || turnText(p) != "newer" || p.child("sandboxPolicy")["type"] != tc.turn {
 				t.Fatal(p)
 			}
+			policy := p.child("sandboxPolicy")
+			if tc.mode == proto.PermissionModeAcceptEdits {
+				equalJSON(t, policy["writableRoots"], `["/work","/lib"]`)
+			} else if policy.has("writableRoots") {
+				t.Fatal(policy)
+			}
 		}
 		r = c.line(`{"id":3,"result":{"turn":{"id":"u"}}}`)
 		equalJSON(t, r.writes[0], `{"id":5,"method":"turn/interrupt","params":{"threadId":"t","turnId":"u"}}`)
 	}
+	for _, effort := range []*proto.Effort{nil, new(proto.EffortXhigh)} {
+		p := openCodex(t, StartParams{Effort: effort}).userMessage("again")[0].child("params")
+		if p.has("effort") != (effort != nil) || effort != nil && p["effort"] != "xhigh" {
+			t.Fatal(p)
+		}
+	}
 }
 
 func TestCodexErrorsAndCompaction(t *testing.T) {
+	resume := newCodex(StartParams{Resume: new("gone")}, "p")
+	resume.open("go")
+	if r := resume.line(`{"id":1,"result":{}}`); r.writes[1]["method"] != "thread/resume" {
+		t.Fatal(r)
+	}
+	if r := resume.line(`{"id":2,"error":{"code":-32600,"message":"no rollout"}}`); r.fatal == nil || *r.fatal != "no rollout" || !reflect.DeepEqual(r.outputs, []Output{failed("no rollout")}) {
+		t.Fatal(r)
+	}
+	start := newCodex(StartParams{}, "p")
+	start.open("go")
+	if r := start.line(`{"id":1,"error":{}}`); r.fatal == nil || *r.fatal != "the request failed" {
+		t.Fatal(r)
+	}
 	for _, response := range []string{`{"id":2,"result":{}}`, `{"id":2,"error":{"message":"bad thread"}}`} {
 		c := newCodex(StartParams{}, "p")
 		c.open("work")
 		c.line(`{"id":1,"result":{}}`)
-		if r := c.line(response); r.fatal == nil || len(r.outputs) != 1 {
+		if r := c.line(response); r.fatal == nil || len(r.outputs) != 1 || strings.Contains(response, "result") && *r.fatal != "codex started no thread" {
 			t.Fatal(r)
 		}
 	}
@@ -73,12 +100,13 @@ func TestCodexErrorsAndCompaction(t *testing.T) {
 	}
 	c = openCodex(t, StartParams{})
 	r := c.line(`{"id":3,"error":{"message":"busy"}}`)
-	if r.fatal != nil || len(r.outputs) != 2 || r.outputs[0].(Event).Body.(*proto.EventError).Message != "busy" {
+	if r.fatal != nil || len(r.outputs) != 2 || r.outputs[0].(Event).Body.(*proto.EventError).Message != "busy" || r.outputs[1] != (TurnEnded{}) {
 		t.Fatal(r)
 	}
 	equalJSON(t, c.compact(), `{"id":4,"method":"thread/compact/start","params":{"threadId":"t"}}`)
 	r = c.line(`{"id":4,"error":{"code":-32601}}`)
-	if c.canCompact() || c.compact() != nil || len(r.outputs) != 2 || c.userMessage("again")[0]["method"] != "turn/start" {
+	again := c.userMessage("again")[0]
+	if c.canCompact() || c.compact() != nil || r.fatal != nil || len(r.outputs) != 2 || r.outputs[1] != (TurnEnded{}) || again["method"] != "turn/start" || again.child("params").child("sandboxPolicy")["type"] != "readOnly" {
 		t.Fatal(r)
 	}
 	for _, line := range []string{`{"method":"item/started","params":{"item":{"type":"contextCompaction"}}}`, `{"method":"item/completed","params":{"threadId":"other","item":{"type":"contextCompaction"}}}`, "?", `{"id":43,"result":{}}`} {
@@ -94,6 +122,15 @@ func TestCodexErrorsAndCompaction(t *testing.T) {
 
 func TestCodexPermissions(t *testing.T) {
 	c := openCodex(t, StartParams{PermissionMode: proto.PermissionModeAcceptEdits, Cwd: "/work"})
+	r := c.line(`{"id":7,"method":"item/permissions/requestApproval","params":{"threadId":"t","itemId":"i1","reason":"fetch","permissions":{"network":{"enabled":true},"fileSystem":null}}}`)
+	if len(r.outputs) != 1 || r.outputs[0].(PermissionAsk).Request.Title != "fetch" {
+		t.Fatal(r)
+	}
+	allowOnce := Decision{RequestID: "codex-1-request-7", Decision: proto.PermissionDecisionAllow}
+	equalJSON(t, c.decide(allowOnce), `{"id":7,"result":{"permissions":{"network":{"enabled":true},"fileSystem":null},"scope":"turn"}}`)
+	if c.decide(allowOnce) != nil {
+		t.Fatal("duplicate response")
+	}
 	for _, tc := range []struct {
 		method      string
 		kind        AccessKind
@@ -120,7 +157,7 @@ func TestCodexPermissions(t *testing.T) {
 			if tc.kind == Escalation {
 				d.Grants = []DirGrant{{"/extra", true}, {"/read", false}}
 			}
-			equalJSON(t, c.decide(d)["result"], want)
+			equalJSON(t, c.decide(d), `{"id":"a","result":`+want+`}`)
 			if c.decide(d) != nil {
 				t.Fatal("duplicate response")
 			}
@@ -144,24 +181,31 @@ func TestCodexItems(t *testing.T) {
 	} {
 		r := c.line(`{"method":"item/completed","params":{"item":` + tc.item + "}}")
 		tool := r.outputs[1].(Event).Body.(*proto.EventItemCompleted).Item.Content.(*proto.ContentTool)
-		if tool.Name != tc.name || tool.ToolKind != tc.kind || tc.name == "mcp__x__y" && *tool.Output != "ok" {
+		if tool.Name != tc.name || tool.ToolKind != tc.kind || tc.name == "mcp__x__y" && (*tool.Output != "ok" || tool.Title != "y" || string(tool.Input) != "{}" || len(tool.Locations) != 0) {
+			t.Fatal(tool)
+		}
+		if tc.kind == proto.ToolKindDelete && !slices.Equal(tool.Locations, []string{"/work/file"}) {
 			t.Fatal(tool)
 		}
 	}
 	c.line(`{"method":"item/started","params":{"item":{"id":"r","type":"reasoning"}}}`)
+	if r := notify(c, "item/reasoning/summaryTextDelta", obj{"itemId": "r", "delta": "a"}); r.outputs[0].(Event).Body.(*proto.EventItemDelta).Delta.(*proto.DeltaReasoning).Text != "a" {
+		t.Fatal(r)
+	}
 	r := c.line(`{"method":"item/reasoning/summaryPartAdded","params":{"itemId":"r","summaryIndex":1}}`)
 	if r.outputs[0].(Event).Body.(*proto.EventItemDelta).Delta.(*proto.DeltaReasoning).Text != "\n\n" {
 		t.Fatal(r)
 	}
-	if c.finish()[0].(Event).Body.(*proto.EventItemCompleted).Item.Status != proto.ItemStatusCompleted {
+	notify(c, "item/started", obj{"item": obj{"type": "commandExecution", "id": "cmd", "command": "ls"}})
+	if items := completedItems(c.finish()); len(items) != 2 || items[0].Status != proto.ItemStatusCompleted || items[1].Status != proto.ItemStatusFailed {
 		t.Fatal("open item")
 	}
 	plan := c.line(`{"method":"turn/plan/updated","params":{"plan":[{"step":"a","status":"inProgress"},{"step":"b","status":"completed"},{}]}}`)
-	if entries := plan.outputs[0].(Event).Body.(*proto.EventPlanUpdated).Entries; len(entries) != 2 || entries[0].Status != proto.PlanStatusInProgress || entries[1].Status != proto.PlanStatusCompleted {
+	if entries := plan.outputs[0].(Event).Body.(*proto.EventPlanUpdated).Entries; len(entries) != 2 || entries[0].Content != "a" || entries[0].Status != proto.PlanStatusInProgress || entries[1].Status != proto.PlanStatusCompleted {
 		t.Fatal(entries)
 	}
 	usage := c.line(`{"method":"thread/tokenUsage/updated","params":{"threadId":"t","tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}}}`).outputs[0].(Event).Body.(*proto.EventUsage)
-	if usage.TokensIn != 120 || *usage.CacheRead != 90 || usage.CacheWrite != nil {
+	if usage.TokensIn != 120 || usage.TokensOut != 12 || *usage.CacheRead != 90 || usage.CacheWrite != nil {
 		t.Fatal(usage)
 	}
 }
@@ -178,17 +222,23 @@ func TestCodexRetries(t *testing.T) {
 	}{
 		{"serverOverloaded", capacity, Overloaded}, {disconnect, capacity, Overloaded}, {disconnect, "connection reset", RetryOther}, {"other", capacity, RetryOther}, {disconnect, "Selected model is at capacity.", RetryOther},
 		{"other", "server is currently overloaded", Overloaded}, {obj{"httpConnectionFailed": obj{}}, "model is overloaded", Overloaded}, {"other", "noise, url: server overloaded", RetryOther},
+		{disconnect, "Previous model is at capacity. Connection reset.", RetryOther}, {"rateLimitExceeded", "The model is overloaded.", RetryOther}, {disconnect, "The model is overloaded.", Overloaded},
 	} {
 		p := obj{"turnId": "wrong", "willRetry": true, "error": obj{"codexErrorInfo": tc.info, "additionalDetails": tc.details}}
 		if len(c.notification("error", p).outputs) != 0 {
 			t.Fatal("wrong turn")
 		}
 		p["turnId"] = "u"
+		p["threadId"] = "other"
+		if out := c.notification("error", p).outputs; len(out) != 0 {
+			t.Fatal(out)
+		}
+		p["threadId"] = "t"
 		if o := c.notification("error", p).outputs; len(o) != 1 || o[0] != tc.want {
 			t.Fatal(o)
 		}
 	}
-	if out := c.notification("turn/completed", obj{"turn": obj{"status": "completed"}}).outputs; out[0] != RetryFinished {
+	if out := c.notification("turn/completed", obj{"turn": obj{"status": "completed"}}).outputs; !slices.Equal(out, []Output{RetryFinished, TurnEnded{}}) {
 		t.Fatal(out)
 	}
 	for _, cause := range []string{"serverOverloaded", "usageLimitExceeded"} {
@@ -199,7 +249,7 @@ func TestCodexRetries(t *testing.T) {
 			t.Fatal(out)
 		}
 		out := c.notification("turn/completed", obj{"turn": obj{"status": "failed", "error": err}}).outputs
-		if len(out) != 3 {
+		if len(out) != 3 || out[0].(Event).Body.(*proto.EventError).Message != "failure" || out[2] != (TurnEnded{}) {
 			t.Fatal(out)
 		}
 		if cause == "usageLimitExceeded" {
