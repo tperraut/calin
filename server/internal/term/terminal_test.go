@@ -344,3 +344,10 @@ func TestCancelWhileOutputFull(t *testing.T) {
 	}
 	equal(t, testkit.Alive(p.PID()), false)
 }
+
+func TestProgramHasAControllingTerminal(t *testing.T) {
+	// A shell would take the terminal by itself.
+	c := NewConfig("/")
+	c.Program, c.Args = "/bin/cp", []string{"/dev/null", "/dev/tty"}
+	equal(t, *waitCode(t, spawn(t, c)), 0)
+}
