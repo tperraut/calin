@@ -65,16 +65,23 @@ func (c *claude) closeScope(key string) {
 	}
 }
 
+func (c *claude) scopeFor(m obj) *scope {
+	parent, ok := m["parent_tool_use_id"].(string)
+	if !ok {
+		return &c.lead
+	}
+	if c.scopes[parent] == nil {
+		c.scopes[parent] = &scope{}
+	}
+	return c.scopes[parent]
+}
+
 func (c *claude) stream(m obj) {
 	if !m.has("event") {
 		return
 	}
 	parent := m.str("parent_tool_use_id")
-	s := c.scopes[parent]
-	if s == nil {
-		s = &scope{}
-		c.scopes[parent] = s
-	}
+	s := c.scopeFor(m)
 	e := m.child("event")
 	idx := uintPtr(e["index"])
 	id := textPtr(e.child("message")["id"])
@@ -123,8 +130,8 @@ func (c *claude) assistant(m obj) {
 	}
 	parent := m.str("parent_tool_use_id")
 	owner := c.owner(parent)
-	s := c.scopes[parent]
-	streamed := s != nil && s.messageID != nil && inner["id"] == *s.messageID
+	s := c.scopeFor(m)
+	streamed := s.messageID != nil && inner["id"] == *s.messageID
 	for _, row := range array(inner["content"]) {
 		part := object(row)
 		kind := part.str("type")

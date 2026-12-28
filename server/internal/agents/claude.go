@@ -14,6 +14,7 @@ type claude struct {
 	minted, interrupts, contexts uint64
 	compactEnabled               bool
 	native                       *NativeSession
+	lead                         scope
 	scopes                       map[string]*scope
 	subs                         []*subagent
 	commands                     []string
@@ -235,6 +236,8 @@ func (c *claude) closeAll(all bool) {
 		}
 		c.endSub(c.subs[i].key, false)
 	}
+	c.closeBlock(&c.lead)
+	c.lead = scope{}
 	for _, key := range slices.Sorted(maps.Keys(c.scopes)) {
 		if c.owner(key) == "" {
 			c.closeScope(key)

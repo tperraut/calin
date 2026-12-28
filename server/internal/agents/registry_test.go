@@ -124,3 +124,53 @@ func TestRegistryCatalog(t *testing.T) {
 		}
 	})
 }
+
+type blockingDiscovery struct {
+	MockRunner
+	started chan struct{}
+	calls   int
+}
+
+func (r *blockingDiscovery) Discover(ctx context.Context) Discovery {
+	r.calls++
+	if r.calls == 1 {
+		close(r.started)
+		<-ctx.Done()
+		return Discovery{Err: ctx.Err()}
+	}
+	return Discovery{Models: []proto.ModelInfo{{ID: "fresh"}}}
+}
+
+func TestRegistryCanceledCatalog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := NewRegistry(t.Context(), RegistryConfig{})
+		r := &blockingDiscovery{started: make(chan struct{})}
+		reg.Register(r)
+		owner, cancelOwner := context.WithCancel(t.Context())
+		defer cancelOwner()
+		first := make(chan []proto.RunnerInfo, 1)
+		go func() { first <- reg.Catalog(owner) }()
+		<-r.started
+		waiter, cancelWaiter := context.WithCancel(t.Context())
+		second := make(chan []proto.RunnerInfo, 1)
+		go func() { second <- reg.Catalog(waiter) }()
+		synctest.Wait()
+		cancelWaiter()
+		select {
+		case list := <-second:
+			if list != nil {
+				t.Error("canceled waiter", list)
+			}
+		case <-time.After(2 * time.Second):
+			t.Error("canceled waiter blocked")
+		}
+		cancelOwner()
+		if list := <-first; list != nil {
+			t.Error("canceled owner", list)
+		}
+		list := reg.Catalog(t.Context())
+		if r.calls != 2 || len(list[0].Models) != 1 || list[0].Models[0].ID != "fresh" {
+			t.Fatal("canceled result cached", list)
+		}
+	})
+}

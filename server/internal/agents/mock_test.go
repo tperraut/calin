@@ -171,8 +171,15 @@ func TestMockEdit(t *testing.T) {
 		if !found || !strings.Contains(contents(out), "Done.") {
 			t.Fatal(contents(out))
 		}
+		if tc.status == proto.ItemStatusCompleted {
+			if b, err := os.ReadFile(path); err != nil || string(b) != "- turn 1: work\n" {
+				t.Fatal(string(b), err)
+			}
+			send(t, h, UserMessage("again"))
+			collectTurn(t, h, proto.PermissionDecisionAllow)
+		}
 		b, err := os.ReadFile(path)
-		if tc.status == proto.ItemStatusCompleted && string(b) != "- turn 1: work\n" || tc.status == proto.ItemStatusDeclined && !os.IsNotExist(err) {
+		if tc.status == proto.ItemStatusCompleted && string(b) != "- turn 1: work\n- turn 2: again\n" || tc.status == proto.ItemStatusDeclined && !os.IsNotExist(err) {
 			t.Fatal(string(b), err)
 		}
 	}
@@ -190,6 +197,11 @@ func TestMockQueue(t *testing.T) {
 		}
 	}
 	rest := collectTurn(t, h, proto.PermissionDecisionAllow)
+	for _, item := range completedItems(rest) {
+		if item.Status == proto.ItemStatusDeclined {
+			t.Fatal(item)
+		}
+	}
 	if !strings.Contains(contents(rest), `Noted: "extra". I'll take it into account.`) {
 		t.Fatal(contents(rest))
 	}

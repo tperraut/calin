@@ -138,3 +138,42 @@ func TestProbeFailures(t *testing.T) {
 		t.Fatal("missing probe")
 	}
 }
+
+func TestProbeConversation(t *testing.T) {
+	var count int
+	p := probe{bin: script(t, `while IFS= read -r line;do printf '{"seen":%s}\n' "$line";done`), opening: obj{"id": 1}, answer: func(m obj) ([]obj, bool, error) {
+		count++
+		if unsigned(m.child("seen")["id"]) != uint64(count) {
+			t.Fatal(m)
+		}
+		return []obj{{"id": 2}}, count == 2, nil
+	}}
+	if err := p.run(t.Context(), 5*time.Second); err != nil || count != 2 {
+		t.Fatal(err, count)
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, tc := range []struct{ bin, want string }{
+		{script(t, "read line; exec sleep 600"), "the CLI did not answer in time"},
+		{script(t, "read line;exit 0"), "the CLI exited without answering"},
+		{missing, missing + ": "},
+		{script(t, `read line; printf '\377\n'`), "stream did not contain valid UTF-8"},
+	} {
+		p.bin = tc.bin
+		limit := 5 * time.Second
+		if tc.want == "the CLI did not answer in time" {
+			limit = 100 * time.Millisecond
+		}
+		if err := p.run(t.Context(), limit); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+			t.Errorf("%s: %v", tc.want, err)
+		}
+	}
+}
+
+func TestUsageResetTimes(t *testing.T) {
+	for _, date := range []string{"2026-12-28 10:00:00Z", "2026-12-28T10:00:00+0000", "2026-12-28 11:30:00+0130"} {
+		w, err := usageWindows(object(parse(`{"rate_limits":{"five_hour":{"utilization":3,"resets_at":"` + date + `","locked_reason":false}}}`)))
+		if err != nil || len(w) != 1 || w[0].Refused || w[0].ResetsAt == nil || *w[0].ResetsAt != time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC).UnixMilli() {
+			t.Errorf("%s: %v %v", date, w, err)
+		}
+	}
+}

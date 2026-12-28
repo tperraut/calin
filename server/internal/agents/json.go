@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
-	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,10 +14,14 @@ import (
 type obj map[string]any
 
 func parse(line string) any {
-	d := json.NewDecoder(strings.NewReader(line))
+	canonical, err := proto.Canonical([]byte(line))
+	if err != nil {
+		return nil
+	}
+	d := json.NewDecoder(bytes.NewReader(canonical))
 	d.UseNumber()
 	var v any
-	if d.Decode(&v) != nil || d.Decode(new(any)) != io.EOF {
+	if d.Decode(&v) != nil {
 		return nil
 	}
 	return v
@@ -101,7 +104,7 @@ func number(v any) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	f, err := proto.Unmarshal[float64]([]byte(n))
+	f, err := n.Float64()
 	return f, err == nil
 }
 

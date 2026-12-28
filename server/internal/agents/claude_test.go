@@ -234,6 +234,10 @@ func TestClaudeOutput(t *testing.T) {
 		path := "/x"
 		if i == 0 {
 			path = "/old"
+		} else if i == 1 {
+			path = "/evicted"
+		} else if i == 2 {
+			path = "/first"
 		}
 		m := toolResult(id, "saved")
 		m["tool_use_result"] = obj{"persistedOutputPath": path, "persistedOutputSize": 123}
@@ -248,7 +252,7 @@ func TestClaudeOutput(t *testing.T) {
 		path string
 		ok   bool
 		want *string
-	}{{"/old", true, nil}, {"/x", true, new("65")}, {"x", true, nil}, {"/x", false, nil}} {
+	}{{"/old", true, nil}, {"/evicted", true, nil}, {"/first", true, new("2")}, {"/x", true, new("65")}, {"x", true, nil}, {"/x", false, nil}} {
 		id := fmt.Sprint(tc.path, tc.ok)
 		feed(c, useTool(id, "Read", obj{"file_path": tc.path}))
 		result := obj{"type": "user", "message": obj{"content": []obj{{"type": "tool_result", "tool_use_id": id, "is_error": !tc.ok, "content": blocks}}}}

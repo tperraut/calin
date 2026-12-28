@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -119,7 +120,7 @@ func TestProcessStop(t *testing.T) {
 		t.Fatal("open call not failed")
 	}
 	exitOK(t, h)
-	if time.Since(start) < 550*time.Millisecond {
+	if time.Since(start) < 550*time.Millisecond || time.Since(start) > 4*time.Second {
 		t.Fatal("killed before grace")
 	}
 }
@@ -167,7 +168,7 @@ func TestProcessFailure(t *testing.T) {
 	for _, tc := range []struct{ script, want string }{
 		{"exit 9", "claude ended unexpectedly (exit status: 9)"},
 		{"echo 'fatal: melted' >&2; exit 3", "fatal: melted"},
-		{"head -c 200000 /dev/zero | tr '\\000' x >&2;echo last >&2;exit 1", "last"},
+		{"head -c 200000 /dev/zero | tr '\\000' x >&2;echo last >&2;exit 1", strings.Repeat("x", 4091) + "last"},
 	} {
 		h := fakeClaude(t, callLine+"\n"+tc.script)
 		take[Event](t, h)
@@ -175,7 +176,7 @@ func TestProcessFailure(t *testing.T) {
 			t.Fatal(item)
 		}
 		e := take[Exited](t, h)
-		if e.Error == nil || !strings.HasSuffix(*e.Error, tc.want) || len(*e.Error) > 4096 {
+		if e.Error == nil || *e.Error != tc.want || len(*e.Error) > 4096 {
 			t.Fatalf("exit %v", e.Error)
 		}
 	}
@@ -316,10 +317,13 @@ func TestProcessRecordings(t *testing.T) {
 		{"codex/0.172.0/edit-file", 1, 2, proto.PermissionDecisionAllow},
 		{"claude/2.1.332/two-turns-with-permission", 2, 1, proto.PermissionDecisionAllow},
 		{"claude/2.1.332/deny-permission", 1, 2, proto.PermissionDecisionDeny},
+		{"claude/2.1.332/interrupt", 2, 1, proto.PermissionDecisionAllow},
 		{"claude/2.1.332/resume-missing", 1, 0, proto.PermissionDecisionAllow},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			codex := strings.HasPrefix(tc.file, "codex")
+			interrupt := strings.HasSuffix(tc.file, "/interrupt")
+			var inputs []obj
 			var body strings.Builder
 			var prompts []string
 			var chunks [][]byte
@@ -331,6 +335,10 @@ func TestProcessRecordings(t *testing.T) {
 					chunks = append(chunks, append(raw(m), '\n'))
 					continue
 				}
+				if m.child("request")["subtype"] == "interrupt" {
+					m["request_id"] = "calin-interrupt-1"
+				}
+				inputs = append(inputs, m)
 				if m["method"] == "turn/start" {
 					prompts = append(prompts, turnText(m.child("params")))
 				}
@@ -346,10 +354,11 @@ func TestProcessRecordings(t *testing.T) {
 				body.WriteString(readInput + "\n")
 			}
 			missing := strings.Contains(tc.file, "missing")
+			const missingMessage = "No conversation found with session ID: 00000000-0000-4000-8000-000000000000"
 			if missing {
-				body.WriteString("echo 'No conversation found' >&2;exit 1\n")
+				body.WriteString("echo '" + missingMessage + "' >&2;exit 1\n")
 			} else {
-				body.WriteString("cat >/dev/null\n")
+				body.WriteString("cat >> input\n")
 			}
 			bin := script(t, body.String())
 			dir := filepath.Dir(bin)
@@ -369,32 +378,72 @@ func TestProcessRecordings(t *testing.T) {
 			defer h.Close()
 			asks := 0
 			declined := 0
+			var got []Output
+			send(t, h, Decision{RequestID: "no-such-request", Decision: proto.PermissionDecisionDeny})
 			for i := range tc.turns {
 				if i > 0 {
+					send(t, h, Interrupt{})
 					send(t, h, UserMessage(prompts[i]))
 				}
-				for _, o := range collectTurn(t, h, tc.decision) {
-					if _, ok := o.(PermissionAsk); ok {
+				for {
+					o := next(t, h)
+					if _, taken := o.(InputTaken); !taken || strings.Contains(tc.file, "two-turns") {
+						got = append(got, o)
+					}
+					if ask, ok := o.(PermissionAsk); ok {
 						asks++
+						send(t, h, Decision{RequestID: ask.Request.ID, Decision: tc.decision, Message: new("Not in this directory.")})
+						if interrupt {
+							send(t, h, Interrupt{})
+						}
 					}
 					if e, ok := o.(Event); ok {
 						if v, ok := e.Body.(*proto.EventItemCompleted); ok && v.Item.Status == proto.ItemStatusDeclined {
 							declined++
 						}
 					}
+					if _, ended := o.(TurnEnded); ended {
+						break
+					}
+				}
+			}
+			if !codex {
+				c := newClaude(dir, "claude-1")
+				var mapped []Output
+				for _, line := range chunks {
+					mapped = append(mapped, c.line(string(line)).outputs...)
+				}
+				if !reflect.DeepEqual(got, mapped) {
+					t.Fatalf("driver events differ from replay: %v vs %v", got, mapped)
 				}
 			}
 			if asks != tc.asks || tc.decision == proto.PermissionDecisionDeny && declined != asks {
 				t.Fatal(asks, declined)
 			}
 			if missing {
-				if e := take[Exited](t, h); e.Error == nil || *e.Error != "No conversation found" {
+				if e := take[Exited](t, h); e.Error == nil || *e.Error != missingMessage {
 					t.Fatal(e)
 				}
 				return
 			}
 			send(t, h, Stop{})
 			exitOK(t, h)
+			var sent []obj
+			var contexts []bool
+			for _, line := range lines(t, dir+"/input") {
+				m := object(parse(line))
+				contextRequest := m.child("request")["subtype"] == "get_context_usage"
+				contexts = append(contexts, contextRequest)
+				if !contextRequest {
+					sent = append(sent, m)
+				}
+			}
+			if !codex {
+				equalJSON(t, sent, string(raw(inputs)))
+			}
+			if strings.Contains(tc.file, "two-turns") {
+				equalJSON(t, contexts, "[true,false,false,true,false,true]")
+			}
 			if codex {
 				info, err := os.Stat(bin + ".tap")
 				if err != nil || info.Mode().Perm() != 0600 || len(lines(t, dir+"/input")) != 6 || len(lines(t, bin+".tap")) != len(chunks)+6 {

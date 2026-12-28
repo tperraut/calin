@@ -103,8 +103,11 @@ func TestCodexPermissions(t *testing.T) {
 		{"mcpServer/elicitation/request", Orchestrator, `{"action":"accept","content":{},"_meta":null}`, `{"action":"decline","content":null,"_meta":null}`},
 	} {
 		for _, allow := range []bool{false, true} {
-			r := c.line(fmt.Sprintf(`{"id":"a","method":"%s","params":{"permissions":{"network":true},"serverName":"calin"}}`, tc.method))
+			r := c.line(fmt.Sprintf(`{"id":"a","method":"%s","params":{"permissions":{"network":true},"serverName":"calin","reason":"Grant network","message":"Run dispatch?"}}`, tc.method))
 			ask := r.outputs[0].(PermissionAsk)
+			if tc.kind == Escalation && ask.Request.Title != "Grant network" || tc.kind == Orchestrator && ask.Request.Title != "Run dispatch?" {
+				t.Fatal(ask)
+			}
 			if ask.Access.Kind != tc.kind || ask.Request.ID != "codex-1-request-a" {
 				t.Fatal(ask)
 			}
