@@ -1,0 +1,349 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"calin/internal/auth"
+	"calin/internal/proto"
+)
+
+const apiRoot = "/api/v1"
+const AuthFile = "auth.json"
+const BrowsersFile = "browsers.json"
+
+type Config struct {
+	SetToolEndpoint func(string)
+	GcloudBin       string
+	Home            string
+	Lookup          func(string) (string, bool)
+	Dev             bool
+	Clock           auth.Clock
+	Assets          fs.FS
+	Health          func(context.Context) proto.Health
+}
+
+type App struct {
+	sites
+	revoked         revocations
+	setToolEndpoint func(string)
+	listeners       []*privateListener
+	cloud           gcloud
+	push            *notifications
+	routes          []route
+	confirmations   *auth.Confirmations
+	attempts        *auth.FailureLimiter
+	assets          fs.FS
+	health          func(context.Context) proto.Health
+	memory          memoryCache
+	cookies         auth.Cookies
+	store           *auth.Store
+	oidc            *auth.OIDCClient
+	browsers        *auth.PairedBrowsers
+}
+
+func New(c Config) (*App, error) {
+	if c.Lookup == nil {
+		c.Lookup = os.LookupEnv
+	}
+	mode, err := auth.FromLookup(c.Lookup, c.Dev)
+	if err != nil {
+		return nil, err
+	}
+	if c.Home == "" {
+		return nil, errors.New("the data directory is required")
+	}
+	if c.Clock == nil {
+		c.Clock = auth.SystemClock{}
+	}
+	if c.Assets == nil {
+		c.Assets = embeddedApp()
+	}
+	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health}
+	a.routes = routes
+	a.setToolEndpoint = c.SetToolEndpoint
+	if mode.Private != nil {
+		for _, addr := range mode.Private.ListenAddrs() {
+			a.listeners = append(a.listeners, &privateListener{addr: addr})
+		}
+	}
+	a.cloud.bin = c.GcloudBin
+	if a.cloud.bin == "" {
+		a.cloud.bin = "gcloud"
+	}
+	a.confirmations = auth.NewConfirmations(c.Clock)
+	a.attempts = auth.NewFailureLimiter(c.Clock)
+	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
+		a.cookies.Suffix = "_go"
+	}
+	if a.public == nil {
+		a.browsers, _ = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
+	} else if err := a.openPublic(c); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *App) openPublic(c Config) error {
+	a.oidc = auth.NewOIDCClient(*a.public, c.Clock, a.cookies)
+	store, err := auth.OpenStore(filepath.Join(c.Home, AuthFile), a.public.AllowList, c.Clock, a.cookies)
+	if err != nil {
+		return fmt.Errorf("cannot open the sign-in store: %w", err)
+	}
+	a.store = store
+	a.push, err = openPush(c, a.public.Origin)
+	return err
+}
+
+type access int
+
+const (
+	signedIn access = iota
+	anyone
+	paired
+	confirmed
+)
+
+type route struct {
+	method, path string
+	access       access
+	handle       func(*request) response
+}
+
+var routes = []route{
+	{"GET", apiRoot + "/health", anyone, (*request).health},
+	{"GET", apiRoot + "/gcloud", signedIn, (*request).gcloudStatus},
+	{"POST", apiRoot + "/gcloud/login", paired, (*request).gcloudLogin},
+	{"POST", apiRoot + "/gcloud/login/code", paired, (*request).gcloudCode},
+	{"DELETE", apiRoot + "/gcloud/login", paired, (*request).gcloudCancel},
+	{"GET", apiRoot + "/me", signedIn, (*request).me},
+	{"GET", apiRoot + "/auth/sessions", signedIn, (*request).sessions},
+	{"DELETE", apiRoot + "/auth/sessions/{id}", signedIn, (*request).revokeSession},
+	{"GET", apiRoot + "/tokens", signedIn, (*request).tokens},
+	{"POST", apiRoot + "/tokens", signedIn, (*request).createToken},
+	{"DELETE", apiRoot + "/tokens/{id}", signedIn, (*request).revokeToken},
+	{"GET", apiRoot + "/push/key", signedIn, (*request).pushKey},
+	{"GET", apiRoot + "/push/subscriptions", signedIn, (*request).subscriptions},
+	{"POST", apiRoot + "/push/subscriptions", signedIn, (*request).subscribe},
+	{"DELETE", apiRoot + "/push/subscriptions/{id}", signedIn, (*request).unsubscribe},
+	{"GET", apiRoot + "/push/preferences", signedIn, (*request).preferences},
+	{"PUT", apiRoot + "/push/preferences", signedIn, (*request).setPreferences},
+	{"POST", apiRoot + "/push/test", signedIn, (*request).testPush},
+	{"POST", apiRoot + "/confirmations", signedIn, (*request).confirm},
+	{"GET", apiRoot + "/browser", signedIn, (*request).browserStatus},
+	{"POST", apiRoot + "/browser/pair", signedIn, (*request).pairBrowser},
+	{"POST", apiRoot + "/browser/codes", paired, (*request).pairingCode},
+	{"GET", apiRoot + "/browsers", paired, (*request).listBrowsers},
+	{"DELETE", apiRoot + "/browsers/{id}", paired, (*request).revokeBrowser},
+	{"GET", apiRoot + "/system/memory", signedIn, (*request).memory},
+	{"GET", "/auth/login", anyone, (*request).login},
+	{"GET", "/auth/callback", anyone, (*request).callback},
+	{"POST", "/auth/logout", anyone, (*request).logout},
+}
+
+type request struct {
+	*http.Request
+	app      *App
+	out      http.Header
+	who      *auth.Authenticated
+	pairedBy *auth.Holder
+	through  *auth.PrivateOrigin
+}
+
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.serve(w, r, false) }
+
+func (a *App) serve(w http.ResponseWriter, r *http.Request, privateListener bool) {
+	path := r.URL.EscapedPath()
+	h := w.Header()
+	a.headers(h, r.Host, path)
+	req := request{Request: r, app: a, out: h}
+	res := req.dispatch(path, privateListener)
+	if req.who != nil {
+		if cookie := req.who.SetCookie(); cookie != "" && !a.setsSession(h) {
+			h.Add("Set-Cookie", cookie)
+		}
+	}
+	if res.contentType != "" {
+		h.Set("Content-Type", res.contentType)
+	}
+	if res.code != 204 {
+		h.Set("Content-Length", strconv.Itoa(len(res.body)))
+	}
+	w.WriteHeader(res.code)
+	if r.Method != "HEAD" && len(res.body) > 0 {
+		_, _ = w.Write(res.body)
+	}
+}
+
+func (r *request) peer() netip.Addr {
+	peer, _ := netip.ParseAddrPort(r.RemoteAddr)
+	return peer.Addr()
+}
+
+func (r *request) dispatch(path string, privateListener bool) response {
+	if refusal := r.guard(path, privateListener); refusal.code != 0 {
+		return refusal
+	}
+	if r.app.public != nil && apiPath(path) && !toolEndpoint(path) {
+		r.who = r.app.store.AuthenticateRequest(r.values("Cookie"), r.values("Authorization"))
+		health := path == apiRoot+"/health" && (r.Method == "GET" || r.Method == "HEAD")
+		if r.who == nil && !health {
+			return r.unauthorized()
+		}
+	}
+	return r.route(path)
+}
+
+func (r *request) guard(path string, privateListener bool) response {
+	a := r.app
+	if privateListener && !auth.IsPrivatePeer(r.peer()) {
+		return failure(403, "this address answers the private network only")
+	}
+	if !privateListener && !apiPath(path) && !authPath(path) {
+		return response{}
+	}
+	origin, reason := a.place(r.Request, privateListener)
+	if reason != "" {
+		return failure(403, reason)
+	}
+	r.through = origin
+	if origin != nil && apiPath(path) {
+		return r.requirePrivateBrowser(path)
+	}
+	return response{}
+}
+
+func (r *request) requirePrivateBrowser(path string) response {
+	if !openWithoutPairing(r.Method, path) && r.app.browsers.Holder(r.browserSecret()) == nil {
+		return refused(auth.ErrNotPaired)
+	}
+	return response{}
+}
+
+func openWithoutPairing(method, path string) bool {
+	return (method == "GET" || method == "HEAD") && path == apiRoot+"/browser" || method == "POST" && path == apiRoot+"/browser/pair"
+}
+
+func (r *request) browserSecret() *auth.BrowserSecret {
+	key := headerASCII(r.Header.Get(proto.BrowserKeyHeader))
+	if websocket(r.Header) && len(r.Header.Values(proto.BrowserKeyHeader)) == 0 {
+	outer:
+		for _, h := range r.values("Sec-WebSocket-Protocol") {
+			for item := range strings.SplitSeq(h, ",") {
+				if value, ok := strings.CutPrefix(strings.TrimSpace(item), proto.SocketKeyPrefix); ok {
+					key = value
+					break outer
+				}
+			}
+		}
+	}
+	return r.app.cookies.Browser(r.values("Cookie"), key)
+}
+
+func (r *request) route(path string) response {
+	var allow []string
+	for _, row := range r.app.routes {
+		if !matches(row.path, path) {
+			continue
+		}
+		if row.method != r.Method && !(row.method == "GET" && r.Method == "HEAD") {
+			allow = append(allow, row.method)
+			if row.method == "GET" {
+				allow = append(allow, "HEAD")
+			}
+			continue
+		}
+		if refusal := r.authorize(row.access); refusal.code != 0 {
+			return refusal
+		}
+		if bad := r.parameters(row.path, path); bad.code != 0 {
+			return bad
+		}
+		return row.handle(r)
+	}
+	if len(allow) > 0 {
+		r.out.Set("Allow", strings.Join(allow, ","))
+		return failure(405, "this route does not support that method")
+	}
+	return fallback(r.app.assets, r.out, r.Method, path)
+}
+
+func (r *request) authorize(level access) response {
+	if level != anyone && r.app.public != nil && r.who == nil {
+		return r.unauthorized()
+	}
+	if level == paired && r.app.public == nil {
+		r.pairedBy = r.app.browsers.Holder(r.browserSecret())
+		if r.pairedBy == nil {
+			return refused(auth.ErrNotPaired)
+		}
+	}
+	if level == confirmed && len(r.Header.Values(proto.ConfirmHeader)) == 0 {
+		return refused(auth.ErrMissing)
+	}
+	return response{}
+}
+
+func (r *request) parameters(pattern, path string) response {
+	if strings.Contains(pattern, "{") {
+		parts := strings.Split(path, "/")
+		for i, key := range strings.Split(pattern, "/") {
+			if strings.HasPrefix(key, "{") {
+				name := key[1 : len(key)-1]
+				value, err := url.PathUnescape(parts[i])
+				if err != nil || !utf8.ValidString(value) {
+					return plain(400, "Invalid URL: Invalid UTF-8 in `"+name+"`")
+				}
+				r.SetPathValue(name, value)
+			}
+		}
+	}
+	return response{}
+}
+
+func matches(pattern, path string) bool {
+	if !strings.Contains(pattern, "{") {
+		return pattern == path
+	}
+	for {
+		want, more, rest := strings.Cut(pattern, "/")
+		got, tail, ok := strings.Cut(path, "/")
+		if rest != ok || want != got && (!strings.HasPrefix(want, "{") || got == "") {
+			return false
+		}
+		if !rest {
+			return true
+		}
+		pattern, path = more, tail
+	}
+}
+
+func (r *request) health() response {
+	if r.app.public != nil && r.who == nil {
+		return jsonResponse(200, &proto.PublicHealth{Name: "calin", Auth: "required"})
+	}
+	h := proto.Health{Name: "calin"}
+	if r.app.health != nil {
+		h = r.app.health(r.Context())
+	}
+	h.PrivateNetwork = r.app.privateStatus()
+	return jsonResponse(200, &h)
+}
+
+func (r *request) memory() response {
+	m, err := r.app.memory.read(r.Context())
+	if err != nil {
+		return failure(503, "the memory use cannot be read on this system")
+	}
+	return jsonResponse(200, &m)
+}

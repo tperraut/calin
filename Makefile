@@ -127,7 +127,9 @@ go-check: ## format, lint and test the Go server, and compare its TypeScript typ
 go-fmt: ## format the Go server
 	cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -w .
 
-go-build: ## build the Go server
+go-build: $(APP_DIST) ## build the Go server with the embedded web app
+	rm -rf $(SERVER)/internal/server/web/dist
+	cp -R $(APP)/dist $(SERVER)/internal/server/web/
 	cd $(SERVER) && go build ./...
 
 go-gen: ## regenerate the JSON codec of the Go wire types
