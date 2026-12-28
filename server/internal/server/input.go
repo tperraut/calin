@@ -24,9 +24,7 @@ func coreFailure(err error) response {
 			return failure(404, e.Message)
 		case core.Conflict:
 			return failure(409, e.Message)
-		case core.Git:
-			return internalError("request failed", errors.New("git operation failed"))
-		case core.Closed, core.InUse, core.Corrupt, core.IO, core.Index, core.Encoding:
+		case core.Closed, core.InUse, core.Corrupt, core.Git, core.IO, core.Index, core.Encoding:
 		}
 	}
 	return internalError("request failed", err)

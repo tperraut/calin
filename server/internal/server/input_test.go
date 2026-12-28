@@ -89,12 +89,11 @@ func TestBadQuery(t *testing.T) {
 	equal(t, string(err.body), "{\"error\":\"Failed to deserialize query string: full: provided string was not `true` or `false`\"}")
 }
 
-func TestManagerErrorPrivacy(t *testing.T) {
+func TestTheReasonOfAnInternalErrorIsForTheLogOnly(t *testing.T) {
 	logs := logged(t)
-	failure := core.GitFailure(&git.CommandError{Command: "git show private-path", Stderr: "fatal: private-path missing"})
+	failure := core.GitFailure(&git.CommandError{Command: "git show main:notes.md", Stderr: "fatal: not a git repository"})
 	result := coreFailure(failure)
 	equal(t, result.code, 500)
-	equal(t, strings.Contains(string(result.body), "private-path"), false)
-	equal(t, strings.Contains(logs.String(), "private-path"), false)
-	requireLog(t, logs, "ERROR", "request failed", "git")
+	equal(t, string(result.body), `{"error":"internal error"}`)
+	requireLog(t, logs, "ERROR", "request failed", "git show main:notes.md", "fatal: not a git repository")
 }
