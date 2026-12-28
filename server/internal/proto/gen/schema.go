@@ -270,7 +270,7 @@ func (s *schema) ref(expr ast.Expr) (*typeRef, error) {
 
 var basicTypes = map[string]string{
 	"string": "string", "bool": "boolean", "float64": "number",
-	"uint16": "number", "uint32": "number", "uint64": "number", "int32": "number", "int64": "number",
+	"uint8": "number", "uint16": "number", "uint32": "number", "uint64": "number", "int32": "number", "int64": "number",
 }
 
 func directive(doc *ast.CommentGroup, name string) ([]string, bool) {

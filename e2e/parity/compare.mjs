@@ -23,6 +23,8 @@ export function differences(left, right) {
 
 const timeField = /(_at|_since|_ts|^at|^ts|^next|^from|^to|^start|^end|^modified|^last_activity)$/;
 
+const measured = new Set(["server_bytes", "children_bytes", "machine_used_bytes", "cpu_percent"]);
+
 class Names {
   ids = new Map();
   opaque = new Map();
@@ -63,7 +65,10 @@ class Names {
       return "<duration>";
     }
     if (value >= 1e12 && value < 1e13 && timeField.test(key)) return "<time>";
-    if (key === "server_bytes" && value > 0) return "<rss>";
+    if (measured.has(key) && value >= 0) {
+      this.lengthDelta += String(value).length - 1;
+      return "<measured>";
+    }
     return value;
   }
 

@@ -95,6 +95,7 @@ func appendFloat(b []byte, f float64) []byte {
 
 func writeString(v *string, e *encoder)   { e.buf = appendQuoted(e.buf, *v) }
 func writeBool(v *bool, e *encoder)       { e.buf = strconv.AppendBool(e.buf, *v) }
+func writeUint8(v *uint8, e *encoder)     { e.buf = strconv.AppendUint(e.buf, uint64(*v), 10) }
 func writeUint16(v *uint16, e *encoder)   { e.buf = strconv.AppendUint(e.buf, uint64(*v), 10) }
 func writeUint32(v *uint32, e *encoder)   { e.buf = strconv.AppendUint(e.buf, uint64(*v), 10) }
 func writeUint64(v *uint64, e *encoder)   { e.buf = strconv.AppendUint(e.buf, *v, 10) }
