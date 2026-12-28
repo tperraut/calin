@@ -94,16 +94,9 @@ func (m *Manager) AddRepos(ctx context.Context, request proto.AddReposRequest) (
 	if err != nil {
 		return result, err
 	}
-	for _, path := range request.Paths {
-		if !slices.ContainsFunc(found, func(r repos.Found) bool { return r.Path == path }) {
-			return result, invalid("%s is not a git clone directly under the scanned folder.", path)
-		}
-	}
-	var chosen []repos.Found
-	for i, r := range found {
-		if !scan.Repos[i].Declared && slices.Contains(request.Paths, r.Path) {
-			chosen = append(chosen, r)
-		}
+	chosen, err := selectedRepos(request.Paths, scan, found)
+	if err != nil {
+		return result, err
 	}
 	if len(chosen) > 0 {
 		result.Added, err = repos.AddToFile(home, chosen, []string{scan.Path})
@@ -121,6 +114,21 @@ func (m *Manager) AddRepos(ctx context.Context, request proto.AddReposRequest) (
 	}
 	result.Status, err = statusOf(ctx, home)
 	return result, err
+}
+
+func selectedRepos(paths []string, scan proto.FolderScan, found []repos.Found) ([]repos.Found, error) {
+	for _, path := range paths {
+		if !slices.ContainsFunc(found, func(r repos.Found) bool { return r.Path == path }) {
+			return nil, invalid("%s is not a git clone directly under the scanned folder.", path)
+		}
+	}
+	var chosen []repos.Found
+	for i, r := range found {
+		if !scan.Repos[i].Declared && slices.Contains(paths, r.Path) {
+			chosen = append(chosen, r)
+		}
+	}
+	return chosen, nil
 }
 
 func statusOf(ctx context.Context, home string) (proto.HomeStatus, error) {
