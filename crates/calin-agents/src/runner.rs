@@ -211,6 +211,9 @@ pub enum RunnerOutput {
     /// forwards every request it receives and applies no policy of its own.
     /// [`PermissionAsk::subagent`] says which subagent asks, if one does.
     PermissionRequest(PermissionAsk),
+    /// The request with this id is void before its turn ends: who asked is
+    /// over. A decision that arrives afterwards is ignored.
+    PermissionVoid(String),
     /// The agent, or one of its subagents, started a subagent inside the
     /// same process. Sent after the `ItemStarted` of the tool item that
     /// started it and before any output that carries its key.
@@ -410,8 +413,9 @@ pub enum RunnerError {
 /// A request blocks its tool call, not the stream: other outputs may follow
 /// while it waits. Allowed, the call runs. Denied, its item completes as
 /// `declined` and the turn goes on. A request lives no longer than its turn:
-/// `TurnEnded` and `Exited` void every request still unanswered, and a
-/// decision that arrives afterwards is ignored.
+/// `TurnEnded` and `Exited` void every request still unanswered,
+/// `PermissionVoid` a single one, and a decision that arrives afterwards is
+/// ignored.
 ///
 /// # Interrupt and stop
 ///

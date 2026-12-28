@@ -101,6 +101,7 @@ fn describe(output: &RunnerOutput) -> String {
             "permission_request {} {} {:?} item={:?} subagent={subagent:?}",
             request.id, request.tool_name, request.title, request.item_id
         ),
+        RunnerOutput::PermissionVoid(request) => format!("permission_void {request}"),
         RunnerOutput::SubagentStarted(start) => format!(
             "subagent_started {} parent={:?} role={} {:?} item={:?}",
             start.key, start.parent, start.role, start.description, start.item_id

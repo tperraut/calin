@@ -1033,6 +1033,7 @@ impl Driver {
             Some(RunnerOutput::SubagentStarted(start)) => self.subagent_started(start).await,
             Some(RunnerOutput::SubagentEnded { key, ok }) => self.subagent_ended(&key, ok).await,
             Some(RunnerOutput::PermissionRequest(ask)) => self.permission_requested(ask).await,
+            Some(RunnerOutput::PermissionVoid(request)) => self.permission_void(&request).await,
             Some(RunnerOutput::NativeSession { id, model }) => self.native_session(id, model).await,
             Some(RunnerOutput::Limits(windows)) => self.limits(windows).await,
             Some(RunnerOutput::LimitReached(hit)) => {
@@ -3095,6 +3096,20 @@ impl Driver {
             self.expire(open).await?;
         }
         Ok(())
+    }
+
+    /// Closes a request that nobody waits for any more.
+    async fn permission_void(&mut self, request_id: &str) -> Result<()> {
+        let index = self
+            .open
+            .iter()
+            .position(|open| open.request_id == request_id);
+        let Some(index) = index else {
+            return Ok(());
+        };
+        let open = self.open.remove(index);
+        self.expire(open).await?;
+        self.resume_if_waiting().await
     }
 
     async fn expire(&mut self, open: OpenRequest) -> Result<()> {
