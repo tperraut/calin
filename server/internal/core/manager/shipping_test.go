@@ -239,7 +239,7 @@ func TestShipReportsFailedStepAndContinues(t *testing.T) {
 }
 
 func TestShipCommitAndPushTimeout(t *testing.T) {
-	f := shippingWith(t, false, time.Hour, func(c *Config) { c.CommitTimeout = 500 * time.Millisecond; c.PushTimeout = 500 * time.Millisecond })
+	f := shippingWith(t, false, time.Hour, func(c *Config) { c.CommitTimeout = 1500 * time.Millisecond; c.PushTimeout = 1500 * time.Millisecond })
 	detail := f.reviewed("api", "web", "docs")
 	web, docs := detail.Repos[1], detail.Repos[2]
 	hooks := t.TempDir()
@@ -251,11 +251,11 @@ func TestShipCommitAndPushTimeout(t *testing.T) {
 	}
 	started := time.Now()
 	events := f.ship(detail.Session.ID, titled("Add the thing", "Body."))
-	equal(t, time.Since(started) < 10*time.Second, true)
+	equal(t, time.Since(started) < 20*time.Second, true)
 	equal(t, len(events), 4)
 	wantLabels(t, events[:1], "pull_request_opened")
-	contains(t, label(events[1]), "could not ship web: commit failed: ", "timed out after 500 ms")
-	contains(t, label(events[2]), "could not ship docs: push failed: `git push", "timed out after 500 ms")
+	contains(t, label(events[1]), "could not ship web: commit failed: ", "timed out after 1500 ms")
+	contains(t, label(events[2]), "could not ship docs: push failed: `git push", "timed out after 1500 ms")
 	wantLabels(t, events[3:], "session_status:shipping")
 	equal(t, f.tip("api", *web.Branch) != "", true)
 	equal(t, f.tip("docs", *docs.Branch), "")

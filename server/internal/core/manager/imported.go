@@ -40,12 +40,10 @@ func (m *Manager) refuseImported(sessionID string) error {
 	return nil
 }
 
-// refuseHeld refuses to put a task to work in the worktree of an imported one, or on a branch one
-// holds. branch is that of the task's own worktree, for a `write` repo.
+// refuseHeld refuses to attach the worktree of an imported task, even to read: a check or a terminal
+// there can still write. It also refuses to work on a branch one holds. branch is that of the task's
+// own worktree, for a `write` repo.
 func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.RepoMode, branch string) error {
-	if mode == proto.RepoModeRead {
-		return nil
-	}
 	held, err := m.store.ImportedWorktrees(ctx)
 	if err != nil || len(held) == 0 {
 		return err
@@ -53,7 +51,11 @@ func (m *Manager) refuseHeld(ctx context.Context, repo *proto.Repo, mode proto.R
 	if err := refuseWithin(held, repo.Path); err != nil {
 		return err
 	}
-	if mode == proto.RepoModeLive {
+	switch mode {
+	case proto.RepoModeRead:
+		return nil
+	case proto.RepoModeWrite:
+	case proto.RepoModeLive:
 		if branch, err = git.CurrentBranch(ctx, repo.Path); err != nil {
 			return core.GitFailure(err)
 		}
@@ -112,6 +114,10 @@ func (m *Manager) sameClone(ctx context.Context, repo *proto.Repo, worktree stor
 	if parent := filepath.Dir(worktree.Path); filepath.Base(parent) == git.WorktreesDir {
 		places = append(places, filepath.Dir(parent))
 	}
+	ours, err := git.CommonDir(ctx, repo.Path)
+	if err != nil {
+		return false, err
+	}
 	var unreadable error
 	for _, place := range places {
 		if !exists(place) {
@@ -122,8 +128,9 @@ func (m *Manager) sameClone(ctx context.Context, repo *proto.Repo, worktree stor
 			unreadable = err
 			continue
 		}
-		ours, err := git.CommonDir(ctx, repo.Path)
-		return ours == theirs, err
+		if ours == theirs {
+			return true, nil
+		}
 	}
 	return repo.ID == worktree.RepoID, unreadable
 }

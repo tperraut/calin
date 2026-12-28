@@ -260,7 +260,7 @@ func TestNoTaskWorksInTheWorktreeOfAnImportedOne(t *testing.T) {
 	sessions, err := f.m.List(f.ctx)
 	check(t, err)
 	for _, repo := range inside {
-		for _, mode := range []proto.RepoMode{proto.RepoModeWrite, proto.RepoModeLive} {
+		for _, mode := range []proto.RepoMode{proto.RepoModeRead, proto.RepoModeWrite, proto.RepoModeLive} {
 			wantHeld(t, f.startOn(repo, mode, nil), repo.Path)
 			_, err := f.attachTo(id, attachIn(repo, mode))
 			wantHeld(t, err, repo.Path)
@@ -270,11 +270,6 @@ func TestNoTaskWorksInTheWorktreeOfAnImportedOne(t *testing.T) {
 	check(t, err)
 	equal(t, len(now), len(sessions))
 	sameContent(t, before, content(t, held.Path))
-
-	// Reading it changes nothing.
-	read, err := f.attachTo(id, attachIn(inside[0], proto.RepoModeRead))
-	check(t, err)
-	equal(t, read.Path, held.Path)
 }
 
 func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
@@ -303,6 +298,10 @@ func TestNoTaskStartsOnTheBranchOfAnImportedOne(t *testing.T) {
 	wantBranchHeld(f.startOn(sameClone, proto.RepoModeWrite, held.Branch), sameClone)
 	api = f.registerAs(api.Path, "api again")
 	runGit(t, twin, "checkout", "-q", *held.Branch)
+	wantBranchHeld(f.startOn(sameClone, proto.RepoModeLive, nil), sameClone)
+
+	// Nor that another repo now stands where its worktree was.
+	gitRepo(t, filepath.Dir(held.Path), filepath.Base(held.Path))
 	wantBranchHeld(f.startOn(sameClone, proto.RepoModeLive, nil), sameClone)
 
 	// Another branch of that clone, and the same name in another clone, are free.
