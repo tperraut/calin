@@ -39,8 +39,8 @@ export function ProjectsPage() {
   onSettled(() => {
     api.listRepoProposals().then(setProposals, () => undefined);
   });
-  const saved = (result: RepoCommandsSaved) => {
-    machine.setRepos(result.repos);
+  const saved = (id: string, result: RepoCommandsSaved) => {
+    machine.updateRepo(id, result.repos);
     home.set(result.status);
   };
   const forget = (id: string) => setProposals((now) => now.filter((one) => one.id !== id));
@@ -181,8 +181,8 @@ export function ProjectsPage() {
                   <Show when={isEditing(repo, "base")}>
                     <RepoBaseEditor
                       repo={repo}
-                      onSaved={(saved) => {
-                        machine.setRepos(saved);
+                      onSaved={(repos) => {
+                        machine.updateRepo(repo.id, repos);
                         setRebased(repo.id);
                       }}
                       onClose={() => setEditing(undefined)}
@@ -196,7 +196,7 @@ export function ProjectsPage() {
                   <Show when={isEditing(repo, "commands")}>
                     <RepoCommandsEditor
                       repo={repo}
-                      onSaved={saved}
+                      onSaved={(result) => saved(repo.id, result)}
                       onClose={() => setEditing(undefined)}
                     />
                   </Show>
@@ -204,7 +204,7 @@ export function ProjectsPage() {
                     repo={repo}
                     proposals={proposals().filter((one) => one.repo_id === repo.id)}
                     onAccepted={(result, id) => {
-                      saved(result);
+                      saved(repo.id, result);
                       forget(id);
                     }}
                     onRejected={forget}
