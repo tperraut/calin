@@ -3,9 +3,15 @@ package agents
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"calin/internal/proto"
 )
+
+type TokenTotals struct {
+	Input, Output         uint64
+	CacheRead, CacheWrite *uint64
+}
 
 type StartParams struct {
 	SessionID, AgentID, Prompt, Cwd   string
@@ -14,6 +20,7 @@ type StartParams struct {
 	Model                             *string
 	Effort                            *proto.Effort
 	Resume                            *string
+	ReportedTokens                    TokenTotals
 	StartSeq                          uint64
 	ToolEndpoint, SystemPrompt, Agent *string
 	Advisor                           bool
@@ -51,6 +58,7 @@ type DirGrant struct {
 type Output interface{ isOutput() }
 
 type Event struct{ Body proto.EventBody }
+type PermissionVoid string
 type PermissionAsk struct {
 	Request  proto.PermissionRequest
 	Access   ToolAccess
@@ -67,6 +75,11 @@ type LimitReached struct {
 	Window   *string
 	ResetsAt *int64
 }
+
+const (
+	CommandRole         = "shell"
+	defaultSubagentRole = "subagent"
+)
 
 type SubagentStart struct {
 	Key               string
@@ -99,6 +112,7 @@ const (
 )
 
 func (Event) isOutput()               {}
+func (PermissionVoid) isOutput()      {}
 func (PermissionAsk) isOutput()       {}
 func (NativeSession) isOutput()       {}
 func (Limits) isOutput()              {}
@@ -171,4 +185,16 @@ func completed(id string, status proto.ItemStatus, content proto.ItemContent) Ev
 
 func delta(id string, d proto.ItemDelta) Event {
 	return Event{&proto.EventItemDelta{ItemID: id, Delta: d}}
+}
+
+func oneLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return clip(line, 200)
+}
+
+func eventOf(owner *string, e Event) Output {
+	if owner == nil {
+		return e
+	}
+	return SubagentEvent{Key: *owner, Body: e.Body}
 }

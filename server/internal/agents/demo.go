@@ -195,7 +195,7 @@ func (a *mockAgent) longDemo(kind string) {
 			return
 		}
 		key := a.open.ID
-		a.Emit(SubagentStart{Key: key, Role: "shell", Description: "sleep 5", ItemID: &key})
+		a.Emit(SubagentStart{Key: key, Role: CommandRole, Description: "sleep 5", ItemID: &key})
 		a.chunk("Command running in background.\n")
 		a.complete(proto.ItemStatusCompleted)
 		if !a.cut() {

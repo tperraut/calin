@@ -169,12 +169,7 @@ func (a *mockAgent) pause(delay time.Duration) bool {
 	return false
 }
 
-func (a *mockAgent) attributed(e Event) Output {
-	if a.inside != "" {
-		return SubagentEvent{Key: a.inside, Body: e.Body}
-	}
-	return e
-}
+func (a *mockAgent) attributed(e Event) Output { return eventOf(optional(a.inside), e) }
 
 func (a *mockAgent) event(e Event) bool { return a.pause(a.delay) && a.Emit(a.attributed(e)) }
 

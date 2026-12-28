@@ -17,11 +17,6 @@ func firstText(m obj, keys ...string) string {
 	return ""
 }
 
-func oneLine(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return clip(line, 200)
-}
-
 func toolInput(m obj) any {
 	if m.has("input") {
 		return m["input"]
@@ -99,7 +94,7 @@ func (c *claude) startTool(id, name string, input any, owner string) {
 	if tool.ToolKind == proto.ToolKindTask {
 		role := oneLine(firstText(m, "subagent_type"))
 		if role == "" {
-			role = "subagent"
+			role = defaultSubagentRole
 		}
 		desc := oneLine(firstText(m, "description", "prompt"))
 		if desc == "" {

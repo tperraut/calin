@@ -2,23 +2,17 @@ package agents
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"calin/internal/proto"
 )
 
-func (c *codex) notification(method string, p obj) []Output {
-	if id := textPtr(p["threadId"]); id != nil && c.thread != nil && *id != *c.thread {
-		return nil
-	}
+func (c *codex) leadEvent(method string, p obj) []Output {
 	switch method {
 	case "turn/started":
 		c.nameTurn(p.child("turn"))
 		c.turnError = nil
 		c.retrying = false
-	case "turn/completed":
-		return c.turnCompleted(p.child("turn"))
 	case "error":
 		if c.turn == nil || p["turnId"] != *c.turn {
 			return nil
@@ -53,8 +47,7 @@ func (c *codex) notification(method string, p obj) []Output {
 		return []Output{Event{&proto.EventPlanUpdated{Entries: entries}}}
 	case "thread/tokenUsage/updated":
 		usage := p.child("tokenUsage")
-		total := usage.child("total")
-		out := []Output{Event{&proto.EventUsage{TokensIn: unsigned(total["inputTokens"]), TokensOut: unsigned(total["outputTokens"]), CacheRead: uintPtr(total["cachedInputTokens"]), CacheWrite: uintPtr(total["cacheWriteInputTokens"])}}}
+		out := c.answered(nil, p)
 		used, maxTokens := uintPtr(usage.child("last")["totalTokens"]), uintPtr(usage["modelContextWindow"])
 		if used != nil && maxTokens != nil {
 			out = append(out, Event{&proto.EventContextUsage{UsedTokens: *used, MaxTokens: *maxTokens}})
@@ -65,86 +58,14 @@ func (c *codex) notification(method string, p obj) []Output {
 			c.windows = windows
 			return []Output{windows}
 		}
-	case "item/started", "item/completed":
-		return c.item(p.child("item"), method == "item/completed")
 	default:
-		return c.stream(method, p)
+		return c.itemEvent(method, p, nil)
 	}
 	return nil
 }
 
-func (c *codex) stream(method string, p obj) []Output {
-	id := c.prefix + "-" + p.str("itemId")
-	text := p.str("delta")
-	if method == "item/reasoning/summaryPartAdded" && unsigned(p["summaryIndex"]) > 0 {
-		text = "\n\n"
-		method = "item/reasoning/textDelta"
-	}
-	if text == "" || textPtr(p["itemId"]) == nil || !slices.ContainsFunc(c.items, func(i proto.Item) bool { return i.ID == id }) {
-		return nil
-	}
-	var d proto.ItemDelta
-	switch method {
-	case "item/agentMessage/delta":
-		d = &proto.DeltaText{Text: text}
-	case "item/reasoning/summaryTextDelta", "item/reasoning/textDelta":
-		d = &proto.DeltaReasoning{Text: text}
-	case "item/commandExecution/outputDelta":
-		d = &proto.DeltaOutput{Text: text}
-	default:
-		return nil
-	}
-	return []Output{delta(id, d)}
-}
-
-func (c *codex) item(m obj, done bool) []Output {
-	if done && m["type"] == "contextCompaction" {
-		return []Output{observed()}
-	}
-	native, ok := m["id"].(string)
-	if !ok {
-		return nil
-	}
-	content := codexContent(c.params.Cwd, m)
-	if content == nil {
-		return nil
-	}
-	id := c.prefix + "-" + native
-	if !done {
-		if m["type"] == "fileChange" && array(m["changes"]) != nil {
-			c.patches[native] = content.(*proto.ContentTool).Locations
-		}
-		c.items = append(c.items, proto.Item{ID: id, Content: content, Status: proto.ItemStatusRunning})
-		return []Output{started(id, content)}
-	}
-	var out []Output
-	if i := slices.IndexFunc(c.items, func(i proto.Item) bool { return i.ID == id }); i >= 0 {
-		c.items = slices.Delete(c.items, i, i+1)
-	} else {
-		out = append(out, started(id, content))
-	}
-	status := proto.ItemStatusCompleted
-	switch m.str("status") {
-	case "failed":
-		status = proto.ItemStatusFailed
-	case "declined":
-		status = proto.ItemStatusDeclined
-	}
-	return append(out, completed(id, status, content))
-}
-
-func (c *codex) finish() []Output {
-	var out []Output
-	for _, item := range c.items {
-		out = append(out, completed(item.ID, CutStatus(item.Content), item.Content))
-	}
-	c.items = nil
-	clear(c.pending)
-	return out
-}
-
 func (c *codex) turnCompleted(turn obj) []Output {
-	out := c.finish()
+	out := c.closeTurn(nil, turn["status"] == "completed")
 	c.turn = nil
 	c.interruptWaiting = false
 	earlier, retrying := c.turnError, c.retrying

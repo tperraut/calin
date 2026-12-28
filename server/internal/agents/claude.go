@@ -45,13 +45,7 @@ func newClaude(cwd, prefix string) *claude {
 
 func (c *claude) emit(o Output) { c.out = append(c.out, o) }
 
-func (c *claude) event(owner string, e Event) {
-	if owner == "" {
-		c.emit(e)
-	} else {
-		c.emit(SubagentEvent{Key: owner, Body: e.Body})
-	}
-}
+func (c *claude) event(owner string, e Event) { c.emit(eventOf(optional(owner), e)) }
 
 func (c *claude) take() []Output { out := c.out; c.out = nil; return out }
 
@@ -155,7 +149,7 @@ func (c *claude) system(m obj) {
 	case "task_started":
 		if hasKey && m["is_backgrounded"] == true && m["task_type"] == "local_bash" && !slices.Contains(c.commands, key) {
 			c.commands = append(c.commands, key)
-			c.emit(SubagentStart{Key: key, Role: "shell", Description: oneLine(textOr(m["description"], "shell")), ItemID: &key})
+			c.emit(SubagentStart{Key: key, Role: CommandRole, Description: oneLine(textOr(m["description"], "shell")), ItemID: &key})
 		}
 	case "task_notification":
 		if !hasKey {

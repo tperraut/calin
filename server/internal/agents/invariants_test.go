@@ -48,16 +48,25 @@ func checkLifetimes(t *testing.T, out []Output, claude bool) int {
 				checkOwner(owner)
 			}
 			parents[v.Key] = owner
-			checkOpen(*v.ItemID, owner)
+			if claude {
+				checkOpen(*v.ItemID, owner)
+			} else if v.ItemID == nil || !started[*v.ItemID] {
+				t.Fatal("missing call", v)
+			}
 		case SubagentEnded:
 			checkOwner(v.Key)
 			checkClosed(v.Key)
 			for _, p := range parents {
-				if p == v.Key {
+				if claude && p == v.Key {
 					t.Fatal("child still running")
 				}
 			}
 			delete(parents, v.Key)
+		case PermissionVoid:
+			if !requests[string(v)] || claude {
+				t.Fatal(v)
+			}
+			delete(requests, string(v))
 		case PermissionAsk:
 			if requests[v.Request.ID] {
 				t.Fatal("duplicate request")

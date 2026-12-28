@@ -52,8 +52,18 @@ func codexContent(cwd string, m obj) proto.ItemContent {
 	case "webSearch":
 		tool.Name, tool.ToolKind, tool.Title = "web_search", proto.ToolKindFetch, m.str("query")
 		tool.Input = raw(obj{"query": m["query"]})
-	case "collabAgentToolCall":
-		tool.Name, tool.ToolKind, tool.Title = "spawn_agent", proto.ToolKindTask, m.str("prompt")
+	case "collabAgentToolCall", "subAgentActivity":
+		tool.Title = m.str("prompt")
+		if givesTask(m) {
+			tool.Name, tool.ToolKind = "spawn_agent", proto.ToolKindTask
+			if m["type"] == "subAgentActivity" {
+				tool.Title = taskDescription(m)
+			}
+		} else if m["type"] == "collabAgentToolCall" {
+			tool.Name, tool.ToolKind = textOr(m["tool"], "agent"), proto.ToolKindOther
+		} else {
+			return nil
+		}
 		tool.Input = raw(m)
 	default:
 		return nil

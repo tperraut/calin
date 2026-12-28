@@ -52,6 +52,8 @@ func golden(o Output) any {
 	switch v := o.(type) {
 	case Event:
 		return obj{"event": v.Body}
+	case PermissionVoid:
+		return obj{"permission_void": v}
 	case PermissionAsk:
 		var access any = string(v.Access.Kind)
 		if v.Access.Kind == Files {
@@ -89,71 +91,76 @@ func golden(o Output) any {
 }
 
 func TestCodexRecordings(t *testing.T) {
-	for _, path := range recordings(t, "codex", 6) {
+	for _, path := range recordings(t, "codex", 24) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			var records, inputs []obj
-			var prompt string
-			params := StartParams{Cwd: "/work", PermissionMode: proto.PermissionModeAsk}
-			for _, line := range lines(t, path) {
-				rec := object(parse(line))
-				records = append(records, rec)
-				if rec.str("dir") != "in" {
-					continue
-				}
-				m := rec.child("msg")
-				inputs = append(inputs, m)
-				p := m.child("params")
-				switch m.str("method") {
-				case "thread/start", "thread/resume":
-					params.Model = textPtr(p["model"])
-					params.Resume = textPtr(p["threadId"])
-					switch p.str("sandbox") {
-					case "workspace-write":
-						params.PermissionMode = proto.PermissionModeAcceptEdits
-					case "danger-full-access":
-						params.PermissionMode = proto.PermissionModeAutonomous
-					}
-				case "turn/start":
-					if prompt == "" {
-						prompt = turnText(p)
-					}
-				}
-			}
-			c := newCodex(params, "codex-1")
-			writes := c.open(prompt)
-			var out []Output
-			turns := 0
-			for _, rec := range records {
-				m := rec.child("msg")
-				if rec.str("dir") == "out" {
-					r := c.line(string(raw(m)))
-					if r.fatal != nil {
-						t.Fatal(*r.fatal)
-					}
-					out = append(out, r.outputs...)
-					writes = append(writes, r.writes...)
-					continue
-				}
-				switch m.str("method") {
-				case "turn/start":
-					turns++
-					if turns > 1 {
-						writes = append(writes, c.userMessage(turnText(m.child("params")))...)
-					}
-				case "turn/interrupt":
-					writes = append(writes, c.interrupt()...)
-				case "":
-					d := Decision{RequestID: "codex-1-request-" + rpcText(m["id"]), Decision: proto.PermissionDecisionDeny}
-					if m.child("result").str("decision") == "accept" {
-						d.Decision = proto.PermissionDecisionAllow
-					}
-					writes = append(writes, c.decide(d))
-				}
-			}
-			equalJSON(t, writes, string(raw(inputs)))
-			checkOutputs(t, path, append(out, c.finish()...))
+			out := replayCodex(t, path)
+			checkOutputs(t, path, out)
 		})
 	}
+}
+
+func replayCodex(t *testing.T, path string) []Output {
+	var records, inputs []obj
+	var prompt string
+	params := StartParams{Cwd: "/work", PermissionMode: proto.PermissionModeAsk}
+	for _, line := range lines(t, path) {
+		rec := object(parse(line))
+		records = append(records, rec)
+		if rec.str("dir") != "in" {
+			continue
+		}
+		m := rec.child("msg")
+		inputs = append(inputs, m)
+		p := m.child("params")
+		switch m.str("method") {
+		case "thread/start", "thread/resume":
+			params.Model = textPtr(p["model"])
+			params.Resume = textPtr(p["threadId"])
+			switch p.str("sandbox") {
+			case "workspace-write":
+				params.PermissionMode = proto.PermissionModeAcceptEdits
+			case "danger-full-access":
+				params.PermissionMode = proto.PermissionModeAutonomous
+			}
+		case "turn/start":
+			if prompt == "" {
+				prompt = turnText(p)
+			}
+		}
+	}
+	c := newCodex(params, "codex-1")
+	writes := c.open(prompt)
+	var out []Output
+	turns := 0
+	for _, rec := range records {
+		m := rec.child("msg")
+		if rec.str("dir") == "out" {
+			r := c.line(string(raw(m)))
+			if r.fatal != nil {
+				t.Fatal(*r.fatal)
+			}
+			out = append(out, r.outputs...)
+			writes = append(writes, r.writes...)
+			continue
+		}
+		switch m.str("method") {
+		case "turn/start":
+			turns++
+			if turns > 1 {
+				writes = append(writes, c.userMessage(turnText(m.child("params")))...)
+			}
+		case "turn/interrupt":
+			writes = append(writes, c.interrupt()...)
+		case "":
+			d := Decision{RequestID: "codex-1-request-" + rpcText(m["id"]), Decision: proto.PermissionDecisionDeny}
+			if m.child("result").str("decision") == "accept" {
+				d.Decision = proto.PermissionDecisionAllow
+			}
+			writes = append(writes, c.decide(d))
+		}
+	}
+	equalJSON(t, writes, string(raw(inputs)))
+	return append(out, c.finish()...)
 }
 
 func turnText(p obj) string { return object(array(p["input"])[0]).str("text") }

@@ -135,7 +135,7 @@ func TestCodexItems(t *testing.T) {
 		kind       proto.ToolKind
 	}{
 		{`{"id":"a","type":"webSearch","query":"q"}`, "web_search", proto.ToolKindFetch},
-		{`{"id":"b","type":"collabAgentToolCall","prompt":"p"}`, "spawn_agent", proto.ToolKindTask},
+		{`{"id":"b","type":"collabAgentToolCall","tool":"spawnAgent","prompt":"p"}`, "spawn_agent", proto.ToolKindTask},
 		{`{"id":"c","type":"mcpToolCall","server":"x","tool":"y","arguments":{},"result":{"content":[{"text":"ok"}]}}`, "mcp__x__y", proto.ToolKindOther},
 		{`{"id":"d","type":"fileChange","changes":[{"path":"file","kind":{"type":"delete"}}]}`, "apply_patch", proto.ToolKindDelete},
 	} {
@@ -157,7 +157,7 @@ func TestCodexItems(t *testing.T) {
 	if entries := plan.outputs[0].(Event).Body.(*proto.EventPlanUpdated).Entries; len(entries) != 2 || entries[0].Status != proto.PlanStatusInProgress || entries[1].Status != proto.PlanStatusCompleted {
 		t.Fatal(entries)
 	}
-	usage := c.line(`{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}}}`).outputs[0].(Event).Body.(*proto.EventUsage)
+	usage := c.line(`{"method":"thread/tokenUsage/updated","params":{"threadId":"t","tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}}}`).outputs[0].(Event).Body.(*proto.EventUsage)
 	if usage.TokensIn != 120 || *usage.CacheRead != 90 || usage.CacheWrite != nil {
 		t.Fatal(usage)
 	}
@@ -177,25 +177,25 @@ func TestCodexRetries(t *testing.T) {
 		{"other", "server is currently overloaded", Overloaded}, {obj{"httpConnectionFailed": obj{}}, "model is overloaded", Overloaded}, {"other", "noise, url: server overloaded", RetryOther},
 	} {
 		p := obj{"turnId": "wrong", "willRetry": true, "error": obj{"codexErrorInfo": tc.info, "additionalDetails": tc.details}}
-		if len(c.notification("error", p)) != 0 {
+		if len(c.notification("error", p).outputs) != 0 {
 			t.Fatal("wrong turn")
 		}
 		p["turnId"] = "u"
-		if o := c.notification("error", p); len(o) != 1 || o[0] != tc.want {
+		if o := c.notification("error", p).outputs; len(o) != 1 || o[0] != tc.want {
 			t.Fatal(o)
 		}
 	}
-	if out := c.notification("turn/completed", obj{"turn": obj{"status": "completed"}}); out[0] != RetryFinished {
+	if out := c.notification("turn/completed", obj{"turn": obj{"status": "completed"}}).outputs; out[0] != RetryFinished {
 		t.Fatal(out)
 	}
 	for _, cause := range []string{"serverOverloaded", "usageLimitExceeded"} {
 		c.line(`{"method":"turn/started","params":{"turn":{"id":"u"}}}`)
 		c.line(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":110,"windowDurationMins":300,"resetsAt":120},"secondary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":180}}}}`)
 		err := obj{"codexErrorInfo": cause, "message": "failure"}
-		if out := c.notification("error", obj{"turnId": "u", "error": err}); len(out) > 0 {
+		if out := c.notification("error", obj{"turnId": "u", "error": err}).outputs; len(out) > 0 {
 			t.Fatal(out)
 		}
-		out := c.notification("turn/completed", obj{"turn": obj{"status": "failed", "error": err}})
+		out := c.notification("turn/completed", obj{"turn": obj{"status": "failed", "error": err}}).outputs
 		if len(out) != 3 {
 			t.Fatal(out)
 		}
