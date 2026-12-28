@@ -49,8 +49,10 @@ const calinBytes = (use: SystemMemory) => use.server_bytes + (use.children_bytes
 
 /** The whole machine's memory; `undefined` where the server could not read it. */
 function machineOf(use: SystemMemory) {
-  const { machine_used_bytes: used, machine_total_bytes: total } = use;
-  if (used === null || total === null || total === 0) return undefined;
+  // An older server leaves the machine's fields out.
+  const used = use.machine_used_bytes ?? undefined;
+  const total = use.machine_total_bytes ?? undefined;
+  if (used === undefined || total === undefined || total === 0) return undefined;
   return { used, total, percent: `${Math.round((used / total) * 100)}%` };
 }
 
@@ -61,7 +63,8 @@ export function memoryPercent(use: SystemMemory): string | undefined {
 
 /** `23%`; `undefined` where the server could not read it. */
 export function cpuText(use: SystemMemory): string | undefined {
-  return use.cpu_percent === null ? undefined : `${use.cpu_percent}%`;
+  const percent = use.cpu_percent ?? undefined;
+  return percent === undefined ? undefined : `${percent}%`;
 }
 
 /**
