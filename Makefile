@@ -128,7 +128,8 @@ go-fmt: ## format the Go server
 	cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -w .
 
 go-build: $(APP_DIST) ## build the Go server with the embedded web app
-	rsync -a --delete $(APP)/dist/ $(SERVER)/internal/server/web/dist/
+	rm -rf $(SERVER)/internal/server/web/dist
+	cp -R $(APP)/dist $(SERVER)/internal/server/web/
 	cd $(SERVER) && go build ./...
 
 go-gen: ## regenerate the JSON codec of the Go wire types
