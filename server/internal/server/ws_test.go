@@ -84,26 +84,35 @@ func (m *managed) start(prompt string) string {
 	return detail.Session.ID
 }
 
-// reviewed waits for the end of the session's turn and tells the number of its last event.
-func (m *managed) reviewed(id string) uint64 {
+// until gives the session's events after a sequence number, up to the first that last accepts.
+func (m *managed) until(id string, after uint64, last func(*proto.Event) bool) []*proto.Event {
 	m.t.Helper()
 	ctx, cancel := context.WithTimeout(m.t.Context(), patience)
 	defer cancel()
-	followed, err := m.manager.Store().Subscribe(ctx, id, 0)
+	followed, err := m.manager.Store().Subscribe(ctx, id, after)
 	check(m.t, err)
 	defer followed.Live.Close()
-	for _, e := range followed.Backlog {
-		if isReview(e) {
-			return e.Seq
+	for i, e := range followed.Backlog {
+		if last(e) {
+			return followed.Backlog[:i+1]
 		}
 	}
+	events := followed.Backlog
 	for {
 		e, err := followed.Live.Next(ctx)
 		check(m.t, err)
-		if isReview(e) {
-			return e.Seq
+		events = append(events, e)
+		if last(e) {
+			return events
 		}
 	}
+}
+
+// reviewed waits for the end of the session's turn and tells the number of its last event.
+func (m *managed) reviewed(id string) uint64 {
+	m.t.Helper()
+	events := m.until(id, 0, isReview)
+	return events[len(events)-1].Seq
 }
 
 func inOrder(t *testing.T, events []proto.Event, first uint64) {

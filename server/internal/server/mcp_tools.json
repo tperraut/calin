@@ -1,0 +1,415 @@
+{
+  "instructions": "Calin's own tools for the agent of one session. Use attach_repo to work in a repository that is not attached to the session yet, and list_repos to see which repositories exist. As the lead, call link_pull_request before delegating a PR review the user requested, or for a PR this task opened that is not linked. Use dispatch to hand an independent piece of work to a child session, cancel_child to stop at once a child of yours whose work is no longer needed, report (in a child session) to hand the result back, send_message for a note to another agent or to the user, ask_user when only the user can decide, and set_steps (as the lead) to show the user the steps of the task, and team_options for the roles, runners, models, limits and spend you choose children by. As the lead, call name_task once, first thing on your first turn, to give the task a short title. When you change how a repo installs, builds or cleans (a Makefile, package.json scripts, build configuration), call propose_repo_commands. Messages that start with [Calin] are deliveries from Calin (a report, a note, an answer), not from the user.",
+  "tools": [
+    {
+      "description": "List every git repository Calin knows on this machine: its name, whether it is already attached to your session (and at which path), and whether it can be attached. Call this when you need a repository and are not sure of its name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_repos"
+    },
+    {
+      "description": "Attach a repository to your session so that you can work in it, and get the absolute path to work in. Call this whenever the task needs a repository that is not attached yet, instead of searching the disk for a clone or cloning it yourself. It can take a while when the repository has a setup command.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "write (the default): a private git worktree on this session's branch, which you may edit. read: the user's own checkout, for reading only. A repository attached read can be attached again with write when you need to edit it.",
+            "enum": [
+              "write",
+              "read"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The repository's name, as list_repos shows it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "attach_repo"
+    },
+    {
+      "description": "Only the task's lead can link a pull request to the root session. Use it when the user explicitly asks for a review, or for a pull request this task opened that Calin did not link by itself. Give either url or both repo and number. The base repo must be in the catalog. Repeating the call keeps the existing link. Nothing changes on GitHub.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "maximum": 4294967295,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Base repo name from list_repos or GitHub owner/repo.",
+            "type": "string"
+          },
+          "url": {
+            "description": "https://github.com/owner/repo/pull/123",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "link_pull_request"
+    },
+    {
+      "description": "Start a child session: another agent that works on its own, with a fresh context, on its own branch of each repository it is given (the branch starts at your current commit there). Use it for an independent piece of work that can proceed in parallel with yours, or that needs a fresh context. The child knows nothing of this conversation, so the brief must stand on its own. It returns the child's id at once; the child's report is delivered to you later as a message, in your turn or as the start of the next, so after dispatching finish what you can do yourself and end your turn instead of waiting or polling. How many children run at a time, and which roles may dispatch, is in Your team in your system prompt. Uncommitted changes in your worktree are not given to the child: commit first if it needs them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "description": "Everything the child needs to do the work without asking: the goal, the files or areas involved, constraints, what done looks like, and what to report back.",
+            "type": "string"
+          },
+          "effort": {
+            "description": "How hard the child thinks: more effort for hard design or review, less for mechanical work. Yours when omitted and the runner is yours, else that runner's default.",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "The model the child runs on. Yours when omitted and the runner is yours, else that runner's default.",
+            "type": "string"
+          },
+          "repos": {
+            "description": "Names of the repositories to give the child: a subset of the repositories attached to your session in write mode. All of those when omitted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "The child's role from Calin's settings, for example `coder`, `reviewer` or `tester`: it gives the child the role's instructions, and its runner, model and effort unless you name them here. An unknown role is refused with the list of roles.",
+            "type": "string"
+          },
+          "runner": {
+            "description": "The agent CLI the child runs on, for example `claude` or `codex`, to have another agent do or review the work. Yours when omitted.",
+            "type": "string"
+          },
+          "title": {
+            "description": "A short name for the child session, on one line. It also names the child's branch.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "brief"
+        ],
+        "type": "object"
+      },
+      "name": "dispatch"
+    },
+    {
+      "description": "Cancel, at once, a child session you dispatched that is still at work: its agent stops, so do the sessions it dispatched that are still at work, and its report (cancelled, with its branch names) is delivered to you like any child's. What it committed stays on its branch. Use it when the child's work is no longer needed or went the wrong way; to change what a child does, send it a note instead. Refused for a child that already came to rest or is over, and for any session you did not dispatch yourself.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "description": "The child's id, as dispatch returned it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "type": "object"
+      },
+      "name": "cancel_child"
+    },
+    {
+      "description": "Send a note, or a question, to another participant: `parent` (the agent that dispatched this session, when it is a child session), the id of any other session of your team (a child you dispatched, a sibling dispatched by the same parent, or the root session), or `user`. A message to an agent is delivered as its next input and may start a turn there; with `question` it is marked as a question, which that agent answers with send_message to you. A note to the user only shows in the transcript and does not wait for an answer: use ask_user to ask the user. A child's final result goes through report, not through this.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "description": "True for a question to another agent, which it answers with send_message. Not for `user`.",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "The note or the question.",
+            "type": "string"
+          },
+          "to": {
+            "description": "`parent`, `user`, or the id of a session of your team (as dispatch returned it, or as a message from it names it).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "send_message"
+    },
+    {
+      "description": "In a child session only: hand your result to the agent that dispatched you. Call it once when your work is done or you cannot go on, with what you did, what you verified and what is left open, then end your turn. Commit your work first: the report is delivered with your branch names, and only commits can be merged from them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "description": "The result, written for an agent that has not seen your work.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "name": "report"
+    },
+    {
+      "description": "Ask the user a question when you are blocked on a decision only they can make: a choice between real alternatives, something only they know, or their consent to something that cannot be undone. The session waits for them. The tool returns at once and you must then end your turn: the answer arrives as your next message. One question at a time. Do not use it for what you can find out or decide yourself.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "description": "Suggested answers, when there are natural choices. The user may still answer in their own words.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "description": "The question, with what the user needs to know to answer it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "type": "object"
+      },
+      "name": "ask_user"
+    },
+    {
+      "description": "As the lead of the task (not in a child session): declare its steps, so the user sees where the work stands. Call it once you have a plan, then again whenever a step starts, ends, fails or waits on the user. Always send the whole list, in order; a step keeps its timing as long as its title stays the same. Include todos for the work in each active step. Keep each id stable within its step and reuse it only for the same action. Set done for agent items. Only the user checks manual items. If manual items block a step, mark them blocking, set the step to needs_user and wait for Calin to resume you. Calin refuses to mark all steps done while any team session is still at work and names the sessions that are still working.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "description": "Optional: what is happening or what went wrong, in a sentence or two.",
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "pending",
+                    "running",
+                    "done",
+                    "failed",
+                    "needs_user"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "One short line, for example `Implement the export route`.",
+                  "type": "string"
+                },
+                "todos": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "done": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "agent",
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "text",
+                          "done"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "blocking": {
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "manual",
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "text",
+                          "blocking"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "title",
+                "state"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "name": "set_steps"
+    },
+    {
+      "description": "Read up to 4096 bytes of a saved workflow check from this session. Use the id in its preview and a byte offset. Stop when the next offset equals the total.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "offset"
+        ],
+        "type": "object"
+      },
+      "name": "read_check_output"
+    },
+    {
+      "description": "What you choose a child by, as it is now: each role with its description and hint, each runner with its models and current limits, and what each session of your team has spent so far and where it stands. Call it before a round of dispatches when limits or spend matter; your system prompt has the same list as it was when you started.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "team_options"
+    },
+    {
+      "description": "Respond to a context suggestion for yourself or a descendant. Compact only when safe to summarize older messages. Calin waits for the turn to finish. Defer keeps the choice open. Decline dismisses this suggestion.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "compact",
+              "defer",
+              "decline"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Session id from the suggestion.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "name": "decide_compaction"
+    },
+    {
+      "description": "As the lead of the task (not in a child session): give the task the short title the user sees in lists and tabs. Call it once, first thing on your first turn, with a summary of what the user asked for. A title the user chose, or the title of the task's issue, is kept as it is.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "description": "One line of at most 60 characters that says what the task is, for example `Export invoices as CSV`. No final period.",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "name_task"
+    },
+    {
+      "description": "Propose new commands for a repository: `setup` (run in each new worktree before the agent starts), `checks` (validate a change) or `clean` (run in a worktree when its task is archived, before Calin deletes its build folders). Call it when you change how the repository installs, builds or cleans, for example its Makefile, its package.json scripts or its build configuration. Nothing is changed: the user sees the proposal in Calin's Settings and accepts or rejects it. A `clean` must delete only what a build or an install makes again, never a tracked file. Give only the commands you propose to change; an empty string or list proposes removing one.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "description": "Shell commands, one line each, run in order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "clean": {
+            "description": "One shell command, one line.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, in a sentence or two, for the user who decides.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "The repository's name, as list_repos shows it.",
+            "type": "string"
+          },
+          "setup": {
+            "description": "One shell command, one line.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "name": "propose_repo_commands"
+    }
+  ]
+}

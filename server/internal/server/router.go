@@ -27,15 +27,16 @@ const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
 
 type Config struct {
-	SetToolEndpoint func(string)
-	GcloudBin       string
-	Home            string
-	Lookup          func(string) (string, bool)
-	Dev             bool
-	Clock           auth.Clock
-	Assets          fs.FS
-	Health          func(context.Context) proto.Health
-	Manager         *manager.Manager
+	GcloudBin string
+	Home      string
+	Lookup    func(string) (string, bool)
+	Dev       bool
+	Clock     auth.Clock
+	Assets    fs.FS
+	Health    func(context.Context) proto.Health
+	// Version is what the tool endpoint calls itself in its handshake.
+	Version string
+	Manager *manager.Manager
 	// Shell is the program of every terminal and its arguments; empty: the user's own shell.
 	Shell []string
 }
@@ -45,26 +46,26 @@ type App struct {
 	shutdown context.CancelFunc
 	uploads  chan struct{}
 	sites
-	revoked         revocations
-	setToolEndpoint func(string)
-	listeners       []*privateListener
-	cloud           gcloud
-	push            *notifications
-	viewers         viewers
-	terminals       terminals
-	shell           []string
-	sockets         sync.WaitGroup
-	routes          []route
-	confirmations   *auth.Confirmations
-	attempts        *auth.FailureLimiter
-	assets          fs.FS
-	health          func(context.Context) proto.Health
-	manager         *manager.Manager
-	memory          memoryCache
-	cookies         auth.Cookies
-	store           *auth.Store
-	oidc            *auth.OIDCClient
-	browsers        *auth.PairedBrowsers
+	revoked       revocations
+	listeners     []*privateListener
+	cloud         gcloud
+	push          *notifications
+	viewers       viewers
+	terminals     terminals
+	shell         []string
+	sockets       sync.WaitGroup
+	routes        []route
+	confirmations *auth.Confirmations
+	attempts      *auth.FailureLimiter
+	assets        fs.FS
+	health        func(context.Context) proto.Health
+	version       string
+	manager       *manager.Manager
+	memory        memoryCache
+	cookies       auth.Cookies
+	store         *auth.Store
+	oidc          *auth.OIDCClient
+	browsers      *auth.PairedBrowsers
 }
 
 func New(c Config) (*App, error) {
@@ -84,9 +85,8 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, manager: c.Manager, shell: c.Shell}
+	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, version: c.Version, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
-	a.setToolEndpoint = c.SetToolEndpoint
 	if mode.Private != nil {
 		for _, addr := range mode.Private.ListenAddrs() {
 			a.listeners = append(a.listeners, &privateListener{addr: addr})
@@ -338,7 +338,7 @@ func (r *request) route(path string) *route {
 func (r *request) authorize(level access, privateListener bool) response {
 	if level == tool {
 		if !r.directLoopback(privateListener) {
-			return failure(404, "unknown tool endpoint")
+			return noToolEndpoint()
 		}
 		return response{}
 	}

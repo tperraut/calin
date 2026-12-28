@@ -78,17 +78,25 @@ func jsonMediaType(raw string) bool {
 	return ok && (subtype == "json" || len(subtype) > len("+json") && strings.HasSuffix(subtype, "+json"))
 }
 
+func readBody(r *http.Request, refuse func(code int, message string) response) ([]byte, response) {
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, defaultBodyLimit))
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return nil, refuse(413, "Failed to buffer the request body: length limit exceeded")
+	}
+	if err != nil {
+		return nil, refuse(400, "Failed to buffer the request body: "+err.Error())
+	}
+	return body, response{}
+}
+
 func readJSON[T any](r *http.Request) (T, response) {
 	var zero T
 	if !jsonMediaType(r.Header.Get("Content-Type")) {
 		return zero, failure(400, "Expected request with `Content-Type: application/json`")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, defaultBodyLimit))
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return zero, failure(413, "Failed to buffer the request body: length limit exceeded")
-	}
-	if err != nil {
-		return zero, failure(400, "Failed to buffer the request body: "+err.Error())
+	body, bad := readBody(r, failure)
+	if bad.code != 0 {
+		return zero, bad
 	}
 	v, err := proto.Unmarshal[T](body)
 	if err == nil {

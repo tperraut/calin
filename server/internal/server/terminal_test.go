@@ -109,8 +109,7 @@ func (m *managed) clone(name string) string {
 // withRepo starts a session with one worktree and waits for the end of its turn.
 func (m *managed) withRepo() *proto.SessionDetail {
 	m.t.Helper()
-	repo, err := m.manager.RegisterRepo(m.t.Context(), proto.RegisterRepoRequest{Path: m.clone("api")})
-	check(m.t, err)
+	repo := m.register("api")
 	mode := proto.PermissionModeAutonomous
 	created, err := m.manager.CreateSession(m.t.Context(), proto.CreateSessionRequest{
 		Prompt: "terminal", PermissionMode: &mode, Repos: []proto.AttachRepoRequest{{RepoID: repo.ID}},

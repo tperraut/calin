@@ -46,7 +46,7 @@ func (m *Manager) AgentLinkPullRequest(ctx context.Context, agent core.AgentRef,
 		return proto.WorkLink{}, conflict("the lead is no longer running")
 	}
 	name, number := target.Repo, target.Number
-	if target.URL != "" {
+	if target.URL != "" || target == (ReviewTarget{}) {
 		kind, slug, n, ok := git.ParseWorkURL(strings.TrimSpace(target.URL))
 		if !ok || kind != proto.WorkKindPullRequest || name != "" || number != 0 {
 			return proto.WorkLink{}, invalid("Use https://github.com/owner/repo/pull/number for the pull request URL.")
