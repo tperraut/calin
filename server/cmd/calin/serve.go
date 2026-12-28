@@ -15,6 +15,7 @@ import (
 	"calin/internal/auth"
 	"calin/internal/core"
 	"calin/internal/server"
+	"calin/internal/text"
 )
 
 const (
@@ -136,7 +137,7 @@ func idleHandoff(value string, dryRun bool) *handoff {
 func parseBind(bind, example string) (netip.AddrPort, error) {
 	var addr netip.AddrPort
 	if port, ok := strings.CutPrefix(bind, "localhost:"); ok {
-		n, err := parsePort(port)
+		n, err := text.Uint16(port)
 		if err != nil {
 			return addr, caused{"invalid port in --bind " + bind, err}
 		}
@@ -158,8 +159,8 @@ func parseBind(bind, example string) (netip.AddrPort, error) {
 }
 
 // socketAddr accepts what Rust's SocketAddr parses: the zone of an IPv6 address is a number.
-func socketAddr(text string) (netip.AddrPort, error) {
-	addr, err := netip.ParseAddrPort(text)
+func socketAddr(bind string) (netip.AddrPort, error) {
+	addr, err := netip.ParseAddrPort(bind)
 	if zone := addr.Addr().Zone(); err == nil && zone != "" {
 		_, err = strconv.ParseUint(zone, 10, 32)
 	}
@@ -167,27 +168,6 @@ func socketAddr(text string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, errors.New("invalid socket address syntax")
 	}
 	return addr, nil
-}
-
-// parsePort answers with the texts of Rust's u16 parser, which accepts a leading "+".
-func parsePort(text string) (uint16, error) {
-	if text == "" {
-		return 0, errors.New("cannot parse integer from empty string")
-	}
-	digits := text
-	if len(text) > 1 {
-		digits = strings.TrimPrefix(text, "+")
-	}
-	n := 0
-	for _, c := range []byte(digits) {
-		if c < '0' || c > '9' {
-			return 0, errors.New("invalid digit found in string")
-		}
-		if n = n*10 + int(c-'0'); n > 65535 {
-			return 0, errors.New("number too large to fit in target type")
-		}
-	}
-	return uint16(n), nil
 }
 
 // readMode reads the mode with the development switch applied. Every problem is in the error,

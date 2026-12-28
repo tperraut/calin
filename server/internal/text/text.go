@@ -126,3 +126,24 @@ func LogSafe(s string, limit int) string {
 	}
 	return out.String()
 }
+
+// Uint16 reads a number with the texts of Rust's parser, which accepts a leading "+".
+func Uint16(s string) (uint16, error) {
+	if s == "" {
+		return 0, errors.New("cannot parse integer from empty string")
+	}
+	digits := s
+	if len(s) > 1 {
+		digits = strings.TrimPrefix(s, "+")
+	}
+	n := 0
+	for _, c := range []byte(digits) {
+		if c < '0' || c > '9' {
+			return 0, errors.New("invalid digit found in string")
+		}
+		if n = n*10 + int(c-'0'); n > 65535 {
+			return 0, errors.New("number too large to fit in target type")
+		}
+	}
+	return uint16(n), nil
+}

@@ -53,7 +53,7 @@ func manage(t *testing.T, with managedOptions) *managed {
 	c.Manager, err = manager.Start(context.Background(), s, agents.NewRegistry(t.Context(), with.registry), settings)
 	check(t, err)
 	t.Cleanup(c.Manager.Shutdown)
-	c.GcloudBin = "/nonexistent/calin/gcloud"
+	c.GcloudBin, c.Shell = "/nonexistent/calin/gcloud", []string{"/bin/sh"}
 	if with.app != nil {
 		with.app(&c)
 	}

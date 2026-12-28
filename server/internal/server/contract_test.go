@@ -15,7 +15,7 @@ var (
 )
 
 // Modules of the Rust server whose routes are not all in Go yet.
-var unported = []string{"api", "home", "integrations", "work", "term", "ws", "mcp"}
+var unported = []string{"api", "home", "integrations", "work", "mcp"}
 
 func TestRouteContract(t *testing.T) {
 	data, err := os.ReadFile("../../../crates/calin-server/src/lib.rs")

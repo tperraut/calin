@@ -36,6 +36,8 @@ type Config struct {
 	Assets          fs.FS
 	Health          func(context.Context) proto.Health
 	Manager         *manager.Manager
+	// Shell is the program of every terminal and its arguments; empty: the user's own shell.
+	Shell []string
 }
 
 type App struct {
@@ -49,6 +51,8 @@ type App struct {
 	cloud           gcloud
 	push            *notifications
 	viewers         viewers
+	terminals       terminals
+	shell           []string
 	sockets         sync.WaitGroup
 	routes          []route
 	confirmations   *auth.Confirmations
@@ -80,7 +84,7 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, manager: c.Manager}
+	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
 	a.setToolEndpoint = c.SetToolEndpoint
 	if mode.Private != nil {
@@ -108,6 +112,9 @@ func New(c Config) (*App, error) {
 	}
 	a.closing, a.shutdown = context.WithCancel(context.Background())
 	a.uploads = make(chan struct{}, 4)
+	if a.manager != nil {
+		a.manager.SetTerminalCheck(a.terminals.sessionHasOpen)
+	}
 	return a, nil
 }
 
