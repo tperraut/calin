@@ -4,7 +4,6 @@
 
 use std::io;
 use std::process::Command;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use calin_term::processes;
@@ -86,7 +85,7 @@ pub(crate) fn memory() -> io::Result<MachineMemory> {
 
 /// The time all cores spent since the start of the machine, in ticks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct CpuTimes {
+pub(crate) struct CpuTimes {
     busy: u64,
     total: u64,
 }
@@ -143,18 +142,16 @@ fn cpu_times() -> io::Result<CpuTimes> {
     parse_stat(&std::fs::read_to_string("/proc/stat")?).ok_or_else(|| unreadable("/proc/stat"))
 }
 
-static LAST_SAMPLE: Mutex<Option<(Instant, CpuTimes)>> = Mutex::new(None);
+/// The processor times of an earlier read, which the next one measures from.
+pub(crate) type CpuSample = Option<(Instant, CpuTimes)>;
 
-/// How busy the cores are, all together, from 0 to 100: since the last call
-/// when it is recent, else over [`FIRST_SAMPLE`].
-pub(crate) fn cpu_percent() -> io::Result<Option<u8>> {
+/// How busy the cores are, all together, from 0 to 100: since `last` when it
+/// is recent, else over [`FIRST_SAMPLE`]. Leaves its own sample in `last`.
+pub(crate) fn cpu_percent(last: &mut CpuSample) -> io::Result<Option<u8>> {
     if !cfg!(target_os = "linux") {
         let cores = std::thread::available_parallelism()?.get();
         return Ok(Some(parse_ps_cpu(&processes::ps("%cpu=")?, cores)));
     }
-    let mut last = LAST_SAMPLE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let before = match *last {
         Some((at, times)) if at.elapsed() < SAMPLE_MAX_AGE => times,
         _ => {
@@ -238,6 +235,10 @@ mod tests {
     fn this_machine_can_be_read() {
         let memory = memory().unwrap();
         assert!(memory.used_bytes > 0 && memory.used_bytes < memory.total_bytes);
-        assert!(cpu_percent().unwrap().is_some_and(|percent| percent <= 100));
+        assert!(
+            cpu_percent(&mut None)
+                .unwrap()
+                .is_some_and(|percent| percent <= 100)
+        );
     }
 }

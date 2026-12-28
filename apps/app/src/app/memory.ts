@@ -69,8 +69,8 @@ export function cpuText(use: SystemMemory): string | undefined {
 
 /**
  * Calin's memory, the machine's memory in use and all it has, then the share in use:
- * `6.7 GB / 10.0 GB / 46.8 GB (21%)`. `short` writes a unit they share once:
- * `6.7 / 10.0 / 46.8 GB (21%)`. Calin's alone where the machine's is not known.
+ * `6.7 GB / 10.0 GB / 46.8 GB (21%)`. `short` drops a unit that the next
+ * size repeats: `6.7 / 10.0 / 46.8 GB (21%)`. Calin's alone where the machine's is not known.
  */
 export function memoryText(use: SystemMemory, short: boolean): string {
   const machine = machineOf(use);
@@ -78,10 +78,9 @@ export function memoryText(use: SystemMemory, short: boolean): string {
   const sizes = [calinBytes(use), machine.used, machine.total].map((bytes) =>
     sizeParts(bytes, true),
   );
-  const unitOnce = short && sizes.every((size) => size.unit === sizes[0].unit);
   const text = sizes
     .map((size, at) =>
-      unitOnce && at < sizes.length - 1 ? size.value : `${size.value} ${size.unit}`,
+      short && size.unit === sizes[at + 1]?.unit ? size.value : `${size.value} ${size.unit}`,
     )
     .join(" / ");
   return `${text} (${machine.percent})`;
