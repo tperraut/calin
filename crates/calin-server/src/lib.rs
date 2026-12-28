@@ -12,6 +12,7 @@ mod guard;
 mod headers;
 mod home;
 mod integrations;
+mod machine;
 mod mcp;
 mod memory;
 mod notify;
