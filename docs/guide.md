@@ -125,6 +125,15 @@ to **Settings → Home repo catalog**:
 3. **Commit.** Nothing above commits. While `.calin/repos.yaml` has uncommitted changes, Settings
    says so beside **Commit**, which commits that file alone as `chore(home): add repos`.
 
+**A repo's base.** The base is the repo's default branch: new tasks start from it, and pull requests
+and comparisons target it. Calin reads it from your clone, which does not notice when the default
+branch changes on GitHub. In **Settings → Projects and repos**, the pencil in the **Base** column
+opens two ways to correct it, for any repo with a clone. **Refresh from GitHub** takes the default
+branch GitHub has now, and replaces a branch you chose by hand. Or pick a branch and **Save base**:
+the list holds the branches of `origin` your clone has already fetched. Both change Calin's clone,
+never GitHub, and nothing refreshes the base by itself. A clone with no `origin` remote uses the
+branch it has checked out.
+
 **A repo's commands.** In **Settings → Projects and repos**, **Edit** beside a repo the home repo
 declares opens its **Set-up** (run in each new worktree), **Checks** (one per line) and **Clean**
 (run in a worktree when its task is archived, before its build folders are freed). **Save
@@ -372,9 +381,15 @@ Each repo is attached in one of three modes:
 
 | Mode | In the web app | What the agent works in |
 | --- | --- | --- |
-| `write` | Worktree | A new git worktree on the session's own branch, inside the session folder. The default for every repo except the home repo. |
+| `write` | Worktree | A new git worktree on the session's own branch, inside the repo's `.worktrees/` folder, started from the repo's default branch. The default for every repo except the home repo. |
 | `read` | Read only | The clone itself; edits are refused. |
 | `live` | Edit in place | The clone itself, edited on whatever branch it is on. The default for the home repo. |
+
+A new worktree starts at `origin`'s default branch as your clone last fetched it, whatever branch
+the clone has checked out. When your local copy of that branch has all of those commits and more,
+it starts from the local one, so work you did not push is included. Nothing is fetched when a task
+starts. A child session starts from its parent's commit instead, and a session on a pull request
+from that pull request's branch.
 
 The new-session form is the home page: the prompt, then a row of pills, each of which opens its
 choice: **Repos** (the repo picker), **Issues**, **Workflow**, **Runner**, **Model** and
