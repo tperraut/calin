@@ -52,6 +52,16 @@ type Process struct {
 // Start starts cmd, whose streams that are not in pipes must be nil or an [os.File]. A cmd that
 // asks for a session of its own (a terminal) leads its group that way.
 func Start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
+	return start(cmd, pipes, nil)
+}
+
+// StartSession keeps the session leader unreaped until waitAndSweep returns, so its PID cannot be reused during cleanup.
+func StartSession(cmd *exec.Cmd, waitAndSweep func(int)) (*Process, error) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	return start(cmd, 0, waitAndSweep)
+}
+
+func start(cmd *exec.Cmd, pipes Pipes, waitAndSweep func(int)) (*Process, error) {
 	p := &Process{exited: make(chan struct{})}
 	theirs, err := p.connect(cmd, pipes)
 	defer closeAll(theirs)
@@ -74,7 +84,7 @@ func Start(cmd *exec.Cmd, pipes Pipes) (*Process, error) {
 		return nil, err
 	}
 	p.leader = cmd.Process
-	go p.reap()
+	go p.reap(waitAndSweep)
 	return p, nil
 }
 
@@ -108,7 +118,10 @@ func (p *Process) connect(cmd *exec.Cmd, pipes Pipes) (theirs []*os.File, err er
 	return theirs, err
 }
 
-func (p *Process) reap() {
+func (p *Process) reap(waitAndSweep func(int)) {
+	if waitAndSweep != nil {
+		waitAndSweep(p.PID())
+	}
 	defer close(p.exited)
 	state, err := p.leader.Wait()
 	if err != nil {
