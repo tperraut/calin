@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// decode is content as text; false when it is binary: a NUL byte or invalid UTF-8.
 func decode(content []byte) (string, bool) {
 	if bytes.IndexByte(content, 0) >= 0 || !utf8.Valid(content) {
 		return "", false
@@ -17,14 +16,11 @@ func decode(content []byte) (string, bool) {
 	return string(content), true
 }
 
-// hash is the lowercase hex SHA-256.
 func hash(content []byte) string {
 	sum := sha256.Sum256(content)
 	return hex.EncodeToString(sum[:])
 }
 
-// readCapped is all that reader holds; false when that is more than limit bytes. It never holds
-// more than the limit in memory.
 func readCapped(reader io.Reader, limit uint64) ([]byte, bool, error) {
 	content, err := io.ReadAll(io.LimitReader(reader, int64(min(limit, math.MaxInt64-1))+1))
 	if err != nil {
@@ -36,12 +32,9 @@ func readCapped(reader io.Reader, limit uint64) ([]byte, bool, error) {
 	return content, true, nil
 }
 
-// hashed is a file read once, start to end, so that size, hash and content describe the same
-// bytes even while an agent is writing the file.
 type hashed struct {
 	content []byte
 
-	// fits is false when the file is larger than the limit; content is nil then.
 	fits bool
 	size uint64
 	hash string

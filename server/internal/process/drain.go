@@ -87,7 +87,6 @@ func (t *Tail) Add(chunk []byte) {
 	defer t.mu.Unlock()
 	t.total += len(chunk)
 	t.bytes = append(t.bytes, chunk...)
-	// Twice the limit before trimming, so that a long output is not shifted on every chunk.
 	if len(t.bytes) > 2*t.limit {
 		t.bytes = append(t.bytes[:0], t.bytes[len(t.bytes)-t.limit:]...)
 	}

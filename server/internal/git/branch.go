@@ -69,7 +69,6 @@ func lowerAlphanumeric(r rune) (byte, bool) {
 	return 0, false
 }
 
-// idLetters is the id's letters and digits, lowercased.
 func idLetters(sessionID string) string {
 	var letters []byte
 	for _, r := range sessionID {

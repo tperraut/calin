@@ -11,8 +11,6 @@ import (
 func TestMessageNeverCarriesTheCredentialsOfARemoteAddress(t *testing.T) {
 	said := pullMessage("fatal: unable to access 'https://me:s3cret-token@example.com/me/home.git/': 403\n" +
 		"remote: see ssh://git@example.com/me/home.git and mail me@example.com")
-	// A user name alone is no secret, but it goes with the rest of the user info. An address that
-	// is not a URL is left alone.
 	equal(t, said, "fatal: unable to access 'https://example.com/me/home.git/': 403\n"+
 		"remote: see ssh://example.com/me/home.git and mail me@example.com")
 }
@@ -24,8 +22,6 @@ func TestLongMessageIsCutToAFewLines(t *testing.T) {
 	equal(t, utf8.RuneCountInString(pullMessage(strings.Repeat("é", 5000))), pullMessageChars+1)
 }
 
-// homes is a bare remote, the home repo cloned from it, and a second clone that plays another
-// machine.
 type homes struct {
 	t           *testing.T
 	sandbox     sandbox
@@ -40,7 +36,6 @@ func newHomes(t *testing.T) homes {
 	return homes{t, s, s.clone(remote, "home"), s.clone(remote, "other")}
 }
 
-// publish makes a commit on the other machine and pushes it.
 func (h homes) publish(file, content string) string {
 	h.t.Helper()
 	write(h.t, h.other, file, content)
@@ -105,7 +100,6 @@ func TestLocalCommitsAreReplayedOnTheRemoteOnes(t *testing.T) {
 	equal(t, h.pull(), PullOutcome{Kind: Pulled, Head: h.head(), Moved: true})
 	equal(t, read(t, h.home, "local.txt"), "l\n")
 	equal(t, read(t, h.home, "remote.txt"), "r\n")
-	// A rebase, not a merge: the history stays a line.
 	equal(t, git(t, h.home, "log", "--merges", "--format=%h"), "")
 	equal(t, git(t, h.home, "log", "--format=%s", "-3"), "local\nremote: remote.txt\ninitial")
 }
@@ -125,7 +119,6 @@ func TestConflictingLocalCommitAbortsAndLeavesTheCheckoutAsItWas(t *testing.T) {
 	isTrue(t, !outcome.Moved)
 	equal(t, outcome.Head, before)
 	equal(t, read(t, h.home, "README.md"), "# local\n")
-	// The staged change that was set aside came back too.
 	equal(t, git(t, h.home, "status", "--short"), "A  dirty.txt")
 	equal(t, h.stashes(), "")
 	isTrue(t, !must(rebaseInProgress(t.Context(), h.home))(t))
@@ -139,12 +132,10 @@ func TestConflictingUncommittedChangeIsKeptInTheStashAndSaidSo(t *testing.T) {
 	outcome := h.pull()
 	equal(t, outcome.Kind, PullConflict)
 	contains(t, outcome.Message, "stash")
-	// The pull itself went through.
 	isTrue(t, outcome.Moved)
 	equal(t, h.stashes(), "stash@{0}")
 	equal(t, git(t, h.home, "show", "stash@{0}:README.md"), "# mine")
 
-	// The next attempt leaves the unresolved files alone and says so.
 	again := h.pull()
 	equal(t, again.Kind, PullConflict)
 	isTrue(t, !again.Moved)
@@ -171,7 +162,6 @@ func TestWorkTheUserStartedIsLeftAlone(t *testing.T) {
 	h := newHomes(t)
 	h.commitLocally("README.md", "# local\n")
 	h.publish("README.md", "# remote\n")
-	// A merge of the user's own that stopped on a conflict.
 	isTrue(t, !gitOK(h.home, "pull", "--no-rebase", "--no-edit"))
 	equal(t, h.pull(), PullOutcome{Kind: NothingToPull, Message: "a merge is in progress here", Head: h.head()})
 	isTrue(t, must(gitPathExists(t.Context(), h.home, "MERGE_HEAD"))(t))
@@ -212,7 +202,6 @@ func TestRemoteThatNeverAnswersIsCutOffAtTheLimit(t *testing.T) {
 	silent.expectGone(t)
 }
 
-// Whoever asked for the pull may leave while a rebase is under way: it is still undone.
 func TestRebaseOfACancelledPullIsAborted(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
@@ -220,7 +209,6 @@ func TestRebaseOfACancelledPullIsAborted(t *testing.T) {
 	before := h.head()
 	h.publish("remote.txt", "r\n")
 	mkdir(t, h.home+"/.git/hooks")
-	// Runs for each commit the rebase replays.
 	hook := newHanging(t, h.home+"/.git/hooks/prepare-commit-msg")
 	git(t, h.home, "config", "rebase.forceRebase", "true")
 	git(t, h.home, "config", "pull.rebase", "merges")

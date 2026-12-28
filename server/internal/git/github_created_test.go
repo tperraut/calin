@@ -17,7 +17,6 @@ const (
 		"Warning: 1 uncommitted change\n" + aPull + "\n"
 )
 
-// creates checks the addresses of what command created, given what it printed.
 func creates(t *testing.T, command, output string, urls ...string) {
 	t.Helper()
 	found := mapped(CreatedByCommand(command, output), func(item CreatedItem) string { return item.URL })
@@ -154,9 +153,7 @@ func TestAddressMayHaveSpacesAndACarriageReturnAroundIt(t *testing.T) {
 }
 
 func TestTheLastAddressOfTheKindIsTheOneMade(t *testing.T) {
-	// Something printed an older pull request before `gh` printed the new one.
 	creates(t, "gh pr create", "https://github.com/acme/api/pull/3\n"+aPull+"\n", aPull)
-	// An issue's address is no pull request's.
 	const mixed = anIssue + "\n" + aPull + "\n"
 	creates(t, "gh pr create", mixed, aPull)
 	creates(t, "gh issue create", mixed, anIssue)
@@ -199,7 +196,6 @@ func TestCreationThroughTheAPINeedsAPostToTheRepoAndItsAddress(t *testing.T) {
 		creates(t, command, created, aPull)
 	}
 	equal(t, createdTitle(t, "gh api repos/acme/api/pulls -f title='Fix it' -f head=x", created), "Fix it")
-	// With `--jq`, the address is the whole output.
 	creates(t, "gh api repos/acme/api/pulls -f title=T --jq .html_url", aPull+"\n", aPull)
 	creates(t, "gh api repos/acme/api/issues -f title=T",
 		`{"number":7,"html_url":"https://github.com/acme/api/issues/7"}`, anIssue)
@@ -227,7 +223,6 @@ func TestAPICreationInAnotherRepoThanItsEndpointIsNotTaken(t *testing.T) {
 }
 
 func TestJSONOutputOfACLICreationIsNotAnAddress(t *testing.T) {
-	// `gh pr create` does not print JSON: only the API call does.
 	creates(t, "gh pr create", `{"html_url":"https://github.com/acme/api/pull/12"}`)
 	creates(t, "gh api repos/acme/api/pulls -f title=T", `{"a":{"html_url":"https://github.com/acme/api/pull/12"}}`)
 }

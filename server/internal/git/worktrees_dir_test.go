@@ -14,7 +14,6 @@ func TestSessionWorktreePathNeverLeavesTheWorktreesFolder(t *testing.T) {
 	for _, bad := range []string{"", "..", ".", "../x", "a/b", "a\\b", ".hidden", "-x", "x y", "é"} {
 		isTrue(t, second(SessionWorktreePath(clone, bad)) != nil, bad)
 	}
-	// Every name a session title can give is a plain one.
 	for _, title := range []string{"../../etc", "a/b\\c", ".x", "", "  -- "} {
 		must(SessionWorktreePath(clone, SessionFolderName(title, testID)))(t)
 	}
@@ -30,11 +29,9 @@ func TestTheWorktreesFolderIsMadeOnceKeptOutOfGitAndNeverTracked(t *testing.T) {
 	repo := newSandbox(t).repo("repo")
 	path := must(SessionWorktreePath(repo, "fix-a3dwen"))(t)
 	check(t, PrepareWorktreesDir(t.Context(), repo))
-	// Idempotent: the line is written once.
 	check(t, PrepareWorktreesDir(t.Context(), repo))
 	equal(t, strings.Count(read(t, repo, ".git/info/exclude"), "/.worktrees/"), 1)
 	must(CreateWorktree(t.Context(), repo, path, "calin/fix-a3dwen", nil))(t)
-	// The main checkout does not see it, and the tracked .gitignore is untouched.
 	equal(t, git(t, repo, "status", "--porcelain", "--untracked-files=all"), "")
 	isTrue(t, !exists(repo, ".gitignore") && exists(path, ".git"))
 }
@@ -49,7 +46,6 @@ func TestWorktreesLinkCommittedInTheRepoIsRefused(t *testing.T) {
 	isTrue(t, err != nil)
 	contains(t, err.Error(), "not a folder")
 	equal(t, len(must(os.ReadDir(outside))(t)), 0)
-	// A file there is refused the same way.
 	remove(t, repo, WorktreesDir)
 	write(t, repo, WorktreesDir, "x")
 	isTrue(t, PrepareWorktreesDir(t.Context(), repo) != nil)

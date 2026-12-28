@@ -35,23 +35,19 @@ func CloneRepo(ctx context.Context, url, dest string) (CloneInfo, error) {
 		return CloneInfo{}, err
 	}
 
-	// `--`: a URL that starts with a hyphen is still a URL, not an option.
 	_, err = noSSHPrompt(writeGit(parent, "clone", "--quiet", "--", url, dest)).run(ctx)
 	var info CloneInfo
 	if err == nil {
 		info, err = InspectClone(ctx, dest)
 	}
 	if err != nil {
-		// Best effort: the failure to report is the clone's.
 		_ = os.RemoveAll(dest)
 		return CloneInfo{}, cloneError(url, err)
 	}
 	return info, nil
 }
 
-// cloneError is the error a failed clone of url reports.
 func cloneError(url string, err error) error {
-	// git's words for a local path that is no repository.
 	if refused, is := errors.AsType[*NotARepositoryError](err); is {
 		return &CommandError{"git clone " + url, refused.Reason}
 	}

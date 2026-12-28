@@ -65,7 +65,6 @@ func ListDir(ctx context.Context, dir, path string) ([]proto.TreeEntry, error) {
 		case one.IsDir():
 			entry.Kind = proto.EntryKindDir
 		default:
-			// Gone already when an agent deletes it under us; then there is no size.
 			if info, err := folder.Lstat(one.Name()); err == nil {
 				entry.Size = new(uint64(info.Size()))
 			}
@@ -84,7 +83,7 @@ func ListDir(ctx context.Context, dir, path string) ([]proto.TreeEntry, error) {
 	}
 	slices.SortFunc(entries, func(a, b proto.TreeEntry) int {
 		return cmp.Or(
-			order(a.Kind != proto.EntryKindDir, b.Kind != proto.EntryKindDir),
+			falseFirst(a.Kind != proto.EntryKindDir, b.Kind != proto.EntryKindDir),
 			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
 			strings.Compare(a.Name, b.Name),
 		)
@@ -92,8 +91,7 @@ func ListDir(ctx context.Context, dir, path string) ([]proto.TreeEntry, error) {
 	return entries, nil
 }
 
-// order puts false before true.
-func order(a, b bool) int {
+func falseFirst(a, b bool) int {
 	switch {
 	case a == b:
 		return 0
@@ -103,8 +101,6 @@ func order(a, b bool) int {
 	return 1
 }
 
-// ignoredPaths tells which of paths (relative to root) git ignores, in one process. The answer
-// repeats each ignored path exactly as it was asked.
 func ignoredPaths(ctx context.Context, root string, paths []string) (map[string]bool, error) {
 	if len(paths) == 0 {
 		return nil, nil
@@ -119,8 +115,6 @@ func ignoredPaths(ctx context.Context, root string, paths []string) (map[string]
 	case exited && code == 1:
 		return nil, nil
 	case strings.Contains(done.stderr, "is in submodule"):
-		// Git will not answer for paths inside a submodule. The listing is still worth showing,
-		// with nothing marked.
 		return nil, nil
 	default:
 		return nil, done.failure()
@@ -197,7 +191,6 @@ func requireFile(path string, info fs.FileInfo) error {
 	return nil
 }
 
-// joinFrom is path seen from dir: itself when it is absolute.
 func joinFrom(dir, path string) string {
 	if filepath.IsAbs(path) {
 		return path

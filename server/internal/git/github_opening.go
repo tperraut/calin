@@ -8,30 +8,24 @@ import (
 	"calin/internal/proto"
 )
 
-// noOpeners open no pull request: programs, and the words of a loop the lexer takes for programs.
 var noOpeners = strings.Fields(`
 	[ [[ awk basename break case cat cd continue cut date diff dirname done echo egrep esac exit
 	export false fi find for grep head jq ls mkdir printf pwd read rg sed set sleep sort tail tee
 	test touch tr true uniq wc xargs`)
 
-// ghGroups are the groups of `gh` commands that open no pull request. What is not here may be an
-// extension or an alias.
 var ghGroups = strings.Fields(
 	"auth browse config issue label project release repo run search status workflow")
 
-// gitCommands are git's own commands but `push`. What is not here may be an alias or an extension.
 var gitCommands = strings.Fields(`
 	add am apply blame branch checkout cherry-pick clean clone commit config describe diff fetch
 	for-each-ref init log ls-files ls-remote merge merge-base mv pull rebase reflog remote reset
 	restore rev-list rev-parse rm show stash status symbolic-ref tag worktree`)
 
-// Flags of `git` and of `git push` that take the next word.
 var (
 	gitValued  = []string{"-C", "-c", "--git-dir", "--work-tree"}
 	pushValued = []string{"-o", "--push-option", "--receive-pack", "--exec"}
 )
 
-// PullRequestCreation is a `gh pr create`, or the API call that does the same.
 type PullRequestCreation struct {
 	// Repository is the `owner/name` it names, lowercase.
 	Repository *string
@@ -56,7 +50,6 @@ func (c PullRequestCreation) Fits(pull MyPullRequest) bool {
 	return branch == pull.Branch && strings.EqualFold(own, owner) != pull.FromFork
 }
 
-// Opening is what a command has to do with opening a pull request.
 type Opening struct {
 	Creations []PullRequestCreation
 
@@ -68,10 +61,8 @@ type Opening struct {
 	Pushes  bool
 }
 
-// MayOpen tells whether the command can have opened a pull request.
 func (o Opening) MayOpen() bool { return o.Unknown || len(o.Creations) > 0 }
 
-// Speaks tells whether what the command printed can say something of a pull request it opened.
 func (o Opening) Speaks() bool { return o.MayOpen() || o.Pushes }
 
 // OpeningOf is what a shell command says of a pull request it may have opened without printing its
@@ -95,7 +86,6 @@ func OpeningOf(command string) Opening {
 	return opening
 }
 
-// sends tells whether a flag of `curl` makes it send something.
 func sends(arg string) bool {
 	return slices.ContainsFunc([]string{"-X", "-d", "--request", "--data", "--json"}, func(flag string) bool {
 		return strings.HasPrefix(arg, flag)
@@ -172,8 +162,6 @@ func (o *Opening) takeBranch(word string) {
 	}
 }
 
-// withoutRepository is `gh`'s arguments without `-R <repository>`, which may stand anywhere, and
-// the `owner/name` it says, lowercase, or "": the end of `[host/]owner/name` or of an address.
 func withoutRepository(args []string) (repository string, rest []string) {
 	flags := []string{"--repo", "-R"}
 	named := plainWord(flagValue(args, flags...))
@@ -194,8 +182,6 @@ func withoutRepository(args []string) (repository string, rest []string) {
 	return repository, rest
 }
 
-// pushedBranches are the branches `git push <remote> [+]<from>[:<to>]…` writes; one it deletes is
-// none.
 func pushedBranches(args []string) []string {
 	if slices.Contains(args, "--delete") || slices.Contains(args, "-d") {
 		return nil

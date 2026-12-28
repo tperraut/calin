@@ -16,10 +16,8 @@ func TestFileIsKnownByItsContentAndItsExecutableBit(t *testing.T) {
 	dir := newSandbox(t).dir("d")
 	write(t, dir, "a.txt", "one\n")
 	first := stateOf(t, dir, "a.txt")
-	// SHA-256 of "one\n".
 	const sum = "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806"
 	equal[FileState](t, first, FileRegular{SHA256: sum})
-	// Same length, same line count, other bytes.
 	write(t, dir, "a.txt", "two\n")
 	isTrue(t, stateOf(t, dir, "a.txt") != first)
 	write(t, dir, "a.txt", "one\n")

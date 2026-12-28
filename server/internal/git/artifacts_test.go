@@ -173,7 +173,6 @@ func TestTheVisitLimitNeverHidesTheFilesForTheUser(t *testing.T) {
 		writeAll(t, work, fmt.Sprintf("%d.md", n), fmt.Sprintf("app-%d/x.md", n), fmt.Sprintf("artifacts/shots/%d.png", n))
 	}
 	writeAll(t, work, "artifacts/report.md", ".archify/a/page.html")
-	// artifacts/ holds 2 entries, .archify/ and .archify/a one each.
 	equal(t, pathsForUser(findWithin(t, work, new("artifacts"), 2)),
 		[]string{".archify/a/page.html", "artifacts/report.md"})
 }
@@ -203,7 +202,6 @@ func TestLinkOrACheckoutInPlaceOfAFolderForTheUserIsNotEntered(t *testing.T) {
 	equal(t, artifactPaths(find(t, work, new("artifacts"))), []string{})
 
 	writeAll(t, other, "artifacts/.git", "artifacts/theirs.md")
-	// Named `.git`, it makes no repository of the folder around it.
 	equal(t, artifactPaths(find(t, other, new("artifacts"))), []string{})
 }
 
@@ -228,7 +226,6 @@ func TestTheWalkStopsAfterTheEntriesItMayVisit(t *testing.T) {
 	for n := range 20 {
 		writeAll(t, work, fmt.Sprintf("dir/%d.md", n))
 	}
-	// `dir` itself is the first of the five.
 	equal(t, len(findWithin(t, work, nil, 5)), 4)
 	equal(t, len(findWithin(t, work, nil, 1000)), 20)
 }

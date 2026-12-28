@@ -92,7 +92,6 @@ func TestTokenWithoutTheProjectScopeSaysWhichCommandAddsIt(t *testing.T) {
 	f.failWith("project-view", "error: your authentication token is missing required scopes [read:project]\n"+
 		"To request it, run:  gh auth refresh -s read:project")
 	reason := fails[*ConflictError](t, second(f.Project(t.Context(), acmeProject))).Why
-	// Reading needs the read scope only; changing a project needs the write scope.
 	equal(t, reason, "the GitHub token lacks the scope for GitHub projects: "+
 		"run `gh auth refresh -s read:project` on the server's machine")
 	command, ok := ScopeCommandIn(reason)
@@ -118,12 +117,10 @@ func TestTheTitleOfAProjectIsAskedAsAnOrganizationThenAsAUser(t *testing.T) {
 	equal(t, args[4:], []string{"-f", "login=acme", "-F", "number=3"})
 	equal(t, f.log(), []string{"api-graphql"})
 
-	// A user's project is read from the `user` key.
 	f = newFakeGitHub(t)
 	f.answer("api-graphql", titled("user", "Mine"))
 	equal(t, must(f.ProjectTitle(t.Context(), acmeProject))(t), "Mine")
 
-	// An owner or a project that answers `null` is no project: both kinds are tried.
 	f = newFakeGitHub(t)
 	f.answer("api-graphql", object{"data": object{"organization": nil}})
 	equal(t, fails[*ConflictError](t, second(f.ProjectTitle(t.Context(), acmeProject))).Why,
@@ -138,10 +135,8 @@ func TestProjectThatIsNowhereIsAConflictWithGitHubsWords(t *testing.T) {
 	const said = "gh: Could not resolve to a ProjectV2 with the number 3."
 	f.failWith("api-graphql", said)
 	equal(t, fails[*ConflictError](t, second(f.ProjectTitle(t.Context(), acmeProject))).Why, said)
-	// Both owner kinds were tried.
 	equal(t, f.log(), []string{"api-graphql", "api-graphql"})
 
-	// Another failure stops at the first call.
 	f = newFakeGitHub(t)
 	f.failWith("api-graphql", "gh: HTTP 502")
 	fails[*CommandError](t, second(f.ProjectTitle(t.Context(), acmeProject)))
@@ -153,7 +148,6 @@ func TestProjectOneIsAProjectAndTheStatusFieldIsTheOneNamedSoWithOptions(t *test
 	project, ok := ParseProjectRef("acme/1")
 	isTrue(t, ok && project.Number == 1)
 	f := newFakeGitHub(t)
-	// Another single-select field comes first; a "Status" without options is not it.
 	f.answerBoard([]any{
 		object{"id": "PVTSSF_p", "name": "Priority", "options": []any{object{"id": "p1", "name": "High"}}},
 		object{"id": "PVTF_s", "name": "Status"},
@@ -163,7 +157,6 @@ func TestProjectOneIsAProjectAndTheStatusFieldIsTheOneNamedSoWithOptions(t *test
 	equal(t, *read.StatusField, "PVTSSF_s")
 	equal(t, len(read.Statuses), 1)
 
-	// A failure names the command it was.
 	f.failWith("project-view", "HTTP 502")
 	equal(t, *fails[*CommandError](t, second(f.Project(t.Context(), acmeProject))),
 		CommandError{f.bin + "/gh project view", "HTTP 502"})

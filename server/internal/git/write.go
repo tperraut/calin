@@ -62,8 +62,6 @@ func WriteFile(dir, path, content string, expected *string) (proto.FileContent, 
 	return written, nil
 }
 
-// checkExpected refuses the write unless the file is where the edit started: absent for a new
-// file, else still with the content whose hash is expected.
 func checkExpected(at resolved, path string, expected *string, exists bool) error {
 	switch {
 	case expected == nil && !exists:
@@ -73,7 +71,6 @@ func checkExpected(at resolved, path string, expected *string, exists bool) erro
 	case !exists:
 		return conflict("%s no longer exists", at.rel)
 	}
-	// Only the hash is needed, so keep none of the content.
 	current, err := at.read(path, 0)
 	if err != nil {
 		return err
@@ -84,8 +81,6 @@ func checkExpected(at resolved, path string, expected *string, exists bool) erro
 	return nil
 }
 
-// replace puts content at at through a temporary file in the same directory that is renamed over
-// the target.
 func replace(at resolved, path string, content []byte, existing fs.FileInfo) error {
 	parent := resolved{root: at.root, abs: filepath.Dir(at.abs)}
 	if err := parent.makeAll(); err != nil {
@@ -106,13 +101,11 @@ func replace(at resolved, path string, content []byte, existing fs.FileInfo) err
 		err = fsError(at.abs, err)
 	}
 	if err != nil {
-		// Best effort: the write already failed, and that is the error to report.
 		_ = dir.Remove(temp)
 	}
 	return err
 }
 
-// makeAll creates the folder at and those above it that are missing.
 func (at resolved) makeAll() error {
 	parts, ok := below(at.root, at.abs)
 	if !ok {
@@ -140,7 +133,8 @@ func (at resolved) makeAll() error {
 	return dir.Close()
 }
 
-// tempCounter distinguishes the temporary files of concurrent writes in one process.
+const maxTempNames = 32
+
 var tempCounter atomic.Uint64
 
 func tempName(n uint64) string { return fmt.Sprintf(".calin-write-%d-%d.tmp", os.Getpid(), n) }
@@ -148,8 +142,7 @@ func tempName(n uint64) string { return fmt.Sprintf(".calin-write-%d-%d.tmp", os
 // createTemp makes a new, empty file in dir, which is at path. It is created the ordinary way
 // rather than with owner-only permissions, so a new file gets the mode the umask gives.
 func createTemp(dir *os.Root, path string) (string, *os.File, error) {
-	// A name can only be taken by a leftover of a crashed process with the same pid.
-	for range 32 {
+	for range maxTempNames {
 		name := tempName(tempCounter.Add(1) - 1)
 		file, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 		if err == nil {
@@ -162,7 +155,6 @@ func createTemp(dir *os.Root, path string) (string, *os.File, error) {
 	return "", nil, &IOError{"creating a temporary file in " + path, syscall.EEXIST}
 }
 
-// fill writes the content and makes the temporary file look like the one it replaces.
 func fill(file *os.File, content []byte, existing fs.FileInfo) error {
 	defer file.Close()
 	if _, err := file.Write(content); err != nil {

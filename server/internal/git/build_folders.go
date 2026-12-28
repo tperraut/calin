@@ -13,11 +13,8 @@ import (
 	"calin/internal/text"
 )
 
-// buildFolders are names of the folders that hold only what a build or an install makes again.
 var buildFolders = []string{
-	// Rust (Cargo, Tauri).
 	"target",
-	// JavaScript and TypeScript: dependencies, bundler and framework outputs, test coverage.
 	"node_modules",
 	".pnpm-store",
 	"dist",
@@ -30,7 +27,6 @@ var buildFolders = []string{
 	".angular",
 	".expo",
 	"coverage",
-	// Python: environments and tool caches.
 	".venv",
 	"venv",
 	"__pycache__",
@@ -39,17 +35,13 @@ var buildFolders = []string{
 	".ruff_cache",
 	".tox",
 	".nox",
-	// Dart and Flutter; `build` is also the output of Gradle and Create React App.
 	".dart_tool",
 	"build",
-	// Swift, iOS and macOS: CocoaPods, Xcode, SwiftPM.
 	"Pods",
 	"DerivedData",
 	".build",
-	// Kotlin and Android: Gradle and the native build.
 	".gradle",
 	".cxx",
-	// Zig, Haskell (Stack, Cabal), Elixir.
 	".zig-cache",
 	"zig-out",
 	".stack-work",
@@ -57,11 +49,9 @@ var buildFolders = []string{
 	"_build",
 }
 
-// buildPaths are caches whose own name is too generic to list: matched as the end of a path.
 var buildPaths = []string{
 	// Yarn Berry's package cache (ignored, so not a zero-install repo).
 	".yarn/cache",
-	// Flutter's generated platform files, `ios/`, `macos/`, `linux/` and `windows/`.
 	"Flutter/ephemeral",
 	"flutter/ephemeral",
 	// Flutter's links to the pub cache for CocoaPods.
@@ -76,10 +66,8 @@ func BuildFolderPaths() []string { return slices.Clone(buildPaths) }
 // cacheSignature is the first bytes of a Cache Directory Tagging marker (bford.info/cachedir).
 const cacheSignature = "Signature: 8a477f597d28d172789f06886806bc55"
 
-// buildWalkLimit is how long the walk of one folder may take; a larger one is kept.
 const buildWalkLimit = 120 * time.Second
 
-// fileKind is what a candidate is on disk, its final link not followed.
 type fileKind int
 
 const (
@@ -88,29 +76,21 @@ const (
 	kindOther
 )
 
-// candidate is what is known of one path git listed as ignored.
 type candidate struct {
-	// rel is relative to the worktree's root, without a trailing slash.
 	rel string
 
-	// ignoredFolder is true when git listed it as a wholly ignored directory.
 	ignoredFolder bool
 
 	kind fileKind
 
-	// inside is true when its real path is the worktree's root followed by rel: no link on the way.
 	inside bool
 
-	// cacheTag is true when a `CACHEDIR.TAG` with the standard signature is at its top.
 	cacheTag bool
 
-	// secret is a file at its top whose name looks like a secret.
 	secret string
 
-	// gitAbove is true when a folder between it and the worktree's root holds a `.git`.
 	gitAbove bool
 
-	// walked is the walk of it, once [candidate.decide] asked for one.
 	walked *walked
 }
 
@@ -119,32 +99,26 @@ type walked struct {
 	inTime bool
 }
 
-// verdict is what [candidate.decide] says.
 type verdict struct {
 	kind verdictKind
 
-	// reason is why a build folder stays.
 	reason string
 
-	// bytes is what a folder to free holds.
 	bytes uint64
 }
 
 type verdictKind int
 
 const (
-	// notBuild stays, and is not worth a word.
 	notBuild verdictKind = iota
 
 	keepIt
 
-	// walkIt means that everything else holds: walk it, then decide again.
 	walkIt
 
 	freeIt
 )
 
-// looksSecret is true for a top-level file name that looks like a secret.
 func looksSecret(name string) bool {
 	name = strings.ToLower(name)
 	starts := func(start string) bool { return strings.HasPrefix(name, start) }
@@ -153,13 +127,11 @@ func looksSecret(name string) bool {
 		slices.ContainsFunc([]string{".pem", ".key", ".p12", ".jks", ".keystore"}, ends)
 }
 
-// isBuildFolder is true when the name or the path is one of the lists.
 func isBuildFolder(rel string) bool {
 	return slices.Contains(buildFolders, rel[strings.LastIndexByte(rel, '/')+1:]) ||
 		slices.ContainsFunc(buildPaths, func(path string) bool { return strings.HasSuffix("/"+rel, "/"+path) })
 }
 
-// decide is the whole rule: a folder goes only when every condition holds.
 func (c *candidate) decide() verdict {
 	keep := func(reason string) verdict { return verdict{kind: keepIt, reason: reason} }
 	switch {
@@ -197,7 +169,6 @@ type KeptFolder struct {
 	Reason string
 }
 
-// BuildFolders is what [FreeBuildFolders] did.
 type BuildFolders struct {
 	Freed []FreedFolder
 	Kept  []KeptFolder
@@ -227,7 +198,6 @@ func FreeBuildFolders(ctx context.Context, dir string) (BuildFolders, error) {
 			continue
 		}
 		rel, ignoredFolder := strings.CutSuffix(string(entry), "/")
-		// A file git lists is never a candidate: no need to look at it.
 		if !ignoredFolder && !isBuildFolder(rel) {
 			continue
 		}
@@ -242,7 +212,6 @@ func FreeBuildFolders(ctx context.Context, dir string) (BuildFolders, error) {
 	return done, nil
 }
 
-// free deletes rel when the rule lets it go, and tells what became of it.
 func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
 	keep := func(reason string) verdict { return verdict{kind: keepIt, reason: reason} }
 	found, at, err := lookAt(root, rel, ignoredFolder)
@@ -258,7 +227,6 @@ func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
 	if end.kind != freeIt {
 		return end
 	}
-	// The walk takes a while: a folder on the way may have become a link since.
 	if !unchanged(root, rel, found, at) {
 		return keep("it changed while it was looked through")
 	}
@@ -268,7 +236,6 @@ func free(ctx context.Context, root, rel string, ignoredFolder bool) verdict {
 	return end
 }
 
-// removeAll deletes the folder at with all it holds. A link inside is unlinked, never followed.
 func (at resolved) removeAll() error {
 	dir, name, err := at.parent()
 	if err != nil {
@@ -278,8 +245,6 @@ func (at resolved) removeAll() error {
 	return dir.RemoveAll(name)
 }
 
-// lookAt gives what is known of rel under the canonical root, and where it is; the walk is left
-// to [candidate.decide]'s asking.
 func lookAt(root, rel string, ignoredFolder bool) (candidate, resolved, error) {
 	at, err := resolveNoFollow(root, rel)
 	if err != nil {
@@ -315,7 +280,6 @@ func gitAbove(at resolved) bool {
 	return false
 }
 
-// readTop looks for a cache tag and a secret among the files directly in the folder.
 func (c *candidate) readTop(folder string) error {
 	open, err := os.OpenFile(folder, openFolder, 0)
 	if err != nil {
@@ -336,15 +300,12 @@ func (c *candidate) readTop(folder string) error {
 	return nil
 }
 
-// unchanged is true when rel looked at again gives the same folder the same verdict.
 func unchanged(root, rel string, before candidate, at resolved) bool {
 	again, now, err := lookAt(root, rel, before.ignoredFolder)
 	again.walked = before.walked
 	return err == nil && now.abs == at.abs && again.decide().kind == freeIt
 }
 
-// hasSignature is true for a regular file that starts with the Cache Directory Tagging signature;
-// a link never counts.
 func hasSignature(path string) bool {
 	file, err := OpenNoFollow(path)
 	if err != nil {

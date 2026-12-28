@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// ampleLimit is for commands a test expects to end by themselves.
 const ampleLimit = 30 * time.Second
 
 func TestCleanThatDeletesATrackedFileSaysSoAndNothingIsRestored(t *testing.T) {
@@ -16,7 +15,6 @@ func TestCleanThatDeletesATrackedFileSaysSoAndNothingIsRestored(t *testing.T) {
 	write(t, repo, "already.txt", "one\n")
 	commitAll(t, repo, "lock")
 	write(t, repo, "node_modules/a.js", "x")
-	// Changed before the clean ran: not the clean's doing.
 	write(t, repo, "already.txt", "two\n")
 
 	ran := must(RunClean(t.Context(), repo, "rm yarn.lock && rm -rf node_modules", ampleLimit))(t)

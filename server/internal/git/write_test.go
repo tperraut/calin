@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// namesIn is everything in dir, to prove that nothing was created or left behind.
 func namesIn(t *testing.T, dir string) string {
 	t.Helper()
 	var names []string
@@ -43,12 +42,10 @@ func TestWriteThenReadRoundTrips(t *testing.T) {
 	equal(t, must(ReadFile(repo, "notes.txt", mib))(t), saved)
 	equal(t, read(t, repo, "notes.txt"), text)
 
-	// An uppercase hash is the same hash.
 	emptied := must(WriteFile(repo, "notes.txt", "", new(strings.ToUpper(saved.Hash))))(t)
 	isTrue(t, emptied.Size == 0 && *emptied.Text == "", emptied)
 	equal(t, must(ReadFile(repo, "notes.txt", mib))(t), emptied)
 
-	// No temporary file is left next to it.
 	equal(t, namesIn(t, repo), ".git README.md notes.txt")
 }
 
@@ -56,13 +53,11 @@ func TestStaleHashIsAConflictAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	repo := newSandbox(t).repo("repo")
 	loaded := must(ReadFile(repo, "README.md", mib))(t).Hash
-	// The agent edits the file after the editor loaded it.
 	write(t, repo, "README.md", "# changed by the agent\n")
 	fails[*ConflictError](t, second(WriteFile(repo, "README.md", "mine\n", &loaded)))
 	equal(t, read(t, repo, "README.md"), "# changed by the agent\n")
 	equal(t, namesIn(t, repo), ".git README.md")
 
-	// The agent deletes it: still a conflict, and it is not recreated.
 	remove(t, repo, "README.md")
 	fails[*ConflictError](t, second(WriteFile(repo, "README.md", "mine\n", &loaded)))
 	fails[*ConflictError](t, second(WriteFile(repo, "gone/dir/file.txt", "mine\n", &loaded)))
@@ -80,8 +75,6 @@ func TestCreatingOverAnExistingFileIsAConflict(t *testing.T) {
 // Not parallel: no other write may take the names it prepares.
 func TestTemporaryFilesLeftByACrashDoNotBlockAWrite(t *testing.T) {
 	repo := newSandbox(t).repo("repo")
-	// The names the next writes of this process try first, as a crashed process with the same pid
-	// could have left them.
 	next := tempCounter.Load()
 	for n := next; n < next+9; n++ {
 		write(t, repo, tempName(n), "crashed\n")
@@ -113,7 +106,6 @@ func TestKeepsThePermissionBitsOfTheFileItReplaces(t *testing.T) {
 		must(WriteFile(repo, path, "#!/bin/sh\necho hi\n", &loaded))(t)
 		equal(t, modeOf(t, repo, path), mode, path)
 	}
-	// A new file gets what the umask gives, like any file an editor creates.
 	check(t, must(os.Create(repo+"/reference.txt"))(t).Close())
 	must(WriteFile(repo, "created.txt", "", nil))(t)
 	equal(t, modeOf(t, repo, "created.txt"), modeOf(t, repo, "reference.txt"))
@@ -136,8 +128,6 @@ func TestRefusesToWriteThroughASymlink(t *testing.T) {
 	}{
 		{"out-link", &outsideHash},
 		{"out-link", nil},
-		// Even a link that stays inside: saving must not replace the link with a file, nor edit a
-		// file under another name.
 		{"in-link", &readmeHash},
 		{"in-link", nil},
 		{"dangling", nil},
@@ -204,13 +194,11 @@ func TestLegitimateNewNestedPathPassesEveryCheck(t *testing.T) {
 	repo := newSandbox(t).repo("repo")
 	write(t, repo, "real/keep.txt", "")
 	symlink(t, "real", repo, "alias")
-	// Through a link that stays inside, into directories that do not exist yet.
 	must(WriteFile(repo, "alias/new/deep/file.txt", "ok\n", nil))(t)
 	equal(t, read(t, repo, "real/new/deep/file.txt"), "ok\n")
 	equal(t, must(ReadFile(repo, "alias/new/deep/file.txt", mib))(t).Text, new("ok\n"))
 }
 
-// A reader sees the old file or the new one, whole, while the file is replaced.
 func TestReplacingAFileIsAtomic(t *testing.T) {
 	t.Parallel()
 	repo := newSandbox(t).repo("repo")

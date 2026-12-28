@@ -6,12 +6,11 @@ import (
 	"time"
 )
 
-// drainGrace is how long the output of a program that is gone may still trickle in.
-const drainGrace = 500 * time.Millisecond
+// DrainGrace is how long the output of a program that is gone may still trickle in.
+const DrainGrace = 500 * time.Millisecond
 
 // Options changes how [Run] runs a program.
 type Options struct {
-	// Stdin is written to the program, when not nil.
 	Stdin []byte
 
 	// MaxStdout, when not zero, is after how many bytes stdout is closed.
@@ -23,7 +22,6 @@ type Options struct {
 	LeaveRunning bool
 }
 
-// Result is what a finished program said.
 type Result struct {
 	Status Status
 	Stdout []byte
@@ -72,7 +70,7 @@ func Run(ctx context.Context, cmd *exec.Cmd, options Options) (Result, error) {
 		return Result{status, stdout.taken(), stderr.taken()}, nil
 	}
 	p.Kill()
-	stdout.WaitFor(drainGrace)
-	stderr.WaitFor(drainGrace)
+	stdout.WaitFor(DrainGrace)
+	stderr.WaitFor(DrainGrace)
 	return Result{status, stdout.taken(), stderr.taken()}, nil
 }

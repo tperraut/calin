@@ -12,16 +12,12 @@ import (
 )
 
 const (
-	// pullRequestFields is what is asked of `gh` about a pull request, in its `--json` vocabulary.
 	pullRequestFields = "number,url,title,state,isDraft,statusCheckRollup,reviewDecision,body," +
 		"headRefName,isCrossRepository"
 
-	// sameNameLimit is more open pull requests than one can share a head branch name (forks);
-	// this many are looked at to find the repository's own.
 	sameNameLimit = "--limit=20"
 )
 
-// PullRequestInfo is a pull request as GitHub describes it, in Calin's terms.
 type PullRequestInfo struct {
 	Number uint32
 	URL    string
@@ -30,7 +26,6 @@ type PullRequestInfo struct {
 	Checks proto.CheckState
 	Review proto.ReviewState
 
-	// Body is the description, as it is on GitHub.
 	Body string
 }
 
@@ -65,7 +60,6 @@ func (g GitHub) FindOpenPullRequest(ctx context.Context, dir, branch string) (*P
 // CreatePullRequest opens a pull request in the repository dir is a clone of, and gives it as
 // GitHub then shows it. The head branch must already be pushed.
 func (g GitHub) CreatePullRequest(ctx context.Context, dir string, wanted NewPullRequest) (PullRequestInfo, error) {
-	// `--flag=value`: a title that starts with a hyphen stays a title.
 	args := []string{
 		"pr", "create", "--base=" + wanted.Base, "--head=" + wanted.Head, "--title=" + wanted.Title, "--body-file=-",
 	}
@@ -86,18 +80,15 @@ func (g GitHub) CreatePullRequest(ctx context.Context, dir string, wanted NewPul
 	return g.viewReference(ctx, dir, url)
 }
 
-// EditBody replaces the description of pull request number.
 func (g GitHub) EditBody(ctx context.Context, dir string, number uint32, body string) error {
 	_, err := g.ghWithInput(ctx, dir, "pr edit", []byte(body), "pr", "edit", decimal(number), "--body-file=-")
 	return err
 }
 
-// View is pull request number of the repository dir is a clone of.
 func (g GitHub) View(ctx context.Context, dir string, number uint32) (PullRequestInfo, error) {
 	return g.viewReference(ctx, dir, decimal(number))
 }
 
-// viewReference takes a number or a URL.
 func (g GitHub) viewReference(ctx context.Context, dir, reference string) (PullRequestInfo, error) {
 	out, err := g.gh(ctx, dir, "pr view", "pr", "view", reference, "--json="+pullRequestFields)
 	if err != nil {
@@ -109,7 +100,6 @@ func (g GitHub) viewReference(ctx context.Context, dir, reference string) (PullR
 
 func decimal(number uint32) string { return strconv.FormatUint(uint64(number), 10) }
 
-// rawPullRequest is a pull request in `gh`'s JSON.
 type rawPullRequest struct {
 	Number  uint32   `json:"number"`
 	URL     string   `json:"url"`
@@ -155,7 +145,6 @@ func (s *rawState) UnmarshalText(word []byte) error {
 	return nil
 }
 
-// withDraft: a draft that was closed or merged is closed or merged.
 func (s rawState) withDraft(draft bool) proto.PullRequestState {
 	state := proto.PullRequestState(s)
 	if draft && state == proto.PullRequestStateOpen {
@@ -164,7 +153,6 @@ func (s rawState) withDraft(draft bool) proto.PullRequestState {
 	return state
 }
 
-// reviewState reads a `reviewDecision`: empty, null or `REVIEW_REQUIRED` decides nothing.
 func reviewState(decision *string) proto.ReviewState {
 	switch orZero(decision) {
 	case "APPROVED":
@@ -203,8 +191,6 @@ func checkState(checks []rawCheck) proto.CheckState {
 				combined = proto.CheckStatePassing
 			}
 		default:
-			// Queued, in progress, pending, waiting, expected, and whatever GitHub adds next:
-			// not known to be over.
 			combined = proto.CheckStatePending
 		}
 	}

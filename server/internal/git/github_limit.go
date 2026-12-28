@@ -5,7 +5,6 @@ import (
 	"math"
 )
 
-// RateWindow is one budget window of GitHub's.
 type RateWindow struct {
 	Limit     uint32
 	Remaining uint32
@@ -21,7 +20,6 @@ type RateLimit struct {
 	Core    *RateWindow
 }
 
-// Tightest is the window with the fewest requests left: the one to wait for.
 func (l RateLimit) Tightest() *RateWindow {
 	if l.GraphQL == nil || l.Core != nil && l.Core.Remaining < l.GraphQL.Remaining {
 		return l.Core

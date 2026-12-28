@@ -45,7 +45,6 @@ func TestCommandRunsInTheDirectoryAndBothStreamsAreKeptInOrder(t *testing.T) {
 	isTrue(t, ran.Succeeded(), ran)
 	equal(t, ran.Output, "one\ntwo\nthree\n"+dir+"\n")
 	isTrue(t, exists(dir, "made.txt"))
-	// No input: a command that reads sees the end at once.
 	equal(t, setup(t, dir, "cat; echo done").Output, "done\n")
 }
 
@@ -55,7 +54,6 @@ func TestFailingCommandReportsItsStatusAndWhatItSaid(t *testing.T) {
 	ran := setup(t, dir, "echo broken >&2; exit 3")
 	failedWith(t, ran, "exit status: 3")
 	equal(t, ran.Output, "broken\n")
-	// A command the shell cannot even parse fails like any other.
 	ran = setup(t, dir, "if then")
 	isTrue(t, ran.End == Exited && !ran.Succeeded() && ran.Output != "", ran)
 
@@ -140,7 +138,6 @@ func TestCheckReportsItsExitCodeAndTheLast16KiBOfItsOutput(t *testing.T) {
 	exitedWith(ran, 7)
 	equal(t, ran.Output, "broken\n")
 
-	// The end of a long output, cut without a note: templates quote it.
 	ran = run("i=0; while [ $i -lt 9000 ]; do echo line-$i; i=$((i+1)); done; exit 1")
 	exitedWith(ran, 1)
 	equal(t, len(ran.Output), CheckOutputLimit)
@@ -150,7 +147,6 @@ func TestCheckReportsItsExitCodeAndTheLast16KiBOfItsOutput(t *testing.T) {
 	equal(t, slow.End, TimedOut)
 	equal(t, slow.Output, "begun\n")
 	equal(t, must(RunCheck(cancelled(t), dir, "sleep 60", ampleLimit, nil))(t).End, Cancelled)
-	// A signal leaves no code.
 	killed := run("kill -9 $$")
 	_, exited := killed.Status.Code()
 	isTrue(t, killed.End == Exited && !exited && !killed.Passed(), killed)

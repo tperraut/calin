@@ -28,15 +28,11 @@ func ResolvePath(root, rel string) (string, error) {
 	return at.abs, err
 }
 
-// resolved is a path that passed the checks of [ResolvePath].
 type resolved struct {
-	// root is canonical.
 	root string
 
-	// abs is inside root.
 	abs string
 
-	// rel is the request, cleaned: "" for the root.
 	rel string
 }
 
@@ -49,8 +45,6 @@ func resolve(root, rel string) (resolved, error) {
 	return resolved{root, abs, strings.Join(parts, "/")}, err
 }
 
-// resolveNoFollow is resolve, but the last component is left as it is: when it is a link, abs
-// names the link. Its parent went through the full check.
 func resolveNoFollow(root, rel string) (resolved, error) {
 	root, parts, err := split(root, rel)
 	if err != nil {
@@ -76,7 +70,6 @@ func split(root, rel string) (string, []string, error) {
 	return real, parts, err
 }
 
-// clean applies the lexical rules: it splits rel into its segments or refuses it.
 func clean(rel string) ([]string, error) {
 	if strings.ContainsRune(rel, 0) {
 		return nil, &InvalidPathError{rel, "contains a NUL byte"}
@@ -99,7 +92,6 @@ func clean(rel string) ([]string, error) {
 	return parts, nil
 }
 
-// cleanRel is [clean] as one path.
 func cleanRel(rel string) (string, error) {
 	parts, err := clean(rel)
 	return strings.Join(parts, "/"), err
@@ -108,12 +100,9 @@ func cleanRel(rel string) (string, error) {
 // isDotGit ignores case because the filesystems of macOS and Windows do.
 func isDotGit(name string) bool { return strings.EqualFold(name, ".git") }
 
-// contain applies the filesystem rules: it resolves the deepest existing prefix of parts under
-// the canonical root and checks where it really is.
 func contain(root string, parts []string, rel string) (string, error) {
 	for existing := len(parts); existing >= 0; existing-- {
 		candidate := join(root, parts[:existing])
-		// Not there yet (or below a plain file): try one level up.
 		info, err := lstat(candidate)
 		if err != nil {
 			return "", err
@@ -121,8 +110,6 @@ func contain(root string, parts []string, rel string) (string, error) {
 		if info == nil {
 			continue
 		}
-		// The entry exists, so a failure here is a dangling or looping link. Its target is
-		// unknown, so it cannot be trusted.
 		real, err := canonicalize(candidate)
 		if err != nil {
 			return "", &InvalidPathError{rel, "goes through a symlink that does not resolve"}
@@ -138,7 +125,6 @@ func contain(root string, parts []string, rel string) (string, error) {
 		}
 		return join(real, parts[existing:]), nil
 	}
-	// Only reached when the root vanished after it was canonicalized.
 	return "", &NotFoundError{root}
 }
 
@@ -146,7 +132,6 @@ func join(dir string, parts []string) string {
 	return filepath.Join(append([]string{dir}, parts...)...)
 }
 
-// below gives the components that lead from dir to path, both clean and absolute.
 func below(dir, path string) ([]string, bool) {
 	if path == dir {
 		return nil, true
@@ -158,8 +143,6 @@ func below(dir, path string) ([]string, bool) {
 	return strings.Split(rest, "/"), true
 }
 
-// lstat is what is at path, a final link not followed. Nil when nothing is there, or when a
-// parent is a plain file.
 func lstat(path string) (fs.FileInfo, error) {
 	info, err := os.Lstat(path)
 	switch {
@@ -173,7 +156,6 @@ func lstat(path string) (fs.FileInfo, error) {
 
 func isLink(info fs.FileInfo) bool { return info.Mode().Type() == fs.ModeSymlink }
 
-// canonicalize is path, which must exist, absolute and without links.
 func canonicalize(path string) (string, error) {
 	if path == "" {
 		return "", syscall.ENOENT
@@ -194,9 +176,6 @@ func canonicalize(path string) (string, error) {
 	return real, err
 }
 
-// absolutize is an absolute path with its existing part canonicalized, for comparing locations
-// that may not exist yet. As in Rust, a path that exists ends with a slash, which git's command
-// lines and the errors show; [samePath] ignores it.
 func absolutize(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", &InvalidPathError{path, "must be absolute"}

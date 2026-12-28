@@ -67,7 +67,6 @@ func TestInputAndOutputLargerThanAPipeDoNotBlock(t *testing.T) {
 			t.Errorf("%d bytes came back of %d", len(got.Stdout), len(big))
 		}
 	}
-	// A program that does not read its input ends all the same.
 	if got := run(t, "echo done", Options{Stdin: big}); string(got.Stdout) != "done\n" {
 		t.Errorf("%q", got.Stdout)
 	}
@@ -80,7 +79,6 @@ func TestAProgramWithoutInputReadsItsEndAtOnce(t *testing.T) {
 }
 
 func TestOutputWrittenUntilTheVeryExitIsKept(t *testing.T) {
-	// A background job writes the last lines after the program itself is gone.
 	result := run(t, "head -c 300000 /dev/zero; (sleep 0.1; echo late) &", Options{LeaveRunning: true})
 	if len(result.Stdout) != 300000+len("late\n") {
 		t.Errorf("%d bytes", len(result.Stdout))

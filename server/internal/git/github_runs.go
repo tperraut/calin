@@ -9,7 +9,6 @@ import (
 	"calin/internal/proto"
 )
 
-// runFields is what is asked of `gh` about each CI run, in its `--json` vocabulary.
 const runFields = "databaseId,workflowName,displayTitle,headBranch,headSha,event,status,conclusion,url,updatedAt"
 
 // ListRuns are the newest CI runs of the repository dir is a clone of, newest first.
@@ -23,7 +22,6 @@ func (g GitHub) ListRuns(ctx context.Context, dir string, limit uint32) ([]proto
 	return runs, err
 }
 
-// outcomes are GitHub's words for how a run or a check ended or waits, as states.
 var outcomes = map[string]proto.RunState{
 	"SUCCESS":         proto.RunStateSuccess,
 	"FAILURE":         proto.RunStateFailure,
@@ -42,8 +40,6 @@ var outcomes = map[string]proto.RunState{
 	"EXPECTED":        proto.RunStateQueued,
 }
 
-// runState is GitHub's status and conclusion, in either case, as one state. A word nobody knows
-// yet is not an outcome: it reads as still in progress.
 func runState(status string, conclusion *string) proto.RunState {
 	outcome := strings.ToUpper(status)
 	if outcome == "COMPLETED" {

@@ -55,12 +55,10 @@ func patchPaths(diff proto.PullRequestDiff) []string {
 func TestEachFileHasItsPathStatusCountsAndPatch(t *testing.T) {
 	equal(t, ParsePullRequestDiff(aPatch), proto.PullRequestDiff{Files: []proto.PullRequestFileDiff{
 		{Path: "src/a.rs", Status: modified, Added: 1, Removed: 1, Patch: "@@ -1,3 +1,3 @@\n keep\n-old\n+new\n end\n"},
-		// The marker after the last line is part of the file's patch.
 		{Path: "src/new.rs", Status: added, Added: 2, Patch: "@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n"},
 		{Path: "gone.txt", Status: deleted, Removed: 1, Patch: "@@ -1 +0,0 @@\n-bye\n"},
 		{Path: "after.rs", OldPath: new("before.rs"), Status: proto.ChangeStatusRenamed, Added: 1, Removed: 1,
 			Patch: "@@ -1,2 +1,2 @@\n-- a removed line that looks like a header\n+kept\n same\n"},
-		// Binary files list without content.
 		{Path: "logo.png", Status: modified, Binary: true},
 	}})
 }
@@ -130,7 +128,6 @@ func TestMoreFilesThanTheCapAreLeftOutAndTheDiffSaysSo(t *testing.T) {
 	diff := parsePatch(aPatch, 2, maxPatchBytes)
 	equal(t, patchPaths(diff), []string{"src/a.rs", "src/new.rs"})
 	isTrue(t, diff.Truncated)
-	// Exactly as many as the cap is not a cut.
 	isTrue(t, !parsePatch(aPatch, 5, maxPatchBytes).Truncated)
 }
 
@@ -142,13 +139,11 @@ func TestMorePatchTextThanTheCapIsLeftOutFromTheFirstFileThatDoesNotFit(t *testi
 	first := len(ParsePullRequestDiff(aPatch).Files[0].Patch)
 	for _, c := range []struct{ maxBytes, files int }{
 		{first + 10, 1},
-		// A first file that is over the cap alone leaves nothing, and says so.
 		{first - 1, 0},
 	} {
 		diff := parsePatch(aPatch, maxPatchFiles, c.maxBytes)
 		isTrue(t, len(diff.Files) == c.files && diff.Truncated, c, diff)
 	}
-	// At the cap exactly is no cut.
 	isTrue(t, !parsePatch(aPatch, maxPatchFiles, total).Truncated)
 }
 

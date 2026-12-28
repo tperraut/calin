@@ -7,7 +7,6 @@ import (
 	"calin/internal/text"
 )
 
-// CloneInfo is what Calin records about a clone when it is registered.
 type CloneInfo struct {
 	// Root of the work tree, canonical.
 	Root string
@@ -25,7 +24,6 @@ type CloneInfo struct {
 	RemoteURL *string
 }
 
-// present is nil for a name that was not found.
 func present(name string) *string {
 	if name == "" {
 		return nil
@@ -65,7 +63,6 @@ func InspectClone(ctx context.Context, path string) (CloneInfo, error) {
 	return info, err
 }
 
-// workTreeRoot is path, canonical, when it is the root of a git work tree.
 func workTreeRoot(ctx context.Context, path string) (string, error) {
 	root, err := canonicalize(path)
 	if err != nil {
@@ -74,14 +71,12 @@ func workTreeRoot(ctx context.Context, path string) (string, error) {
 	if !isDir(root) {
 		return "", &NotARepositoryError{path, "not a directory"}
 	}
-	// Parent directories are searched on purpose, to say why a subdirectory is refused.
 	out, err := readGit(root, "rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix").
 		discoverParents().text(ctx)
 	if err != nil {
 		return "", err
 	}
 	bare, rest, _ := strings.Cut(out, "\n")
-	// The path from the root of the work tree down to here: empty at the root.
 	inWorkTree, prefix, _ := strings.Cut(rest, "\n")
 	switch {
 	case bare == "true":
@@ -94,12 +89,10 @@ func workTreeRoot(ctx context.Context, path string) (string, error) {
 	return root, nil
 }
 
-// checkedOutBranch is "" when `HEAD` is detached.
 func checkedOutBranch(ctx context.Context, dir string) (string, error) {
 	return symbolicRef(ctx, dir, "HEAD", "refs/heads/")
 }
 
-// remoteHeadBranch is the branch the `HEAD` of remote pointed to when it was last fetched.
 func remoteHeadBranch(ctx context.Context, dir, remote string) (string, error) {
 	prefix := "refs/remotes/" + remote + "/"
 	return symbolicRef(ctx, dir, prefix+"HEAD", prefix)
@@ -114,7 +107,6 @@ func symbolicRef(ctx context.Context, dir, ref, prefix string) (string, error) {
 	return branch, err
 }
 
-// remoteURL is the URL of remote, as configured; false when there is no such remote.
 func remoteURL(ctx context.Context, dir, remote string) (string, bool, error) {
 	return readGit(dir, "config", "--get", "remote."+remote+".url").probe(ctx)
 }

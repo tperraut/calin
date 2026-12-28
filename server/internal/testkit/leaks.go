@@ -13,11 +13,8 @@ import (
 	"time"
 )
 
-// marker is set in the environment of the tests, and so of every process they start: it finds
-// one again whose parent is gone.
 const marker = "CALIN_TEST_PROCESS"
 
-// settle is how long what the last test stopped may take to be gone.
 const settle = 5 * time.Second
 
 // Main runs the tests of a package, then fails when they left a goroutine or a process running.
@@ -37,7 +34,6 @@ func Main(m *testing.M) {
 	os.Exit(code)
 }
 
-// leftAfter lists the goroutines and processes that are still there after limit.
 func leftAfter(limit time.Duration, mark string) []string {
 	for deadline := time.Now().Add(limit); ; time.Sleep(20 * time.Millisecond) {
 		left := append(goroutines(), processes(mark)...)
@@ -47,8 +43,6 @@ func leftAfter(limit time.Duration, mark string) []string {
 	}
 }
 
-// goroutines gives the stacks of those that run, or were started by, code of this module; the
-// one that asks aside.
 func goroutines() []string {
 	stacks := make([]byte, 1<<20)
 	for {
@@ -90,7 +84,6 @@ func processes(mark string) []string {
 	return left
 }
 
-// children finds this process's own, where there is no /proc.
 func children() []string {
 	ps := exec.Command("ps", "-axo", "pid=,ppid=,stat=,command=")
 	listed, err := ps.Output()

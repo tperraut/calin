@@ -23,12 +23,10 @@ func TestDiffOfAddedModifiedAndDeletedFiles(t *testing.T) {
 		{Path: "untracked/new file.txt", New: new("fresh\n")},
 		{Path: "staged.txt", New: new("staged\n")},
 		{Path: "del.txt", Old: new("bye\n")},
-		// The old side is the base, not the session's own intermediate commit.
 		{Path: "both.txt", Old: new("1\n"), New: new("3\n")},
 	} {
 		equal(t, c.diff(want.Path), want)
 	}
-	// The path is cleaned the same way as everywhere else.
 	equal(t, c.diff("./mod.txt").Path, "mod.txt")
 }
 
@@ -45,7 +43,6 @@ func TestDiffOfARenamedFileReadsTheOldPathAtTheBase(t *testing.T) {
 		Path: "new\nname.txt", OldPath: new("old name.txt"),
 		Old: new("1\n2\n3\n4\n5\n6\n"), New: new("1\n2\n3\n4\n5\n6\n7\n"),
 	})
-	// Without the old path it looks like a new file.
 	equal(t, c.diff("new\nname.txt").Old, nil)
 }
 
@@ -53,7 +50,6 @@ func TestDiffOfBinaryContentHasNoSides(t *testing.T) {
 	t.Parallel()
 	c := newChangedSession(t, map[string]string{"was-text.txt": "text\n"})
 	c.write("was-text.txt", "a\x00b")
-	// Invalid UTF-8 without a NUL byte is binary too.
 	c.write("latin1.txt", "caf\xe9")
 	c.write("was-binary.dat", "\x00\x01\x02")
 	binaryBase := c.commit()
@@ -75,7 +71,6 @@ func TestDiffOfAFileOverTheLimitHasNoSides(t *testing.T) {
 	for _, path := range []string{"grows.txt", "shrinks.txt"} {
 		equal(t, must(DiffFile(t.Context(), c.wt, c.base, path, nil, 10))(t),
 			proto.FileDiff{Path: path, TooLarge: true})
-		// Exactly at the limit is fine.
 		diff := must(DiffFile(t.Context(), c.wt, c.base, path, nil, 11))(t)
 		isTrue(t, !diff.TooLarge && diff.Old != nil && diff.New != nil, diff)
 	}
@@ -91,9 +86,7 @@ func TestDiffNeverFollowsASymlink(t *testing.T) {
 	symlink(t, outside, c.wt, "outside-dir")
 	withLinks := c.commit()
 
-	// A parent directory that leads outside is refused outright.
 	fails[*InvalidPathError](t, second(DiffFile(t.Context(), c.wt, c.base, "outside-dir/secret.txt", nil, mib)))
-	// A link is its target path, on both sides, as git stores it.
 	equal(t, c.diff("inside-link"), proto.FileDiff{Path: "inside-link", New: new("target.txt")})
 	c.base = withLinks
 	target := outside + "/secret.txt"
@@ -118,7 +111,6 @@ func TestDiffRejectsUnsafeAndUnknownPaths(t *testing.T) {
 		fails[*InvalidPathError](t, diff(path, nil), path)
 	}
 	fails[*InvalidPathError](t, diff("src/a.txt", new("../x")))
-	// Neither side exists; a directory is not a file either.
 	for _, path := range []string{"nope.txt", "src", "src/a.txt/below"} {
 		equal(t, fails[*NotFoundError](t, diff(path, nil), path).What,
 			path+" exists neither at the base nor on disk")

@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	// workFields is what a list asks of `gh` about each pull request, in its `--json` vocabulary.
 	workFields = "number,title,state,isDraft,author,updatedAt,url,headRefName," +
 		"baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels," +
 		"body,closingIssuesReferences,headRefOid"
@@ -24,7 +23,6 @@ const (
 	diffTooLarge = "exceeded the maximum number of lines"
 )
 
-// PullRequestStates is which pull requests to list.
 type PullRequestStates int
 
 const (
@@ -143,7 +141,6 @@ type rawBatch struct {
 	} `json:"errors" absent:"ok"`
 }
 
-// onlyMisses is true when all that went wrong is numbers that name nothing.
 func (b rawBatch) onlyMisses() bool {
 	for _, one := range b.Errors {
 		if one.Type != "NOT_FOUND" {
@@ -191,15 +188,12 @@ type rawWorkPullRequest struct {
 	Additions         *uint32      `json:"additions"`
 	Deletions         *uint32      `json:"deletions"`
 
-	// Body is only parsed for the issues it names in a list: never sent on.
 	Body                    *string            `json:"body"`
 	ClosingIssuesReferences *[]rawClosingIssue `json:"closingIssuesReferences"`
 
-	// HeadRefOid is the head's last commit: what a clean-up checks a merged branch against.
 	HeadRefOid *string `json:"headRefOid"`
 }
 
-// rawClosingIssue is an issue GitHub says the pull request closes.
 type rawClosingIssue struct {
 	Number     uint32 `json:"number"`
 	Repository *struct {

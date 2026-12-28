@@ -68,7 +68,6 @@ func TestIssuesAreListedWithGhAndMappedFieldByField(t *testing.T) {
 		"issue", "list", "--state=open", "--limit=50",
 		"--json=number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body",
 	})
-	// Run in the clone, without prompts.
 	equal(t, f.read("env-issue-list"), "1|1|"+f.work+"\n")
 }
 
@@ -86,7 +85,6 @@ func TestTheStateTheSearchAndTheLabelArePassedAsFlags(t *testing.T) {
 		"issue", "list", "--state=closed", "--limit=1", "--json=" + issueFields,
 		"--search=--crash on start", "--label=agent", "--assignee=@me",
 	})
-	// Blank filters are no filters.
 	f.forget("issue-list")
 	must(f.ListIssues(t.Context(), f.work, IssueQuery{State: proto.IssueStateOpen, Search: new("   "), Label: new("")}))(t)
 	equal(t, len(f.args("issue-list")), 5)
@@ -95,7 +93,6 @@ func TestTheStateTheSearchAndTheLabelArePassedAsFlags(t *testing.T) {
 func TestWhyAnIssueWasClosedIsReadFromItsStateReason(t *testing.T) {
 	t.Parallel()
 	f := newFakeClone(t)
-	// An older `gh` leaves it out.
 	listed := []any{rawIssueWith(object{"number": 1, "state": "CLOSED"})}
 	for i, reason := range []any{nil, "SOMETHING_NEW", "", "REOPENED", "NOT_PLANNED", "COMPLETED"} {
 		listed = append(listed, rawIssueWith(object{"number": 2 + i, "state": "CLOSED", "stateReason": reason}))
@@ -124,13 +121,11 @@ func TestOneIssueIsViewedWithItsBody(t *testing.T) {
 		"--json=number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body,comments",
 	})
 
-	// A pull request is not an issue; neither is another number.
 	f.answer("issue-view", rawIssueWith(object{"url": "https://github.com/acme/api/pull/12"}))
 	equal(t, fails[*NotFoundError](t, second(f.Issue(ctx, f.work, 12))).What, "issue #12")
 	f.answer("issue-view", rawIssueWith(object{"number": 13}))
 	fails[*NotFoundError](t, second(f.Issue(ctx, f.work, 12)))
 
-	// A number that names nothing.
 	f.failWith("issue-view",
 		"GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)")
 	equal(t, fails[*NotFoundError](t, second(f.Issue(ctx, f.work, 99))).What, "issue #99")
@@ -162,7 +157,6 @@ func TestOutputThatIsNotTheIssueJSONAskedForIsAnError(t *testing.T) {
 		f.set("out-issue-view", output)
 		contains(t, fails[*CommandError](t, second(f.Issue(ctx, f.work, 12)), output).Stderr, "not what was asked")
 	}
-	// A list must be a list of issues.
 	f.answer("issue-list", rawIssueWith(nil))
 	fails[*CommandError](t, second(f.ListIssues(ctx, f.work, openIssues)))
 	f.answer("issue-list", []any{rawIssueWith(object{"state": 1})})
@@ -182,7 +176,6 @@ func TestFailingGhIsAnErrorOfTheListWithWhatItSaid(t *testing.T) {
 	f := newFakeClone(t)
 	f.failWith("issue-list", "HTTP 502: Bad Gateway")
 	equal(t, fails[*CommandError](t, second(f.ListIssues(ctx, f.work, openIssues))).Stderr, "HTTP 502: Bad Gateway")
-	// Any other failure of a view is not a missing issue.
 	f.set("code-issue-view", "4")
 	fails[*CommandError](t, second(f.Issue(ctx, f.work, 1)))
 
@@ -216,10 +209,8 @@ func TestOpenPullRequestsAreListedAndViewed(t *testing.T) {
 		UpdatedAt: 1_795_163_400_250,
 		Branch:    new("bump-9"),
 	})
-	// A fork's branch is not the repository's own.
 	isTrue(t, items[1].Number == 4 && items[1].Branch == nil, items[1])
 	equal(t, f.args("pr-list"), []string{"pr", "list", "--state=open", "--limit=30", "--json=" + pullRequestItemFields})
-	// No limit still asks for one.
 	f.forget("pr-list")
 	must(f.ListOpenPullRequests(ctx, f.work, 0))(t)
 	equal(t, f.args("pr-list")[3], "--limit=1")

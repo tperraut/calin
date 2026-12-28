@@ -9,10 +9,8 @@ import (
 )
 
 const (
-	// maxPatchFiles is how many changed files a diff lists at most.
 	maxPatchFiles = 200
 
-	// maxPatchBytes is how much patch text a diff keeps at most, all files together.
 	maxPatchBytes = mebibyte
 )
 
@@ -59,11 +57,9 @@ func parsePatch(patch string, maxFiles, maxBytes int) proto.PullRequestDiff {
 	return diff
 }
 
-// patchSection is what is known of the file whose part of a patch is being read.
 type patchSection struct {
 	header string
 
-	// The paths of the `---` and `+++` lines and of a rename; nil until known.
 	old, new, renamedFrom, renamedTo *string
 
 	added, deleted, binary bool
@@ -114,8 +110,6 @@ func (s *patchSection) keep(line string) {
 	s.hunks.WriteByte('\n')
 }
 
-// takeContent takes line when it is in a hunk. A hunk whose counts promise more than the patch has
-// ends at the first line that is no content.
 func (s *patchSection) takeContent(line string) bool {
 	if line != "" && !strings.ContainsRune(` +-\`, rune(line[0])) {
 		s.oldLeft, s.newLeft = 0, 0
@@ -190,7 +184,6 @@ func hunkCounts(line string) (old, new uint32, ok bool) {
 	return old, new, okOld && okNew
 }
 
-// sidePath is the path of a `---` or `+++` line, without its `a/` or `b/`; nil for `/dev/null`.
 func sidePath(side, prefix string) *string {
 	path := unquote(side)
 	if path == "/dev/null" {

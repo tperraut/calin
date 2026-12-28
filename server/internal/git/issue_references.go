@@ -9,10 +9,8 @@ import (
 	"calin/internal/proto"
 )
 
-// maxReferences is the most references kept for one pull request.
 const maxReferences = 20
 
-// closingKeywords close an issue, longest first so `fixes` is not read as `fix` plus `es`.
 var closingKeywords = []string{
 	"resolved", "resolves", "resolve", "closed", "closes", "close", "fixed", "fixes", "fix",
 }
@@ -50,7 +48,6 @@ func isASCIIAlphanumeric(r rune) bool {
 	return r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
-// startsWord tells whether a word can start at at: not in the middle of a name, a path or a link.
 func startsWord(text string, at int) bool {
 	before, size := utf8.DecodeLastRuneInString(text[:at])
 	return size == 0 || !isAlphanumeric(before) && !strings.ContainsRune("_/.-:&#", before)
@@ -61,8 +58,6 @@ func startsWithWordRune(text string) bool {
 	return size > 0 && isWordRune(next)
 }
 
-// numberAt is the digits at the start of text as an issue number, when nothing word-like follows
-// them, and how many there are.
 func numberAt(text string) (number uint32, digits int, ok bool) {
 	digits = len(text) - len(strings.TrimLeft(text, "0123456789"))
 	if digits > 9 || startsWithWordRune(text[digits:]) {
@@ -72,14 +67,12 @@ func numberAt(text string) (number uint32, digits int, ok bool) {
 	return number, digits, ok && number > 0
 }
 
-// nameLength is the length of the leading run of text made of ASCII letters, digits and extra.
 func nameLength(text, extra string) int {
 	return len(text) - len(strings.TrimLeftFunc(text, func(r rune) bool {
 		return isASCIIAlphanumeric(r) || strings.ContainsRune(extra, r)
 	}))
 }
 
-// namedReference is `owner/name<separator>N` at the start of text, and its length.
 func namedReference(text, separator string) (reference proto.IssueReference, length int, ok bool) {
 	owner := nameLength(text, "-")
 	rest, slash := strings.CutPrefix(text[owner:], "/")
@@ -93,8 +86,6 @@ func namedReference(text, separator string) (reference proto.IssueReference, len
 	return proto.IssueReference{Repository: repository, Number: number}, len(repository) + len(separator) + digits, true
 }
 
-// hashReference is `#N` or `owner/name#N` at the start of text, and its length. The first names no
-// repository.
 func hashReference(text string) (reference proto.IssueReference, length int, ok bool) {
 	if rest, hash := strings.CutPrefix(text, "#"); hash {
 		number, digits, ok := numberAt(rest)
@@ -103,7 +94,6 @@ func hashReference(text string) (reference proto.IssueReference, length int, ok 
 	return namedReference(text, "#")
 }
 
-// linkReference is `https://github.com/owner/name/issues/N` at the start of text, and its length.
 func linkReference(text string) (reference proto.IssueReference, length int, ok bool) {
 	for _, scheme := range []string{"https://github.com/", "http://github.com/"} {
 		if hasPrefixFold(text, scheme) {
@@ -118,7 +108,6 @@ func hasPrefixFold(text, prefix string) bool {
 	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
 }
 
-// hashReferences are every `#N` and `owner/name#N` in text, outside words, paths and links.
 func hashReferences(text string) []proto.IssueReference {
 	var found []proto.IssueReference
 	for at := 0; at < len(text); {
@@ -134,8 +123,6 @@ func hashReferences(text string) []proto.IssueReference {
 	return found
 }
 
-// closingWords are the references that follow a closing word: `Closes #1, owner/name#2`,
-// `fixes: <issue link>`.
 func closingWords(text string) []proto.IssueReference {
 	var found []proto.IssueReference
 	for at := 0; at < len(text); {
@@ -167,8 +154,6 @@ func closingWords(text string) []proto.IssueReference {
 	return found
 }
 
-// keywordAt is the length of the closing word at at, 0 when none stands there as a word of its
-// own.
 func keywordAt(text string, at int) int {
 	if before, size := utf8.DecodeLastRuneInString(text[:at]); !utf8.RuneStart(text[at]) || size > 0 && isWordRune(before) {
 		return 0

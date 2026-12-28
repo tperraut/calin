@@ -14,7 +14,6 @@ import (
 // sessions (workspace spec, section 2, "Where a worktree lives").
 const WorktreesDir = ".worktrees"
 
-// excluded is the line of `info/exclude` that keeps [WorktreesDir] out of git.
 const excluded = "/.worktrees/"
 
 // SessionWorktreePath is where a session's worktree of clone lives: `<clone>/.worktrees/<folder>`.
@@ -32,7 +31,6 @@ func SessionWorktreePath(clone, folder string) (string, error) {
 	return filepath.Join(clone, WorktreesDir, folder), nil
 }
 
-// InWorktreesDir is true when path is a session's folder in the `.worktrees/` of clone.
 func InWorktreesDir(clone, path string) bool {
 	path = strings.TrimRight(path, "/")
 	folder, ok := strings.CutPrefix(path, filepath.Join(clone, WorktreesDir)+"/")
@@ -53,8 +51,6 @@ func PrepareWorktreesDir(ctx context.Context, clone string) error {
 		return err
 	}
 	dir := filepath.Join(clone, WorktreesDir)
-	// A `.worktrees` the repo itself holds (a committed link, a file) would put worktrees
-	// wherever it points: only a real folder, or none yet.
 	if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
 		return conflict("%s is not a folder (a link or a file): Calin keeps worktrees only in a real "+
 			"folder there; remove it to go on", dir)

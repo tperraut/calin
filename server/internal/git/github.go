@@ -14,11 +14,8 @@ import (
 )
 
 const (
-	// githubTimeout is generous for one API round trip, short enough that a hung `gh` does not
-	// hold a delivery up for good.
 	githubTimeout = 60 * time.Second
 
-	// statusTimeout is for asking who is signed in: one small request, and health waits for it.
 	statusTimeout = 10 * time.Second
 )
 
@@ -36,7 +33,6 @@ func NewGitHub(program string) GitHub {
 	return GitHub{program, githubTimeout}
 }
 
-// WithTimeout is g with another limit on how long one invocation may take before it is killed.
 func (g GitHub) WithTimeout(timeout time.Duration) GitHub {
 	g.timeout = timeout
 	return g
@@ -71,15 +67,12 @@ func (g GitHub) Viewer(ctx context.Context) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// ghRan is a finished invocation of `gh`; stderr is trimmed.
 type ghRan struct {
 	status process.Status
 	stdout string
 	stderr string
 }
 
-// gh is the output of a command that must succeed, run in dir. what names the command in errors,
-// without the arguments: they can hold a whole description.
 func (g GitHub) gh(ctx context.Context, dir, what string, args ...string) (string, error) {
 	return g.ghWithInput(ctx, dir, what, nil, args...)
 }
@@ -92,12 +85,10 @@ func (g GitHub) ghWithInput(ctx context.Context, dir, what string, stdin []byte,
 	return g.succeeded(what)(g.run(ctx, dir, stdin, args...))
 }
 
-// ghAnywhere is [GitHub.gh] for a command that needs no repository (`gh project`).
 func (g GitHub) ghAnywhere(ctx context.Context, what string, args ...string) (string, error) {
 	return g.succeeded(what)(g.run(ctx, "", nil, args...))
 }
 
-// succeeded turns how an invocation ended into its output or the error of a command that failed.
 func (g GitHub) succeeded(what string) func(ghRan, error) (string, error) {
 	return func(ran ghRan, err error) (string, error) {
 		command := g.program + " " + what
@@ -113,8 +104,6 @@ func (g GitHub) succeeded(what string) func(ghRan, error) (string, error) {
 	}
 }
 
-// run is one invocation, however it ends, in dir unless that is empty. It gets no terminal to ask
-// on, and is killed with whatever it started when it takes too long.
 func (g GitHub) run(ctx context.Context, dir string, stdin []byte, args ...string) (ghRan, error) {
 	ran, err := g.runBytes(ctx, dir, process.Options{Stdin: stdin}, args...)
 	return ghRan{ran.Status, text.Lossy(ran.Stdout), strings.TrimSpace(text.Lossy(ran.Stderr))}, err

@@ -13,8 +13,6 @@ import (
 	"calin/internal/proto"
 )
 
-// fakeGh logs its arguments, its standard input and what it was started with, then answers with
-// what the test left for the command next to it.
 const fakeGh = `#!/bin/sh
 dir=$(dirname "$0")
 key="$1-$2"
@@ -35,7 +33,6 @@ type fakeGitHub struct {
 	sandbox sandbox
 	bin     string
 
-	// work is where `gh` is run: any directory will do for a fake.
 	work string
 }
 
@@ -47,7 +44,6 @@ func newFakeGitHub(t *testing.T) fakeGitHub {
 	return fakeGitHub{NewGitHub(bin + "/gh").WithTimeout(30 * time.Second), t, s, bin, s.dir("work")}
 }
 
-// newFakeClone is a fake whose work is a clone of a repository on GitHub.
 func newFakeClone(t *testing.T) fakeGitHub {
 	t.Helper()
 	return newFakeCloneOf(t, "https://github.com/acme/api.git")
@@ -100,7 +96,6 @@ func toJSON(t *testing.T, value any) string {
 
 type object = map[string]any
 
-// with is base with the fields of overrides.
 func with(base, overrides object) object {
 	base = maps.Clone(base)
 	maps.Copy(base, overrides)
@@ -177,7 +172,6 @@ func TestStatusTellsAUsableGhFromAMissingOneAndFromNoLogin(t *testing.T) {
 	missing := f.sandbox.path("nope/gh")
 	equal(t, NewGitHub(missing).Status(ctx), "the GitHub CLI (`"+missing+"`) was not found on this machine")
 
-	// Present but not something that runs.
 	write(t, f.sandbox.root, "plain", "not a program")
 	plain := f.sandbox.path("plain")
 	equal(t, NewGitHub(plain).Status(ctx),
@@ -226,7 +220,6 @@ func TestTheOpenPullRequestOfABranchIsFoundAmongWhatGhLists(t *testing.T) {
 	equal(t, f.args("pr-list"), []string{
 		"pr", "list", "--head=calin/add-the-thing-abc123", "--state=open", "--limit=20", "--json=" + pullRequestFields,
 	})
-	// No prompts, no update notice, and run in the repository.
 	equal(t, f.read("env-pr-list"), "1|1|"+f.work+"\n")
 
 	f.set("out-pr-list", "[]")
@@ -251,13 +244,11 @@ func TestPullRequestIsCreatedWithItsBodyOnStdinAndThenLookedUp(t *testing.T) {
 	equal(t, f.args("pr-view"), []string{"pr", "view", url, "--json=" + pullRequestFields})
 	equal(t, f.log(), []string{"pr-create", "pr-view"})
 
-	// Not a draft: no flag.
 	f.forget("pr-create")
 	wanted.Draft = false
 	must(f.CreatePullRequest(t.Context(), f.work, wanted))(t)
 	isTrue(t, !slices.Contains(f.args("pr-create"), "--draft"))
 
-	// Anything but a URL is not a created pull request.
 	f.set("out-pr-create", "done\n")
 	err := fails[*CommandError](t, second(f.CreatePullRequest(t.Context(), f.work, wanted)))
 	equal(t, *err, CommandError{"gh pr create", `expected the pull request's URL, got "done\n"`})
@@ -285,7 +276,6 @@ func TestFailingGhIsAnErrorWithWhatItSaid(t *testing.T) {
 	equal(t, *fails[*CommandError](t, second(f.View(ctx, f.work, 99))),
 		CommandError{f.bin + "/gh pr view", "GraphQL: Could not resolve to a PullRequest"})
 
-	// Silent failures still say how they ended.
 	f.set("code-pr-edit", "4")
 	equal(t, fails[*CommandError](t, f.EditBody(ctx, f.work, 1, "b")).Stderr, "exit status: 4")
 	f.set("code-pr-list", "1")
@@ -297,7 +287,6 @@ func TestFailingGhIsAnErrorWithWhatItSaid(t *testing.T) {
 	before := views()
 	err := second(f.CreatePullRequest(ctx, f.work, NewPullRequest{Base: "main", Head: "x", Title: "t", Body: "b"}))
 	contains(t, fails[*CommandError](t, err).Error(), "No commits between")
-	// Nothing was looked up after the failed creation.
 	equal(t, views(), before)
 
 	fails[*IOError](t, second(NewGitHub(f.sandbox.path("nope/gh")).View(ctx, f.work, 1)))
@@ -358,7 +347,6 @@ func TestStateComesFromTheStateAndTheDraftFlag(t *testing.T) {
 		{"MERGED", false, proto.PullRequestStateMerged},
 		{"MERGED", true, proto.PullRequestStateMerged},
 		{"CLOSED", false, proto.PullRequestStateClosed},
-		// A draft that was closed is closed.
 		{"CLOSED", true, proto.PullRequestStateClosed},
 	} {
 		equal(t, infoOf(t, aPullRequest(object{"state": c.state, "isDraft": c.draft})).State, c.want, c)
@@ -391,18 +379,15 @@ func TestChecksComeFromTheStatusCheckRollup(t *testing.T) {
 	}
 	passed := run("COMPLETED", "SUCCESS")
 
-	// No checks at all: an empty list, null, and no field.
 	expect(proto.CheckStateNone, []any{}...)
 	equal(t, infoOf(t, aPullRequest(object{"statusCheckRollup": nil})).Checks, proto.CheckStateNone)
 	equal(t, infoOf(t, without(aPullRequest(nil), "statusCheckRollup")).Checks, proto.CheckStateNone)
 
-	// Everything over and nothing failed.
 	for _, conclusion := range []string{"SUCCESS", "NEUTRAL", "SKIPPED"} {
 		expect(proto.CheckStatePassing, run("COMPLETED", conclusion), passed)
 	}
 	expect(proto.CheckStatePassing, status("SUCCESS"))
 
-	// Something is still to finish.
 	for _, waiting := range []string{"QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED"} {
 		expect(proto.CheckStatePending, passed, run(waiting, ""))
 		expect(proto.CheckStatePending, run(waiting, ""), passed)
@@ -410,11 +395,9 @@ func TestChecksComeFromTheStatusCheckRollup(t *testing.T) {
 	for _, waiting := range []string{"PENDING", "EXPECTED"} {
 		expect(proto.CheckStatePending, status(waiting), passed)
 	}
-	// A conclusion nobody knows is not a pass.
 	expect(proto.CheckStatePending, run("COMPLETED", "SOMETHING_NEW"))
 	expect(proto.CheckStatePending, object{"name": "bare"})
 
-	// One failure decides, whatever else is running or passed.
 	for _, conclusion := range []string{"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"} {
 		failed := run("COMPLETED", conclusion)
 		expect(proto.CheckStateFailing, passed, run("IN_PROGRESS", ""), failed, passed)

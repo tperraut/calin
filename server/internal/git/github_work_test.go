@@ -74,8 +74,6 @@ func TestPullRequestsAreListedWithTheirChecksReviewAndBranch(t *testing.T) {
 		Additions:  new(uint32(40)),
 		Deletions:  new(uint32(7)),
 	}
-	// A fork's branch is not the repository's; a merged one is merged, with its head's last
-	// commit, which a clean-up checks a merged branch against.
 	merged := first
 	merged.Number, merged.State, merged.Review = 4, proto.PullRequestStateMerged, proto.ReviewStateApproved
 	merged.Branch, merged.HeadSHA, merged.UpdatedAt = nil, &head, 1_795_248_000_000
@@ -101,7 +99,6 @@ func TestListedPullRequestRefersToTheIssuesGitHubAndItsTextName(t *testing.T) {
 			"repository": object{"id": "R_1", "name": name, "owner": object{"id": "O_1", "login": owner}}}
 	}
 	items := f.list(OpenPullRequests,
-		// The base is not the default branch: GitHub's list is empty, the text says it.
 		rawPull(object{"number": 174, "title": "fix(ops): logout button #173", "body": "Closes #173",
 			"closingIssuesReferences": []any{}}),
 		rawPull(object{"number": 13, "title": "Fix the thing", "body": "Fixes #8",
@@ -152,7 +149,6 @@ func TestPullRequestsDiffIsReadWithGhPrDiffAndSplitIntoFiles(t *testing.T) {
 	equal(t, patchPaths(got), []string{"a.txt"})
 	isTrue(t, !got.Truncated)
 	equal(t, f.args("pr-diff"), []string{"pr", "diff", "12", "--color=never"})
-	// No gh call but the one: the number is an argument, nothing else is asked.
 	equal(t, f.log(), []string{"pr-diff"})
 }
 

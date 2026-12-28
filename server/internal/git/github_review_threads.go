@@ -77,7 +77,6 @@ func (raw rawThread) thread() (proto.ReviewThread, error) {
 	return thread, err
 }
 
-// cut is the comment, its body no longer than Calin shows.
 func (raw rawThreadComment) cut() (proto.WorkComment, error) {
 	comment, err := raw.comment("api graphql")
 	chars := 0

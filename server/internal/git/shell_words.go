@@ -6,15 +6,11 @@ import (
 	"unicode"
 )
 
-// maxShellNesting is how many nested `bash -c '…'` are read.
 const maxShellNesting = 2
 
-// shellReading is how much of a script is read.
 type shellReading int
 
 const (
-	// plainReading is what is enough to believe a printed address without asking GitHub: `$(…)`
-	// in double quotes, redirections and wrappers are not understood, and hide a command.
 	plainReading shellReading = iota
 	wideReading
 )
@@ -41,7 +37,6 @@ func visitCommands(script string, reading shellReading, depth int, visit func(st
 	}
 }
 
-// shellPrefixes come before a command's own name without changing what it is.
 var shellPrefixes = []string{
 	"env", "command", "exec", "time", "nohup", "!", "if", "then", "else", "elif", "do", "while", "until", "{",
 }
@@ -82,7 +77,6 @@ func visitInvocation(words []string, reading shellReading, depth int, visit func
 	}
 	name, rest := baseName(words[at]), words[at+1:]
 	if slices.Contains([]string{"bash", "sh", "zsh", "dash", "ksh"}, name) && depth < maxShellNesting {
-		// `bash -c '…'`, `bash -lc '…'`: the word after the flag is a script.
 		flag := slices.IndexFunc(rest, func(word string) bool {
 			return strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--") && strings.Contains(word, "c")
 		})
@@ -94,29 +88,21 @@ func visitInvocation(words []string, reading shellReading, depth int, visit func
 	visit(name, rest)
 }
 
-// shellLexer splits a script into words, one list per simple command, as a shell would: operators
-// and newlines end a command; quotes and `\` group; comments and here-document bodies are skipped.
 type shellLexer struct {
 	chars   []rune
 	reading shellReading
 
 	commands [][]string
 
-	// substitutions are the scripts of the `$(…)` within double quotes, which a shell runs too,
-	// in a wide reading.
 	substitutions []string
 
 	words []string
 	word  []rune
 
-	// open is true once a word has begun, even an empty one (`""`).
 	open bool
 
-	// redirected is true when the next word is where a redirection goes, and none of the
-	// command's.
 	redirected bool
 
-	// heredocs are the delimiters of the here-documents whose bodies follow the line.
 	heredocs []string
 }
 
@@ -129,7 +115,6 @@ func readShell(script string, reading shellReading) *shellLexer {
 	return l
 }
 
-// at is the character at i, 0 past the end.
 func (l *shellLexer) at(i int) rune {
 	if i < len(l.chars) {
 		return l.chars[i]
@@ -137,7 +122,6 @@ func (l *shellLexer) at(i int) rune {
 	return 0
 }
 
-// find is where c next stands from from on, or the end.
 func (l *shellLexer) find(c rune, from int) int {
 	if from >= len(l.chars) {
 		return len(l.chars)
@@ -172,7 +156,6 @@ func (l *shellLexer) push(c rune) {
 	l.open = true
 }
 
-// step reads at at and gives where to read next.
 func (l *shellLexer) step(at int) int {
 	c, next, wide := l.chars[at], l.at(at+1), l.reading == wideReading
 	switch {
@@ -205,7 +188,6 @@ func (l *shellLexer) step(at int) int {
 	case (c == '<' || c == '>') && wide && next != '(':
 		return l.redirection(at)
 	case c == '<', c == '>':
-		// A redirection: `2>&1`, `>>file`, `<<<text`.
 		l.endWord()
 	default:
 		l.push(c)
@@ -213,8 +195,6 @@ func (l *shellLexer) step(at int) int {
 	return at + 1
 }
 
-// redirection reads `>`, `>>`, `<`, `<<<`, `>&` or `>|` with the descriptor before it, and has the
-// word after it dropped.
 func (l *shellLexer) redirection(at int) int {
 	if !slices.ContainsFunc(l.word, func(r rune) bool { return r < '0' || r > '9' }) {
 		l.word, l.open = nil, false
@@ -230,7 +210,6 @@ func (l *shellLexer) redirection(at int) int {
 	return at
 }
 
-// doubleQuoted reads from just after the opening quote.
 func (l *shellLexer) doubleQuoted(at int) int {
 	l.open = true
 	for at < len(l.chars) && l.chars[at] != '"' {
@@ -243,7 +222,6 @@ func (l *shellLexer) doubleQuoted(at int) int {
 			at += 2
 		case l.reading == wideReading && c == '$' && next == '(' && l.at(at+2) != '(':
 			end := l.substitutionEnd(at + 2)
-			// What it prints is unknown; the script itself is no part of the word.
 			l.word = append(l.word, '$', '(')
 			l.substitutions = append(l.substitutions, string(l.chars[at+2:end]))
 			at = end
@@ -255,8 +233,6 @@ func (l *shellLexer) doubleQuoted(at int) int {
 	return at + 1
 }
 
-// substitutionEnd is where the `)` that closes a `$(` stands, from just after it. Quotes within
-// are not read.
 func (l *shellLexer) substitutionEnd(at int) int {
 	for open := 1; at < len(l.chars); at++ {
 		switch l.chars[at] {
@@ -271,7 +247,6 @@ func (l *shellLexer) substitutionEnd(at int) int {
 	return at
 }
 
-// heredocDelimiter reads the delimiter after `<<`, or `<<-`.
 func (l *shellLexer) heredocDelimiter(at int) int {
 	if l.at(at) == '-' {
 		at++
@@ -295,7 +270,6 @@ func (l *shellLexer) heredocDelimiter(at int) int {
 	return at
 }
 
-// skipHeredocs skips the bodies of the pending here-documents after a newline.
 func (l *shellLexer) skipHeredocs(at int) int {
 	for _, delimiter := range l.heredocs {
 		for at < len(l.chars) {

@@ -13,7 +13,6 @@ import (
 	"calin/internal/text"
 )
 
-// WorktreeOutcome is how [CreateWorktree] got to a worktree.
 type WorktreeOutcome int
 
 const (
@@ -28,7 +27,6 @@ const (
 	WorktreeAlreadyPresent
 )
 
-// Worktree is ready for a session.
 type Worktree struct {
 	// Path is the root of the worktree, canonical.
 	Path   string
@@ -75,16 +73,13 @@ func CreateWorktree(ctx context.Context, clone, path, branch string, start *stri
 	return request.add(ctx)
 }
 
-// worktreeRequest is a checked [CreateWorktree] call.
 type worktreeRequest struct {
 	clone  string
 	target string
 	branch string
 
-	// ref is `refs/heads/<branch>`.
 	ref string
 
-	// start is the commit id of the start point.
 	start string
 }
 
@@ -125,8 +120,6 @@ func checkBranchName(ctx context.Context, clone, branch, ref string) error {
 	return nil
 }
 
-// registered gives the registered worktrees, once those that are gone and hold the target path or
-// the branch are pruned.
 func (r *worktreeRequest) registered(ctx context.Context) ([]registration, error) {
 	worktrees, err := listWorktrees(ctx, r.clone)
 	if err != nil {
@@ -162,7 +155,6 @@ func (r *worktreeRequest) alreadyPresent(ctx context.Context, there *registratio
 	return Worktree{filepath.Clean(r.target), r.branch, base, WorktreeAlreadyPresent}, nil
 }
 
-// checkFree refuses a branch checked out elsewhere and a target that is in use.
 func (r *worktreeRequest) checkFree(worktrees []registration) error {
 	for _, worktree := range worktrees {
 		if worktree.ref == r.ref {
@@ -179,7 +171,6 @@ func (r *worktreeRequest) checkFree(worktrees []registration) error {
 	return nil
 }
 
-// add adds the worktree: on the existing branch, or on a new one at the start point.
 func (r *worktreeRequest) add(ctx context.Context) (Worktree, error) {
 	made := Worktree{Branch: r.branch, BaseRef: r.start, Outcome: WorktreeCreated}
 	add := writeGit(r.clone, "worktree", "add")
@@ -209,8 +200,6 @@ func (r *worktreeRequest) add(ctx context.Context) (Worktree, error) {
 	return made, nil
 }
 
-// mergeBase is the best common ancestor of the branch and the start point, or the start point
-// when the histories are unrelated.
 func (r *worktreeRequest) mergeBase(ctx context.Context) (string, error) {
 	base, found, err := readGit(r.clone, "merge-base", r.ref, r.start).probe(ctx)
 	if !found {
@@ -219,7 +208,6 @@ func (r *worktreeRequest) mergeBase(ctx context.Context) (string, error) {
 	return base, nil
 }
 
-// isOccupied is true when something other than an empty directory is at path.
 func isOccupied(path string) (bool, error) {
 	dir, err := os.OpenFile(path, openFolder, 0)
 	switch {
@@ -231,7 +219,6 @@ func isOccupied(path string) (bool, error) {
 		return false, fsError(path, err)
 	}
 	defer dir.Close()
-	// An error of the read counts as something being there.
 	names, err := dir.Readdirnames(1)
 	return len(names) > 0 || !errors.Is(err, io.EOF), nil
 }
@@ -261,7 +248,6 @@ func RemoveWorktree(ctx context.Context, clone, path string) error {
 	if err := registered.refuseMain(target); err != nil {
 		return err
 	}
-	// When only the registration is left, pruning is all there is to do.
 	if !registered.prunable {
 		if _, err := writeGit(clone, "worktree", "remove", "--force", target).run(ctx); err != nil {
 			return err
@@ -270,7 +256,6 @@ func RemoveWorktree(ctx context.Context, clone, path string) error {
 	return pruneWorktrees(ctx, clone)
 }
 
-// checkGone is nil when nothing is at target, which is not a worktree of clone.
 func checkGone(clone, target string) error {
 	_, err := os.Lstat(target)
 	switch {
@@ -287,8 +272,6 @@ func pruneWorktrees(ctx context.Context, clone string) error {
 	return err
 }
 
-// mainBranch is the branch checked out in the clone that dir is a work tree of: the clone's own,
-// whichever of its work trees dir is. "" when detached.
 func mainBranch(ctx context.Context, dir string) (string, error) {
 	worktrees, err := listWorktrees(ctx, dir)
 	if err != nil || len(worktrees) == 0 {
@@ -301,18 +284,14 @@ func mainBranch(ctx context.Context, dir string) (string, error) {
 	return branch, nil
 }
 
-// registration is one entry of `git worktree list`.
 type registration struct {
-	// path is canonical when the directory exists.
 	path string
 
-	// ref is `refs/heads/...`, "" when detached.
 	ref string
 
 	// main is the clone's own work tree, which git lists first.
 	main bool
 
-	// prunable is true when the directory is gone and only the registration is left.
 	prunable bool
 }
 
@@ -325,7 +304,6 @@ func registeredAt(worktrees []registration, target string) *registration {
 	return nil
 }
 
-// refuseMain is a [ConflictError] for the clone's own work tree.
 func (r *registration) refuseMain(target string) error {
 	if r.main {
 		return conflict("%s is the clone itself, not a worktree of it", target)

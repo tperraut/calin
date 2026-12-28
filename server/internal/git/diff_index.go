@@ -9,20 +9,17 @@ import (
 	"calin/internal/text"
 )
 
-// changedPaths are the entries of a diff, by path.
 type changedPaths map[string]*changedPath
 
 type changedPath struct {
 	file proto.ChangedFile
 
-	// oldBlob is the id of its blob at the base.
 	oldBlob string
 
 	// unverified means git listed the path as modified without reading it: its index entry is out
 	// of date, which a mere `touch` causes. The content may be identical.
 	unverified bool
 
-	// counted means line counts were reported.
 	counted bool
 }
 
@@ -64,10 +61,8 @@ func parseDiff(out []byte) (changedPaths, error) {
 	return files, nil
 }
 
-// errMalformedDiff is diff output that is not what git writes.
 var errMalformedDiff = &CommandError{"git diff-index --raw --numstat -z", "unexpected output"}
 
-// diffFields reads NUL-terminated fields.
 type diffFields struct{ rest []byte }
 
 func (f *diffFields) next() (string, bool) {
@@ -93,7 +88,6 @@ func (f *diffFields) raw(record string) (*changedPath, bool) {
 	case 'R':
 		change.file.Status, change.file.OldPath = proto.ChangeStatusRenamed, &path
 		change.file.Path, ok = f.next()
-	// Copies are not asked for; should git report one, it is a new file.
 	case 'C':
 		change.file.Status = proto.ChangeStatusAdded
 		change.file.Path, ok = f.next()

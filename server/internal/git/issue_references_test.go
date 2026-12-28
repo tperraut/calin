@@ -16,7 +16,6 @@ func named(repository string, number uint32) proto.IssueReference {
 
 func own(number uint32) proto.IssueReference { return named(ownRepository, number) }
 
-// refers checks what a pull request of ownRepository without closing references refers to.
 func refers(t *testing.T, number uint32, title, body string, want ...proto.IssueReference) {
 	t.Helper()
 	equal(t, IssueReferences(ownRepository, number, nil, title, body), want, title, body)

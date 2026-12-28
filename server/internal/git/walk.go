@@ -14,8 +14,6 @@ import (
 // openFolder is for a folder that something else may take the place of: a pipe would block.
 const openFolder = os.O_RDONLY | syscall.O_DIRECTORY | syscall.O_NONBLOCK
 
-// entries gives what is in dir, in the order of the disk, reading a part at a time: one folder may
-// hold millions. What cannot be read ends it.
 func entries(dir *os.File) iter.Seq[fs.DirEntry] {
 	return func(yield func(fs.DirEntry) bool) {
 		for {
@@ -40,11 +38,9 @@ func SizeWithin(ctx context.Context, dir string, limit time.Duration) (uint64, b
 	return found.bytes, inTime
 }
 
-// survey is what a walk of a folder found.
 type survey struct {
 	bytes uint64
 
-	// holdsGit is true when a `.git` (a nested repository or worktree) is somewhere below.
 	holdsGit bool
 }
 
@@ -64,7 +60,6 @@ func surveyWithin(ctx context.Context, dir string, limit time.Duration) (survey,
 	return found, true
 }
 
-// add counts what is directly in folder and gives the folders in it.
 func (s *survey) add(ctx context.Context, folder string) (inner []string, inTime bool) {
 	open, err := os.OpenFile(folder, openFolder, 0)
 	if err != nil {

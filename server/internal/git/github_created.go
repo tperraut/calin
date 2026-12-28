@@ -9,10 +9,8 @@ import (
 	"calin/internal/proto"
 )
 
-// maxTitleChars is the longest title taken from a command line.
 const maxTitleChars = 200
 
-// CreatedItem is a pull request or an issue that a command made.
 type CreatedItem struct {
 	Kind proto.WorkKind
 
@@ -47,7 +45,6 @@ func CreatedByCommand(command, output string) []CreatedItem {
 	var found []CreatedItem
 	for _, kind := range []proto.WorkKind{proto.WorkKindPullRequest, proto.WorkKindIssue} {
 		var wanted []creation
-		// Where in addresses each creation's own stands.
 		var taken []int
 		for _, one := range creations {
 			if one.kind != kind {
@@ -61,7 +58,6 @@ func CreatedByCommand(command, output string) []CreatedItem {
 				}
 			}
 		}
-		// In the order they were printed, each with the title of its command.
 		slices.Sort(taken)
 		for i, at := range taken {
 			item := addresses[at].CreatedItem
@@ -74,17 +70,13 @@ func CreatedByCommand(command, output string) []CreatedItem {
 	return found
 }
 
-// creation is one creating invocation in a command.
 type creation struct {
 	kind  proto.WorkKind
 	title string
 
-	// repository is the `owner/name` an API call posts to, "" for `gh pr create` and
-	// `gh issue create`.
 	repository string
 }
 
-// made tells whether address can be of what c made.
 func (c creation) made(address printedAddress) bool {
 	if address.Kind != c.kind {
 		return false
@@ -96,14 +88,11 @@ func (c creation) made(address printedAddress) bool {
 	return strings.EqualFold(address.Repository, c.repository)
 }
 
-// printedAddress is an address `gh` printed: alone on its line, or the `html_url` of a JSON object.
 type printedAddress struct {
 	CreatedItem
 	json bool
 }
 
-// addressesIn is each line of the output that is exactly one address, in order, then the
-// `html_url` of an output that is the JSON of a created object.
 func addressesIn(output string) []printedAddress {
 	var found []printedAddress
 	take := func(address string, json bool) {
@@ -180,7 +169,6 @@ func PullRequestsIn(text string) []PullRequestRef {
 	}
 }
 
-// creationsOf reads the arguments of `gh`: `pr create`, `issue create`, `api …`.
 func creationsOf(args []string) []creation {
 	if len(args) < 2 {
 		return nil
@@ -199,14 +187,10 @@ func creationsOf(args []string) []creation {
 	return nil
 }
 
-// isDryRun is for `gh pr create --dry-run`, which prints what it would create.
 func isDryRun(args []string) bool { return slices.Contains(args, "--dry-run") }
 
-// titleOf is the `--title` / `-t` value, "" when it needs a shell to know it.
 func titleOf(args []string) string { return plainTitle(flagValue(args, "--title", "-t")) }
 
-// flagValue is the value of the first flag of names, "" when there is none: `--name value`, or
-// `--name=value` for a long one.
 func flagValue(args []string, names ...string) string {
 	for at, word := range args {
 		if slices.Contains(names, word) {
@@ -223,7 +207,6 @@ func flagValue(args []string, names ...string) string {
 	return ""
 }
 
-// plainWord is a word the shell does not change, "" for any other.
 func plainWord(word string) string {
 	if strings.ContainsAny(word, "$`") {
 		return ""
@@ -237,13 +220,11 @@ func plainTitle(value string) string {
 	return string(chars[:min(len(chars), maxTitleChars)])
 }
 
-// apiCall is what a `gh api` call sends, and where.
 type apiCall struct {
 	endpoint string
 	posts    bool
 	title    string
 
-	// head is the head branch it names, when it is plain text.
 	head string
 }
 
@@ -298,9 +279,6 @@ func (c *apiCall) takeField(field string) {
 	}
 }
 
-// creation is `gh api [-X POST] repos/<owner>/<repo>/pulls|issues -f title=…`: a call that creates.
-// One with another method or another endpoint (a comment, a list with `-f` filters under `-X GET`)
-// is not read.
 func (c apiCall) creation() (creation, bool) {
 	parts := strings.Split(strings.TrimLeft(c.endpoint, "/"), "/")
 	if !c.posts || len(parts) != 4 || parts[0] != "repos" {

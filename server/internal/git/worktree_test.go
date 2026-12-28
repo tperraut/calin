@@ -12,7 +12,6 @@ func branchExists(repo, branch string) bool {
 	return gitOK(repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 }
 
-// createFails is the error of a worktree that must not be made.
 func createFails(t *testing.T, repo, path, branch string, start *string) error {
 	t.Helper()
 	made, err := CreateWorktree(t.Context(), repo, path, branch, start)
@@ -33,9 +32,7 @@ func TestCreatesAWorktreeOnANewBranch(t *testing.T) {
 	equal(t, git(t, path, "symbolic-ref", "--short", "HEAD"), branch)
 	equal(t, git(t, path, "rev-parse", "HEAD"), head)
 	isTrue(t, exists(path, "README.md"))
-	// The session's branch must not track anything by accident.
 	isTrue(t, !gitOK(path, "rev-parse", "--verify", "--quiet", "@{upstream}"))
-	// The clone itself is untouched.
 	equal(t, git(t, repo, "symbolic-ref", "--short", "HEAD"), "main")
 	equal(t, git(t, repo, "status", "--porcelain"), "")
 }
@@ -68,7 +65,6 @@ func TestCreatingTwiceIsIdempotent(t *testing.T) {
 	equal(t, must(CreateWorktree(t.Context(), repo, path, "calin/s", nil))(t), want)
 	equal(t, read(t, path, "wip.txt"), "uncommitted\n")
 
-	// The same path on another branch is a different request.
 	fails[*ConflictError](t, createFails(t, repo, path, "calin/other", nil))
 	isTrue(t, !branchExists(repo, "calin/other"))
 }
@@ -86,11 +82,9 @@ func TestRemoveKeepsTheBranchAndResumeReattachesIt(t *testing.T) {
 	check(t, RemoveWorktree(ctx, repo, path))
 	isTrue(t, !exists(path))
 	equal(t, git(t, repo, "rev-parse", "calin/s"), work)
-	// Removing again, or removing something that never existed, is fine.
 	check(t, RemoveWorktree(ctx, repo, path))
 	check(t, RemoveWorktree(ctx, repo, s.path("never")))
 
-	// Meanwhile the clone moves on; the base stays where the branch forked.
 	write(t, repo, "main.txt", "m\n")
 	commitAll(t, repo, "main moves")
 
@@ -108,12 +102,10 @@ func TestResumesAfterTheDirectoryWasDeletedByHand(t *testing.T) {
 	s := newSandbox(t)
 	repo, path, elsewhere := s.repo("repo"), s.path("wt"), s.path("wt-2")
 	must(CreateWorktree(ctx, repo, path, "calin/s", nil))(t)
-	// Git still has the registration; at the same path or another one.
 	for _, gone := range []string{path, elsewhere} {
 		check(t, os.RemoveAll(gone))
 		equal(t, must(CreateWorktree(ctx, repo, elsewhere, "calin/s", nil))(t).Outcome, WorktreeResumed, gone)
 	}
-	// And removing a worktree whose directory is gone clears the registration.
 	check(t, os.RemoveAll(elsewhere))
 	check(t, RemoveWorktree(ctx, repo, elsewhere))
 	isTrue(t, !strings.Contains(git(t, repo, "worktree", "list"), "wt-2"))
@@ -149,7 +141,6 @@ func TestTwoWorktreesOfOneCloneCoexist(t *testing.T) {
 	isTrue(t, !exists(b, "a.txt"))
 	equal(t, git(t, b, "symbolic-ref", "--short", "HEAD"), "calin/b")
 
-	// A branch in use cannot be given to a second worktree.
 	fails[*ConflictError](t, createFails(t, repo, s.path("c"), "calin/a", nil))
 	fails[*ConflictError](t, createFails(t, repo, s.path("c"), "main", nil))
 
@@ -167,17 +158,14 @@ func TestRefusesToTakeOverOrDeleteWhatIsNotAWorktree(t *testing.T) {
 
 	fails[*ConflictError](t, createFails(t, repo, occupied, "calin/s", nil))
 	fails[*ConflictError](t, RemoveWorktree(ctx, repo, occupied))
-	// A plain file at the path is in the way too.
 	fails[*ConflictError](t, createFails(t, repo, occupied+"/keep.txt", "calin/s", nil))
 	equal(t, read(t, occupied, "keep.txt"), "keep\n")
 	isTrue(t, !branchExists(repo, "calin/s"))
 
-	// The clone is never its own worktree, and is never removed.
 	fails[*ConflictError](t, createFails(t, repo, repo, "main", nil))
 	fails[*ConflictError](t, RemoveWorktree(ctx, repo, repo))
 	isTrue(t, exists(repo, "README.md"))
 
-	// An empty directory is free to use.
 	must(CreateWorktree(ctx, repo, s.dir("empty"), "calin/s", nil))(t)
 }
 
@@ -186,7 +174,6 @@ func TestRejectsBadInput(t *testing.T) {
 	s := newSandbox(t)
 	repo, path := s.repo("repo"), s.path("wt")
 	for _, branch := range []string{"", "a..b", "-x", "with space", "x.lock"} {
-		// Refused by the name check, before git is asked to add anything.
 		equal(t, *fails[*CommandError](t, createFails(t, repo, path, branch, nil)), CommandError{
 			"git check-ref-format refs/heads/" + branch, text.Quote(branch) + " is not a valid branch name",
 		})

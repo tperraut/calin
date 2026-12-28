@@ -11,7 +11,6 @@ import (
 const (
 	mib = 1024 * 1024
 
-	// helloHash is the SHA-256 of `hello\n`.
 	helloHash = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03"
 )
 
@@ -58,14 +57,12 @@ func TestListsDirectoriesFirstThenFilesIgnoringCase(t *testing.T) {
 	equal(t, entryNamed(t, root, "Beta.txt"),
 		proto.TreeEntry{Name: "Beta.txt", Path: "Beta.txt", Kind: proto.EntryKindFile, Size: new(uint64(5))})
 	equal(t, entryNamed(t, root, "alpha"), proto.TreeEntry{Name: "alpha", Path: "alpha", Kind: proto.EntryKindDir})
-	// Links are not followed, whether they point to a file or a directory.
 	for _, link := range []string{"cherry-link", "alpha-link"} {
 		equal(t, entryNamed(t, root, link), proto.TreeEntry{Name: link, Path: link, Kind: proto.EntryKindSymlink})
 	}
 	for _, entry := range root {
 		equal(t, entry.Ignored, entry.Name == "build" || entry.Name == "debug.log", entry.Name)
 	}
-	// The same listing whichever way the root is spelled.
 	equal(t, list(t, repo, "."), root)
 }
 
@@ -74,7 +71,6 @@ func TestListsANestedDirectoryWithPathsFromTheRoot(t *testing.T) {
 	repo := newSandbox(t).repo("repo")
 	write(t, repo, "src/deep/mod.rs", "mod x;\n")
 	write(t, repo, "src/deep/.gitignore", "*.tmp\n")
-	// In the last one, a repository an agent cloned inside: its `.git` is hidden as well.
 	for _, empty := range []string{"x.rs", "scratch.tmp", "inner/leaf.txt", ".git/config"} {
 		write(t, repo, "src/deep/"+empty, "")
 	}
@@ -114,7 +110,6 @@ func TestListsThroughASymlinkThatStaysInside(t *testing.T) {
 
 	listing := list(t, repo, "alias")
 	equal(t, entryNames(listing), []string{"a.txt", "b.log"})
-	// Paths keep the name that was asked for.
 	equal(t, entryNamed(t, listing, "a.txt").Path, "alias/a.txt")
 	isTrue(t, entryNamed(t, listing, "b.log").Ignored)
 	isTrue(t, !entryNamed(t, listing, "a.txt").Ignored)
@@ -128,8 +123,6 @@ func TestOddNamesAreListedAndCheckedLikeAnyOther(t *testing.T) {
 		":magic.log", ":!excluded.log", ":(top)README.md", "-option.log", "*.txt", "new\nline.log",
 		"with space.txt", "tab\there.txt", "日本語.log",
 	}
-	// At the root and one level down: git reads a leading `:` as pathspec magic, which only the
-	// first component of a path can trigger.
 	for _, dir := range []string{"", "odd/"} {
 		for _, name := range odd {
 			write(t, repo, dir+name, "x")
@@ -153,7 +146,6 @@ func TestSubmoduleIsListedWithoutIgnoreInformation(t *testing.T) {
 	write(t, repo, "sub/debug.log", "")
 
 	equal(t, entryNames(list(t, repo, "")), []string{"sub", ".gitignore", ".gitmodules", "README.md"})
-	// Git refuses to answer for paths inside a submodule; the listing still works.
 	inside := list(t, repo, "sub")
 	equal(t, entryNames(inside), []string{"debug.log", "README.md"})
 	isTrue(t, !inside[0].Ignored && !inside[1].Ignored)
@@ -173,7 +165,6 @@ func TestListingErrors(t *testing.T) {
 		fails[*InvalidPathError](t, second(ListDir(t.Context(), repo, path)), path)
 	}
 	equal(t, len(list(t, repo, "empty")), 0)
-	// Not a repository: there is no ignore information to give.
 	equal(t, len(list(t, outside, "")), 0)
 	write(t, outside, "file.txt", "")
 	fails[*NotARepositoryError](t, second(ListDir(t.Context(), outside, "")))
@@ -207,14 +198,12 @@ func TestBinaryAndLargeFilesHaveNoTextButAHash(t *testing.T) {
 	}
 	equal(t, must(ReadFile(repo, "nul.bin", mib))(t).Size, 3)
 
-	// Bigger than one read buffer, to cover hashing across chunks.
 	big := strings.Repeat("0123456789abcdef", 10_000)
 	write(t, repo, "big.txt", big)
 	whole := must(ReadFile(repo, "big.txt", mib))(t)
 	equal(t, whole.Text, &big)
 	equal(t, must(ReadFile(repo, "big.txt", 1000))(t),
 		proto.FileContent{Path: "big.txt", TooLarge: true, Size: 160_000, Hash: whole.Hash})
-	// Exactly at the limit still fits.
 	isTrue(t, must(ReadFile(repo, "big.txt", 160_000))(t).Text != nil)
 	isTrue(t, must(ReadFile(repo, "big.txt", 159_999))(t).TooLarge)
 }
@@ -238,7 +227,6 @@ func TestReadErrors(t *testing.T) {
 	} {
 		fails[*InvalidPathError](t, second(ReadFile(repo, path, mib)), path)
 	}
-	// A link that stays inside reads as the file it points to.
 	linked := must(ReadFile(repo, "inside-link", mib))(t)
 	equal(t, linked.Text, new("# readme\n"))
 	equal(t, linked.Path, "inside-link")

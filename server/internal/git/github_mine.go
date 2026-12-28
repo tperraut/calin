@@ -13,7 +13,6 @@ import (
 const MineLimit = 100
 
 const (
-	// Labels and assignees an issue shows; a rare issue with more shows the first of them.
 	mineQueryStart = "query($q:String!){search(query:$q,type:ISSUE,first:100){pageInfo{hasNextPage} " +
 		"nodes{... on Issue{number title state stateReason url createdAt updatedAt " +
 		"author{login} labels(first:20){nodes{name}} assignees(first:20){nodes{login}} " +
@@ -27,7 +26,6 @@ const (
 		"isCrossRepository}}}}"
 )
 
-// MyPullRequest is a pull request the viewer created.
 type MyPullRequest struct {
 	// Repository is `owner/name`, lowercase.
 	Repository string
@@ -43,7 +41,6 @@ type MyPullRequest struct {
 	CreatedAt int64
 }
 
-// MineIssue is an issue of the viewer, and the repository it is in.
 type MineIssue struct {
 	// Repository is `owner/name`.
 	Repository string
@@ -53,7 +50,6 @@ type MineIssue struct {
 	Fields *ProjectFields
 }
 
-// Mine is what a search for the viewer's issues found.
 type Mine struct {
 	Issues []MineIssue
 
@@ -100,7 +96,6 @@ func searchedState(state proto.IssueState) string {
 	return "is:open"
 }
 
-// searchIssues is one GraphQL search for issues, with project fields in it or not.
 func (g GitHub) searchIssues(ctx context.Context, query, search string) (string, error) {
 	return g.projectCall(ctx, readProjects, "api", "graphql", "-f", "query="+query, "-f", search)
 }
@@ -198,7 +193,6 @@ func (raw rawMineIssue) isIssue() bool {
 		!slices.Contains([]*string{raw.Title, raw.URL, raw.UpdatedAt}, nil)
 }
 
-// mine reads a node that is an issue.
 func (raw rawMineIssue) mine(project *ProjectRef) (MineIssue, error) {
 	createdAt, errCreated := optionalTimestamp("api graphql", raw.CreatedAt)
 	updatedAt, errUpdated := timestamp("api graphql", *raw.UpdatedAt)

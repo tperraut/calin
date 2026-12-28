@@ -14,10 +14,8 @@ import (
 //sumtype:decl
 type FileState interface{ fileState() }
 
-// FileAbsent is nothing at the path.
 type FileAbsent struct{}
 
-// FileRegular is a regular file.
 type FileRegular struct {
 	// SHA256 of its bytes, in lowercase hex.
 	SHA256 string

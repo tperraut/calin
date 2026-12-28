@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// unexpected is the error for an answer of `gh` that makes no sense.
 func unexpected(what, detail string) error { return &CommandError{"gh " + what, detail} }
 
 func notWhatWasAskedFor(what string, err error) error {
@@ -41,7 +40,6 @@ func decodeAnswer[T any](stdout string) (T, error) {
 	return answer, complete(tree, reflect.TypeFor[T]())
 }
 
-// complete tells whether value has all that a t must have. That it has the right types is known.
 func complete(value any, t reflect.Type) error {
 	if t.Kind() == reflect.Pointer {
 		if value == nil {
@@ -97,7 +95,6 @@ func completeFields(object map[string]any, t reflect.Type) error {
 	return nil
 }
 
-// timestamp is GitHub's RFC 3339 time, in Unix milliseconds.
 func timestamp(what, at string) (int64, error) {
 	parsed, err := time.Parse(time.RFC3339, at)
 	if err != nil {
@@ -114,7 +111,6 @@ func optionalTimestamp(what string, at *string) (*int64, error) {
 	return &parsed, err
 }
 
-// orZero is what p points to, or the zero value.
 func orZero[T any](p *T) T {
 	if p == nil {
 		var zero T
@@ -123,7 +119,6 @@ func orZero[T any](p *T) T {
 	return *p
 }
 
-// filled is s, or nil when it is absent or empty.
 func filled(s *string) *string {
 	if orZero(s) == "" {
 		return nil
@@ -131,7 +126,6 @@ func filled(s *string) *string {
 	return s
 }
 
-// secureLink is link when it is an https address.
 func secureLink(link *string) *string {
 	if strings.HasPrefix(orZero(link), "https://") {
 		return link
@@ -159,7 +153,6 @@ func tryMapped[T, U any](list []T, f func(T) (U, error)) ([]U, error) {
 	return out, nil
 }
 
-// withoutNulls are the elements of list that are not null.
 func withoutNulls[T any](list []*T) []T {
 	out := make([]T, 0, len(list))
 	for _, one := range list {

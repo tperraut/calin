@@ -16,17 +16,14 @@ const (
 	// ScopeCommand adds the scope to change a project, for the user to run: Calin never does.
 	ScopeCommand = "gh auth refresh -s project"
 
-	// readScopeCommand adds the scope to read a project: all the issues list needs.
 	readScopeCommand = "gh auth refresh -s read:project"
 
 	// NotFoundWords are what GitHub answers when a project does not exist or the login cannot see
 	// it (a GraphQL `NOT_FOUND`).
 	NotFoundWords = "Could not resolve to"
 
-	// itemLimit is the most items one board lists.
 	itemLimit = "--limit=200"
 
-	// statusField is the field whose single-select options are the board's columns.
 	statusField = "Status"
 )
 
@@ -34,7 +31,6 @@ const (
 // by the GraphQL API (`gh api graphql`), which says it once per field asked.
 var scopeWords = []string{"missing required scopes", "has not been granted the required scopes"}
 
-// projectAccess is what a project call needs of the token.
 type projectAccess int
 
 const (
@@ -81,7 +77,6 @@ func ParseProjectRef(s string) (ProjectRef, bool) {
 
 func (p ProjectRef) ownerFlag() string { return "--owner=" + p.Owner }
 
-// ProjectRead is a project as one read of it gives it.
 type ProjectRead struct {
 	ID          string
 	Title       string
@@ -93,7 +88,6 @@ type ProjectRead struct {
 	Items []proto.ProjectItem
 }
 
-// Project is the project, its status field and its items.
 func (g GitHub) Project(ctx context.Context, project ProjectRef) (ProjectRead, error) {
 	viewed, err := askProject[rawProject](ctx, g, project, "view")
 	if err != nil {
@@ -122,7 +116,6 @@ func (g GitHub) Project(ctx context.Context, project ProjectRef) (ProjectRead, e
 	return read, nil
 }
 
-// askProject reads what `gh project command` says of project.
 func askProject[T any](ctx context.Context, g GitHub, project ProjectRef, command string, flags ...string) (T, error) {
 	args := slices.Concat([]string{"project", command, decimal(project.Number), project.ownerFlag()}, flags, []string{"--format=json"})
 	out, err := g.projectCall(ctx, readProjects, args...)
@@ -133,14 +126,12 @@ func askProject[T any](ctx context.Context, g GitHub, project ProjectRef, comman
 	return parseAnswer[T]("project "+command, out)
 }
 
-// MoveItem sets an item's status to option.
 func (g GitHub) MoveItem(ctx context.Context, project, field, item, option string) error {
 	_, err := g.projectCall(ctx, writeProjects, "project", "item-edit",
 		"--id="+item, "--project-id="+project, "--field-id="+field, "--single-select-option-id="+option)
 	return err
 }
 
-// AddItem adds the issue or pull request at url to the project.
 func (g GitHub) AddItem(ctx context.Context, project ProjectRef, url string) error {
 	_, err := g.projectCall(ctx, writeProjects, "project", "item-add",
 		decimal(project.Number), project.ownerFlag(), "--url="+url, "--format=json")
@@ -182,9 +173,6 @@ func (g GitHub) ProjectTitle(ctx context.Context, project ProjectRef) (string, e
 	return "", notFound
 }
 
-// projectCall runs `gh args…` outside any repository. A refusal for want of the scope access needs
-// is a [ConflictError] that says [MissingScope] and the command to run; a GraphQL `NOT_FOUND` is
-// one that keeps gh's words, which carry [NotFoundWords].
 func (g GitHub) projectCall(ctx context.Context, access projectAccess, args ...string) (string, error) {
 	out, err := g.ghAnywhere(ctx, "project "+args[1], args...)
 	failed, is := errors.AsType[*CommandError](err)
@@ -245,7 +233,6 @@ type rawItem struct {
 	ID    string `json:"id"`
 	Title string `json:"title" absent:"ok"`
 
-	// Status is the status option's name, when the item has one.
 	Status  *string     `json:"status"`
 	Content *rawContent `json:"content"`
 }
@@ -254,7 +241,6 @@ type rawContent struct {
 	Type   string  `json:"type" absent:"ok"`
 	Number *uint32 `json:"number"`
 
-	// Repository is `owner/name`.
 	Repository *string `json:"repository"`
 	URL        *string `json:"url"`
 }

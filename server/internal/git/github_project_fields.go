@@ -8,8 +8,6 @@ import (
 	"calin/internal/proto"
 )
 
-// priorityField is the name of the field that is an issue's priority, as a project field and as an
-// issue field.
 const priorityField = "Priority"
 
 const (
@@ -97,7 +95,6 @@ type rawItemProject struct {
 		Login *string `json:"login"`
 	} `json:"owner"`
 
-	// The options of the fields, in the project's order.
 	PriorityField *rawFieldOptions `json:"priorityField"`
 	StatusField   *rawFieldOptions `json:"statusField"`
 }
@@ -131,7 +128,6 @@ func (p rawItemProject) is(project ProjectRef) bool {
 		strings.EqualFold(*p.Owner.Login, project.Owner)
 }
 
-// fieldsIn is what project says of the issue, nil when the issue does not sit in it.
 func (raw rawIssueFields) fieldsIn(project ProjectRef) *ProjectFields {
 	items := withoutNulls(orZero(raw.ProjectItems).Nodes)
 	at := slices.IndexFunc(items, func(item rawProjectItem) bool { return item.Project.is(project) })
@@ -152,8 +148,6 @@ func (raw rawIssueFields) fieldsIn(project ProjectRef) *ProjectFields {
 	return fields
 }
 
-// ownPriority is the issue's own `Priority`. It wins over the project's, whose field then has no
-// options to rank by.
 func (raw rawIssueFields) ownPriority() *proto.IssueChoice {
 	for _, value := range withoutNulls(orZero(raw.IssueFieldValues).Nodes) {
 		if value.Field != nil && orZero(value.Field.Name) == priorityField {
@@ -163,14 +157,11 @@ func (raw rawIssueFields) ownPriority() *proto.IssueChoice {
 	return nil
 }
 
-// choice is a single-select value with its rank: where its option sits among the field's options.
-// No name, no choice; no matching option (or no options), a choice without a rank.
 func choice(value *rawChoice, field *rawFieldOptions) *proto.IssueChoice {
 	if value == nil || value.Name == nil {
 		return nil
 	}
 	chosen := &proto.IssueChoice{Name: *value.Name}
-	// The value's own colour first, the option's when the value has none.
 	colors := []*string{value.Color}
 	for rank, option := range orZero(field).Options {
 		if value.OptionID != nil && option.ID == *value.OptionID {

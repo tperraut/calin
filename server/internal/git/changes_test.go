@@ -11,7 +11,6 @@ import (
 	"calin/internal/proto"
 )
 
-// changedSession is a session worktree, whose clone has files committed, and its base.
 type changedSession struct {
 	t        *testing.T
 	sandbox  sandbox
@@ -102,25 +101,21 @@ func TestEveryKindOfChangeInOneList(t *testing.T) {
 		"naïve café.txt":       "y\n",
 	})
 
-	// Committed on the session's branch.
 	c.write("committed.txt", "one\nTWO\nthree\nfour\n")
 	c.write("both.txt", "1\n2\n3\n4\n")
 	c.write("with \"quotes\".txt", "q\n")
 	remove(t, c.wt, "committed-delete.txt")
 	c.commit()
-	// Staged.
 	c.write("staged.txt", "s1\ns2\n")
 	c.write("image.bin", "\x00\x9f\x92\x96\x00\x01")
 	c.git("add", "staged.txt", "image.bin")
 	mkdir(t, c.wt+"/dir with space")
 	c.git("mv", "old name.txt", "dir with space/new name.txt")
-	// Unstaged.
 	c.write("unstaged.txt", "a\nb\nc\n")
 	c.write("both.txt", "0\n1\n2\n3\n4\n5\n")
 	c.write("line\nbreak.txt", "x\nmore\n")
 	c.write("naïve café.txt", "Y\n")
 	remove(t, c.wt, "deleted.txt")
-	// Untracked, and ignored.
 	c.write("untracked.txt", "u1\nu2\nu3")
 	c.write("new dir/日本語.txt", "u\n")
 	c.write("new\nline.txt", "n\n")
@@ -137,7 +132,6 @@ func TestEveryKindOfChangeInOneList(t *testing.T) {
 		changedBinary("image.bin", added),
 		renamed("old name.txt", "dir with space/new name.txt", 0),
 		changed("unstaged.txt", modified, 1, 0),
-		// Committed, then edited again: one entry, totals against the base.
 		changed("both.txt", modified, 3, 0),
 		changed("line\nbreak.txt", modified, 1, 0),
 		changed("naïve café.txt", modified, 1, 1),
@@ -163,7 +157,6 @@ func TestRenamedAndEditedFileKeepsItsOldPathAndCounts(t *testing.T) {
 func TestFileDroppedFromTheIndexIsComparedWithTheBase(t *testing.T) {
 	t.Parallel()
 	c := newChangedSession(t, map[string]string{"kept.txt": "k\n", "edited.txt": "e\n"})
-	// Both are still on disk; git lists them as deleted and as untracked.
 	c.git("rm", "-q", "--cached", "kept.txt", "edited.txt")
 	c.write("edited.txt", "e\ne2\n")
 	c.expect(changed("edited.txt", modified, 1, 0))
@@ -172,9 +165,7 @@ func TestFileDroppedFromTheIndexIsComparedWithTheBase(t *testing.T) {
 func TestUntrackedFilesAreCountedAcrossReadsAndSniffedLikeGit(t *testing.T) {
 	t.Parallel()
 	c := newChangedSession(t, nil)
-	// Larger than one read, with a last line that has no newline.
 	c.write("long.txt", strings.Repeat("line\n", 30_000)+"end")
-	// Git only looks for a NUL in the first 8000 bytes.
 	c.write("late-nul.txt", strings.Repeat("a", 8000)+"\x00\n")
 	c.write("early-nul.bin", strings.Repeat("a", 7999)+"\x00\n")
 	c.expect(
@@ -191,11 +182,9 @@ func TestUntrackedLinksAndNestedRepositories(t *testing.T) {
 	write(t, outside, "secret.txt", "1\n2\n3\n4\n5\n")
 	symlink(t, outside+"/secret.txt", c.wt, "link")
 	symlink(t, outside, c.wt, "dir-link")
-	// Something an agent cloned into the worktree: not a file of this repo.
 	mkdir(t, c.wt+"/vendor/dep")
 	git(t, c.wt+"/vendor/dep", "init", "-q")
 	c.write("vendor/dep/inner.txt", "i\n")
-	// A link counts as its one-line target, never as what it points to.
 	c.expect(changed("link", untracked, 1, 0), changed("dir-link", untracked, 1, 0))
 }
 
@@ -207,14 +196,11 @@ func TestCloneEditedInPlaceIsMeasuredFromItsHead(t *testing.T) {
 	c.write("README.md", "# readme\nmore\n")
 	c.write("notes.txt", "n\n")
 	c.expect(changed("README.md", modified, 1, 0), changed("notes.txt", untracked, 1, 0))
-	// Committing moves HEAD, not the base the caller stored.
 	c.commit()
 	c.expect(changed("README.md", modified, 1, 0), changed("notes.txt", added, 1, 0))
 }
 
-// age gives path an old timestamp, so that its index entry no longer matches it and git cannot
-// tell without reading whether it changed.
-func age(t *testing.T, path string) {
+func makeIndexStale(t *testing.T, path string) {
 	t.Helper()
 	then := time.Now().Add(-time.Hour)
 	check(t, os.Chtimes(path, then, then))
@@ -237,7 +223,7 @@ func TestTouchedFilesAreNotChangesAndTheIndexIsNeverWritten(t *testing.T) {
 	c.git("rm", "-q", "--cached", "uncached.bin", "uncached-edited.bin")
 	c.write("uncached-edited.bin", "\x00\x05")
 	for _, path := range []string{"edited.txt", "touched.txt", "touched.bin", "edited.bin"} {
-		age(t, filepath.Join(c.wt, path))
+		makeIndexStale(t, filepath.Join(c.wt, path))
 	}
 	gitDir := c.git("rev-parse", "--absolute-git-dir")
 	before, stamp := read(t, gitDir, "index"), must(os.Stat(gitDir+"/index"))(t).ModTime()
@@ -245,21 +231,18 @@ func TestTouchedFilesAreNotChangesAndTheIndexIsNeverWritten(t *testing.T) {
 	c.expect(
 		changed("edited.txt", modified, 1, 1),
 		changedBinary("edited.bin", modified),
-		// A mode change alone is a change, with no lines in it.
 		changed("script.sh", modified, 0, 0),
 		changedBinary("uncached-edited.bin", modified),
 	)
 	c.diff("edited.txt")
 	list(t, c.wt, "")
 
-	// Calin must never take `index.lock`: an agent's own git would fail on it.
 	isTrue(t, read(t, gitDir, "index") == before, "the index was rewritten")
 	equal(t, must(os.Stat(gitDir+"/index"))(t).ModTime(), stamp)
 }
 
 func TestNamesThatLookLikeGitSyntaxArePlainNames(t *testing.T) {
 	t.Parallel()
-	// Globs, pathspec magic and options, next to the file each could be mistaken for.
 	names := []string{
 		"a.txt", "*.txt", ":(top)a.txt", ":x", "-n.txt", "--output=x", "[ab].txt", "back\\slash.txt",
 	}
@@ -273,9 +256,8 @@ func TestNamesThatLookLikeGitSyntaxArePlainNames(t *testing.T) {
 		c.write(name, name+" v2\n")
 		expected = append(expected, changed(name, modified, 1, 1))
 	}
-	age(t, c.wt+"/:touched.bin")
+	makeIndexStale(t, c.wt+"/:touched.bin")
 	c.write("-edited.bin", "\x00\x03")
-	// Dropped from the index but still on disk: takes the blob-against-file path.
 	c.git("update-index", "--force-remove", "--", ":x", "*.txt")
 
 	c.expect(expected...)
@@ -291,7 +273,6 @@ func TestSubmoduleIsOneEntryAndNotText(t *testing.T) {
 	c.base = c.commit()
 	c.expect()
 
-	// New commits inside the submodule move the one entry that stands for it.
 	c.write("sub/inner.txt", "i\n")
 	commitAll(t, c.wt+"/sub", "inner")
 	c.expect(changed("sub", modified, 1, 1))
