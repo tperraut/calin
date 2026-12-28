@@ -1,4 +1,5 @@
 import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
+import type { Session } from "@calin/client/gen/Session";
 import type { TaskStep } from "@calin/client/gen/TaskStep";
 import { makeDetail, makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import {
@@ -145,6 +146,26 @@ describe("the activity strip", () => {
     await until(() => host.querySelector('[data-part="activity-step"]') !== null);
     expect(toggle(host)).toBeNull();
     expect(list(host)).toBeNull();
+  });
+
+  it("drops the step once the task is stopped, and keeps it while the lead rests", async () => {
+    let session: Session = { ...root, status: "review" };
+    const steps = [step("Build", "running")];
+    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+      sessions: [session],
+      api: {
+        getGraph: async () => graph(),
+        getTeam: async () => [planner],
+        getSession: async () => ({ ...makeDetail(session), steps }),
+      },
+    });
+    const shownStep = () => host.querySelector('[data-part="activity-step"]')?.textContent;
+    await until(() => shownStep() !== undefined);
+    expect(shownStep()).toBe("Step 1 of 1: Build");
+    session = { ...session, status: "cancelled", head_seq: 9, updated_at: 3000 };
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session });
+    await until(() => shownStep() === undefined);
+    expect(shownStep()).toBeUndefined();
   });
 
   it("keeps the rows, and the focus on one, when the team is read again", async () => {

@@ -42,7 +42,10 @@ export function ActivityStrip(props: {
 }) {
   const { sessions, ui } = useContext(AppDataContext);
   const detail = useSessionDetail(() => (props.lead?.centre === true ? props.task : undefined));
-  const step = createMemo(() => stepUnderWay(detail.detail()?.steps ?? []));
+  const step = createMemo(() => {
+    const task = detail.detail();
+    return task && stepUnderWay(task);
+  });
   const rows = createMemo(() =>
     props.lead === undefined
       ? []

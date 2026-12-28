@@ -1912,6 +1912,7 @@ unfold the list, and again to fold it; Calin remembers your choice for every cha
 one row per agent, subagent and shell command, with what it does and for how long. Agents and
 subagents link to their conversation. The lead of a task sees its whole team and the task's
 current step; a child agent sees only what it started; a subagent's chat has no such line.
+The step shows until the task is over or archived, also while the lead rests between turns.
 Finished work leaves the list. A failed agent or command leaves it once the agent that started it
 has ended a turn since the failure. A usage limit stays until it resets.
 
