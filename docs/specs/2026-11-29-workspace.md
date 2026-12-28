@@ -136,8 +136,12 @@ out. One function holds the rule (`calin_git::task_start_point`):
   run work the same.
 - The local default branch instead, when it holds that commit and has more: unpushed commits, common
   in a home repo, are not left out. When the two diverged, `origin/<default>`.
-- The clone's `HEAD` when the default branch is unknown or has no commit. In a clone with no
-  `origin`, the default branch is the one checked out.
+- The clone's `HEAD` when the clone records no default branch for `origin` (it has no such remote, or
+  no `refs/remotes/origin/HEAD`) or has no commit of it. `origin`'s copy of the branch checked out
+  is never used instead: it may lack local commits.
+- The commit of the task's own branch when that exists already: Calin stopped after making it and
+  before recording the repo. No agent has worked there, so a retry records the start the first
+  attempt used, even if the default branch changed since.
 
 This does not apply to a child session (it starts at its parent's commit), a session on a pull
 request's branch, a resumed session (its branch exists), or a repo attached `read` or `live`.

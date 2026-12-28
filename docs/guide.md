@@ -387,8 +387,9 @@ Each repo is attached in one of three modes:
 
 A new worktree starts at `origin`'s default branch as your clone last fetched it, whatever branch
 the clone has checked out. When your local copy of that branch has all of those commits and more,
-it starts from the local one, so work you did not push is included. Nothing is fetched when a task
-starts. A child session starts from its parent's commit instead, and a session on a pull request
+it starts from the local one, so work you did not push is included. When your clone does not record
+a default branch for `origin`, the worktree starts at the commit the clone has checked out. Nothing
+is fetched when a task starts. A child session starts from its parent's commit instead, and a session on a pull request
 from that pull request's branch.
 
 The new-session form is the home page: the prompt, then a row of pills, each of which opens its

@@ -168,9 +168,9 @@ enum Start {
 
 impl Start {
     /// Blocking. The commit in `clone`; `None` is its `HEAD`.
-    fn commit_in(self, clone: &Path) -> Result<Option<String>> {
+    fn commit_in(self, clone: &Path, branch: &str) -> Result<Option<String>> {
         match self {
-            Self::DefaultBranch => Ok(calin_git::task_start_point(clone, "origin")?),
+            Self::DefaultBranch => Ok(calin_git::task_start_point(clone, "origin", branch)?),
             Self::CloneHead => Ok(None),
             Self::Commit(commit) => Ok(Some(commit)),
         }
@@ -4795,7 +4795,7 @@ fn attach(plan: AttachPlan) -> Result<(SessionRepo, bool)> {
             if let Some(limit) = plan.fetch_limit {
                 calin_git::fetch_branch(&clone, "origin", &plan.branch, limit)?;
             }
-            let start = plan.start.commit_in(&clone)?;
+            let start = plan.start.commit_in(&clone, &plan.branch)?;
             // Inside the repo, kept out of git (workspace spec, section 2).
             let target = calin_git::session_worktree_path(&clone, &plan.folder)?;
             calin_git::prepare_worktrees_dir(&clone)?;
