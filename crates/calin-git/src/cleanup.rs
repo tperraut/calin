@@ -151,7 +151,7 @@ pub fn in_default(clone: &Path, remote: &str, branch: &str) -> Result<bool> {
 }
 
 /// `git merge-base --is-ancestor` on two full commit ids.
-fn is_ancestor(dir: &Path, commit: &str, of: &str) -> Result<bool> {
+pub(crate) fn is_ancestor(dir: &Path, commit: &str, of: &str) -> Result<bool> {
     Ok(Git::read(dir)
         .args(["merge-base", "--is-ancestor", commit, of])
         .probe()?
@@ -339,23 +339,7 @@ mod tests {
 
     fn repos() -> Repos {
         let sandbox = Sandbox::new();
-        let seed = sandbox.repo("seed");
-        let origin = sandbox.path().join("origin.git");
-        git(
-            sandbox.path(),
-            &[
-                "clone",
-                "-q",
-                "--bare",
-                seed.to_str().unwrap(),
-                "origin.git",
-            ],
-        );
-        git(
-            sandbox.path(),
-            &["clone", "-q", origin.to_str().unwrap(), "clone"],
-        );
-        let clone = sandbox.path().join("clone");
+        let (origin, clone) = sandbox.cloned();
         let worktree = sandbox.path().join("clone/.worktrees/fix-abc123");
         let made = create_worktree(&clone, &worktree, BRANCH, None).unwrap();
         write(&worktree, "fix.txt", "fixed\n");
