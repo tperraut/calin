@@ -1,0 +1,91 @@
+package git
+
+import (
+	"context"
+
+	"calin/internal/proto"
+)
+
+// threadsQuery is the review threads of a pull request. `gh` fills `{owner}` and `{repo}` from the
+// clone.
+const threadsQuery = "query($owner: String!, $name: String!, $number: Int!) { " +
+	"repository(owner: $owner, name: $name) { pullRequest(number: $number) { " +
+	"reviewThreads(first: 100) { nodes { isResolved isOutdated path line " +
+	"comments(first: 50) { nodes { author { login } body createdAt url " +
+	"pullRequestReview { id } } } } } } } }"
+
+// How many threads, and comments in a thread, are read (docs/specs/2026-11-29-github-work.md,
+// section 2).
+const (
+	maxReviewThreads  = 100
+	maxThreadComments = 50
+)
+
+// ReviewThreads are the line comments of pull request number's reviews, in one `gh api graphql`
+// call. A [NotFoundError] when there is no such pull request.
+func (g GitHub) ReviewThreads(ctx context.Context, dir string, number uint32) ([]proto.ReviewThread, error) {
+	answer, err := askInClone[rawThreadsAnswer](ctx, g, dir, "api", "graphql", "-f", "query="+threadsQuery,
+		"-F", "owner={owner}", "-F", "name={repo}", "-F", "number="+decimal(number))
+	if err != nil {
+		return nil, err
+	}
+	pull := orZero(orZero(answer.Data).Repository).PullRequest
+	if pull == nil {
+		return nil, noSuchItem("pr", number)
+	}
+	threads := pull.ReviewThreads.Nodes
+	return tryMapped(threads[:min(len(threads), maxReviewThreads)], rawThread.thread)
+}
+
+type rawThreadsAnswer struct {
+	Data *struct {
+		Repository *struct {
+			PullRequest *struct {
+				ReviewThreads struct {
+					Nodes []rawThread `json:"nodes"`
+				} `json:"reviewThreads"`
+			} `json:"pullRequest"`
+		} `json:"repository"`
+	} `json:"data"`
+}
+
+type rawThread struct {
+	IsResolved bool    `json:"isResolved" absent:"ok"`
+	IsOutdated bool    `json:"isOutdated" absent:"ok"`
+	Path       string  `json:"path"`
+	Line       *uint32 `json:"line"`
+	Comments   struct {
+		Nodes []rawThreadComment `json:"nodes"`
+	} `json:"comments"`
+}
+
+type rawThreadComment struct {
+	rawComment
+	PullRequestReview *struct {
+		ID string `json:"id"`
+	} `json:"pullRequestReview"`
+}
+
+func (raw rawThread) thread() (proto.ReviewThread, error) {
+	comments := raw.Comments.Nodes
+	thread := proto.ReviewThread{Path: raw.Path, Line: raw.Line, Resolved: raw.IsResolved, Outdated: raw.IsOutdated}
+	if len(comments) > 0 && comments[0].PullRequestReview != nil {
+		thread.ReviewID = &comments[0].PullRequestReview.ID
+	}
+	var err error
+	thread.Comments, err = tryMapped(comments[:min(len(comments), maxThreadComments)], rawThreadComment.cut)
+	return thread, err
+}
+
+// cut is the comment, its body no longer than Calin shows.
+func (raw rawThreadComment) cut() (proto.WorkComment, error) {
+	comment, err := raw.comment("api graphql")
+	chars := 0
+	for at := range comment.Body {
+		if chars++; chars > proto.MaxCommentChars {
+			comment.Body = comment.Body[:at]
+			break
+		}
+	}
+	return comment, err
+}
