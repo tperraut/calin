@@ -23,11 +23,10 @@ const (
 	invalidParams  = -32602
 )
 
-// mcpVersions are the revisions of the Model Context Protocol this endpoint speaks, newest first.
-var mcpVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+const newestMCP = "2025-11-25"
 
-// The names in mcp_tools.json are sorted, as the Rust server sends them.
-//
+var mcpVersions = []string{newestMCP, "2025-06-18", "2025-03-26", "2024-11-05"}
+
 //go:embed mcp_tools.json
 var mcpText []byte
 
@@ -86,8 +85,6 @@ func notRPC(code int, message string) response {
 	return rpcReply{ID: jsontext.Value("null"), Error: &rpcError{code, message}}.response(http.StatusBadRequest)
 }
 
-// callTool answers one JSON-RPC message of the agent whose token is in the path. A token that
-// opens nothing gets the answer that authorize gives to a caller from elsewhere.
 func (r *request) callTool() response {
 	if r.app.manager == nil {
 		return noToolEndpoint()
@@ -114,14 +111,13 @@ func (r *request) callTool() response {
 		return response{code: http.StatusAccepted}
 	}
 	call := toolCall{app: r.app, agent: agent, args: fieldsOf(fields["params"])}
-	// An agent that leaves must not stop a tool halfway.
-	result, refusal := call.method(context.WithoutCancel(r.Context()), method)
+	evenIfAgentLeaves := context.WithoutCancel(r.Context())
+	result, refusal := call.method(evenIfAgentLeaves, method)
 	return rpcReply{ID: id, Result: result, Error: refusal}.response(http.StatusOK)
 }
 
 func noToolEndpoint() response { return failure(http.StatusNotFound, "unknown tool endpoint") }
 
-// fields are the members of a JSON object, none when it is another value.
 type fields map[string]jsontext.Value
 
 func fieldsOf(value jsontext.Value) fields {
@@ -154,10 +150,8 @@ func itemsOf(value jsontext.Value) ([]jsontext.Value, error) {
 	return items, err
 }
 
-// absent is true for a member that is missing or null.
-func (f fields) absent(key string) bool { return len(f[key]) == 0 || f[key].Kind() == 'n' }
+func (f fields) absentOrNull(key string) bool { return len(f[key]) == 0 || f[key].Kind() == 'n' }
 
-// toolCall is a request of an agent with its params or, once a tool is known, the tool's arguments.
 type toolCall struct {
 	app   *App
 	agent core.AgentRef
@@ -195,7 +189,7 @@ func (c toolCall) method(ctx context.Context, name string) (any, *rpcError) {
 }
 
 func (c toolCall) initialize() handshake {
-	hello := handshake{Instructions: mcpOffer.instructions, ProtocolVersion: mcpVersions[0]}
+	hello := handshake{Instructions: mcpOffer.instructions, ProtocolVersion: newestMCP}
 	if wanted, _ := c.args.text("protocolVersion"); slices.Contains(mcpVersions, wanted) {
 		hello.ProtocolVersion = wanted
 	}
@@ -227,13 +221,10 @@ type toolText struct {
 	Type string `json:"type"`
 }
 
-// toolError is what a tool that could not do what was asked tells the model.
 type toolError string
 
 func (e toolError) Error() string { return string(e) }
 
-// run runs a tool. One that cannot do what was asked still answers, with isError and words the
-// model can act on: only a call that names no tool of this server is a protocol error.
 func (c toolCall) run(ctx context.Context) (any, *rpcError) {
 	name, _ := c.args.text("name")
 	run, known := toolHandlers[name]

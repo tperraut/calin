@@ -36,7 +36,6 @@ func toolNames(t *testing.T, list answer) []string {
 func TestToolHandshake(t *testing.T) {
 	a := lead(t, managedOptions{})
 
-	// Clients probe for a newer protocol first, with a string id.
 	probe := a.rpc(`"server-discover-probe-1"`, "server/discover", "{}")
 	equal(t, probe.Error.Code, -32601)
 	equal(t, probe.Error.Message, "method not found: server/discover")
@@ -58,8 +57,6 @@ func TestToolHandshake(t *testing.T) {
 		wantStart(t, hello["instructions"].(string), "Calin's own tools for the agent of one session. Use attach_repo to work in a repository")
 	}
 
-	// A notification is acknowledged and never answered, and so is a response to a request the
-	// server never made.
 	for _, body := range []string{
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{"jsonrpc":"2.0","method":"notifications/cancelled"}`,
 		`{"jsonrpc":"2.0","method":"anything/else"}`, `{"jsonrpc":"2.0","id":null,"method":"ping"}`, `{"jsonrpc":"2.0","id":9,"result":{}}`,
@@ -100,7 +97,6 @@ func TestToolHandshake(t *testing.T) {
 	w := call(a, "POST", a.endpoint, strings.Repeat(" ", defaultBodyLimit+1))
 	status(t, w, 413)
 	equal(t, w.Body.String(), "Failed to buffer the request body: length limit exceeded")
-	// The stream a client may ask for does not exist.
 	w = call(a, "GET", a.endpoint, "")
 	status(t, w, 405)
 	equal(t, w.Header().Get("Allow"), "POST")
@@ -135,10 +131,8 @@ func TestAgentReposTools(t *testing.T) {
 		"- api: attached to this session (write, primary) at "+a.params.Cwd+"\n"+
 		"- docs: not attached; call attach_repo to work in it\n"+
 		"- web: not attached; call attach_repo to work in it\n")
-	// A client may leave the arguments out altogether.
 	equal(t, a.rpc("1", "tools/call", `{"name":"list_repos"}`).Result["isError"], any(false))
 
-	// The lead names its task, once.
 	wantIn(t, a.does("name_task", `{"title":"Wire the web repo"}`), "has this title now")
 	wantIn(t, a.does("name_task", `{"title":"Again"}`), "keeps the title")
 	a.refused("name_task", `{"title":" "}`)
@@ -161,7 +155,6 @@ func TestAgentReposTools(t *testing.T) {
 	docs := a.does("attach_repo", `{"name":"docs","mode":"read"}`)
 	equal(t, docs, "Attached docs read-only. Read it at: "+a.detail().Repos[2].Path+"\nEdits there are refused: to edit it, call attach_repo again with mode write.")
 
-	// Failures are results the model can act on, not transport errors.
 	for _, refusal := range [][2]string{
 		{`{"name":"nope"}`, "No repository is named nope. Call list_repos to see the names."},
 		{`{"name":"web"}`, "web is already attached to this session, at"},
@@ -176,7 +169,6 @@ func TestAgentReposTools(t *testing.T) {
 		wantIn(t, a.refused("attach_repo", refusal[0]), refusal[1])
 	}
 
-	// A repo attached read-only can be attached again to be edited.
 	text = a.does("attach_repo", `{"name":"docs","mode":"write"}`)
 	var modes []string
 	for _, repo := range a.detail().Repos {
@@ -215,14 +207,12 @@ func TestToolTokens(t *testing.T) {
 	status(t, call(a, "POST", a.endpoint, ping, "Host", "example.com"), 403)
 	status(t, call(a, "POST", a.endpoint, ping), 200)
 
-	// Another session's agent has another token, for its own session.
 	other := a.begin("other")
 	equal(t, other.endpoint != a.endpoint, true)
 	other.does("name_task", `{"title":"Mine"}`)
 	equal(t, a.get(other.id).Session.Title, "Mine")
 	equal(t, a.detail().Session.Title, "work")
 
-	// Once the agent has exited, its token opens nothing.
 	a.emit(agents.TurnEnded{})
 	a.reaches(a.id, proto.SessionStatusReview)
 	status(t, call(a, "POST", a.endpoint, ping), 200)
@@ -234,8 +224,6 @@ func TestToolTokens(t *testing.T) {
 	eventually(t, "the token still opens the endpoint", func() bool { return call(a, "POST", a.endpoint, ping).Code == 404 })
 }
 
-// In both modes the endpoint answers to this machine only, and another caller learns nothing: it
-// gets the answer an unknown token gets.
 func TestToolEndpointIsLocal(t *testing.T) {
 	const ping = `{"jsonrpc":"2.0","id":1,"method":"ping"}`
 	const private = "127.0.0.2:4680"
@@ -286,7 +274,6 @@ func TestToolEndpointIsLocal(t *testing.T) {
 				hidden("127.0.0.1:9", "Host", public)
 				cookie := session(t, a.App, "alice@example.com")
 				hidden("127.0.0.1:9", "Host", public, "X-Forwarded-For", "203.0.113.7", "Cookie", cookie, "Origin", site)
-				// The token does not open the rest of the API.
 				token := a.endpoint[strings.LastIndexByte(a.endpoint, '/')+1:]
 				for _, credential := range [][]string{{"Authorization", "Bearer " + token}, {"Cookie", auth.SessionCookie + "=" + token}} {
 					status(t, call(a, "GET", apiRoot+"/sessions", "", credential...), 401)
@@ -296,13 +283,11 @@ func TestToolEndpointIsLocal(t *testing.T) {
 	}
 }
 
-// Whatever the mode, agents are given the loopback address the server was bound to.
 func TestBoundToolEndpoint(t *testing.T) {
 	for name, env := range map[string]environment{"local": nil, "public": publicEnv(), "private": privateEnv()} {
 		t.Run(name, func(t *testing.T) {
 			p := play(t, managedOptions{app: func(c *Config) { c.Lookup = env.lookup }})
 			if p.private != nil {
-				// An address of no interface: only loopback serves.
 				p.listeners[0].addr = netip.MustParseAddrPort("192.0.2.1:0")
 			}
 			address, _ := startServer(t, p.App)
@@ -438,12 +423,10 @@ func TestProposedCommands(t *testing.T) {
 	equal(t, proposals[0].Key, proto.RepoCommandKeyChecks)
 	same(t, proposals[1].Value, []string{"rm -rf target"})
 
-	// No tool accepts it.
 	noTool := a.rpc("9", "tools/call", fmt.Sprintf(`{"name":"accept_repo_proposal","arguments":{"id":%q}}`, proposals[0].ID))
 	equal(t, noTool.Error.Code, -32602)
 	equal(t, fileText(t, filepath.Join(home, ".calin/repos.yaml")), yaml)
 
-	// The agent's own token opens no other route.
 	a.needs("POST", "/repo-proposals/{id}/accept")
 	accept := apiRoot + "/repo-proposals/" + proposals[1].ID + "/accept"
 	token := a.endpoint[strings.LastIndexByte(a.endpoint, '/')+1:]

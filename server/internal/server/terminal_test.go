@@ -26,7 +26,6 @@ func (p *peer) types(line string) {
 	p.write(ws.MessageBinary, line+"\n")
 }
 
-// screen is what a terminal socket has said.
 type screen struct {
 	*peer
 	text   string
@@ -85,7 +84,6 @@ func (s *served) refused(path string, want int, headers ...string) {
 	status(s.t, s.call("GET", path, "", headers...), want)
 }
 
-// clone makes a repository with one commit under a new folder.
 func (m *managed) newClone(name string) string {
 	m.t.Helper()
 	parent, err := filepath.EvalSymlinks(m.t.TempDir())
@@ -107,7 +105,6 @@ func (m *managed) newClone(name string) string {
 	return path
 }
 
-// withRepo starts a session with one worktree and waits for the end of its turn.
 func (m *managed) withRepo() *proto.SessionDetail {
 	m.t.Helper()
 	repo := m.newRepo("api")
@@ -185,8 +182,6 @@ func TestTerminal(t *testing.T) {
 
 var printedPIDs = regexp.MustCompile(`pids=(\d+),(\d+)=\r`)
 
-// leavesJob starts a background job, which outlives a shell that is merely hung up on, and gives a
-// test for whether the shell or the job is still there.
 func (s *screen) leavesJob() (alive func() bool) {
 	s.t.Helper()
 	s.types("sleep 300 &")
@@ -313,7 +308,6 @@ func TestTerminalThatCannotStart(t *testing.T) {
 	eventually(t, "the place was kept", func() bool { return !s.terminals.sessionHasOpen(id) })
 }
 
-// Revocation and sign-out, on both sockets.
 func TestSocketsNeedLiveCredentials(t *testing.T) {
 	s := serve(t, managedOptions{app: func(c *Config) { c.Lookup = publicEnv().lookup }})
 	id := s.start("sockets")
@@ -402,7 +396,6 @@ func TestShellThatPrintsWithoutEnd(t *testing.T) {
 	shell, _ := strconv.Atoi(printedPIDs.FindStringSubmatch(client.text)[1])
 	client.types("yes")
 	client.shows(strings.Repeat("y\r\n", 1000))
-	// The client reads nothing more; the server still ends on time, and so does the shell.
 	started := time.Now()
 	s.stop()
 	if took := time.Since(started); took > 4*time.Second {

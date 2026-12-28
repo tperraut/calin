@@ -13,7 +13,6 @@ import (
 	"calin/internal/push"
 )
 
-// maxPending is how many notifications wait behind a push service that hangs; more are dropped.
 const maxPending = 256
 
 type notification struct {
@@ -21,8 +20,6 @@ type notification struct {
 	payload proto.PushPayload
 }
 
-// decision is what became of a status change for one identity. Kind and identity are empty when the
-// change notifies nobody.
 type decision struct {
 	session  string
 	status   proto.SessionStatus
@@ -46,22 +43,20 @@ const (
 // watcher turns the status changes that need the user into notifications (remote-access spec,
 // section 6).
 type watcher struct {
-	store   *store.Store
-	queue   chan notification
-	known   map[string]proto.SessionStatus
-	started int64
-	decided func(decision)
+	store      *store.Store
+	queue      chan notification
+	known      map[string]proto.SessionStatus
+	started    int64
+	onDecision func(decision)
 }
 
-// notify sends notifications until the app closes. What startup recovery settled is in the first
-// snapshot of the sessions, and so is not news.
 func (a *App) notify() {
 	if a.push == nil || a.manager == nil {
 		return
 	}
 	w := &watcher{
 		store: a.manager.Store(), queue: make(chan notification, maxPending), known: map[string]proto.SessionStatus{},
-		started: time.Now().UnixMilli(), decided: a.decided,
+		started: time.Now().UnixMilli(), onDecision: a.onDecision,
 	}
 	sessions, live, err := w.store.SubscribeSessions(a.closing)
 	if err != nil {
@@ -109,8 +104,6 @@ func (w *watcher) follow(ctx context.Context, live *store.Live[store.Feed]) erro
 	}
 }
 
-// seen acts on a change of the session's status. A session that was not known was just created, and
-// a change stamped before the start is a replay.
 func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	previous, known := w.known[session.ID]
 	w.known[session.ID] = session.Status
@@ -120,7 +113,7 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	kind := pushKind(previous, session)
 	if kind == "" {
 		if slices.Contains(notifying, session.Status) {
-			w.decided(decision{session: session.ID, status: session.Status, outcome: notNotified})
+			w.onDecision(decision{session: session.ID, status: session.Status, outcome: notNotified})
 		}
 		return
 	}
@@ -139,11 +132,8 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	}
 }
 
-// notifying are the statuses that notify, for some sessions at least.
 var notifying = []proto.SessionStatus{proto.SessionStatusWaiting, proto.SessionStatusReview, proto.SessionStatusFailed, proto.SessionStatusDone}
 
-// pushKind is the notification a status change makes, empty for none. A child that waits for the
-// user blocks its whole tree; its other changes are its parent's to follow.
 func pushKind(previous proto.SessionStatus, session *proto.Session) proto.PushKind {
 	if session.Status == proto.SessionStatusWaiting {
 		return proto.PushKindWaiting
@@ -179,7 +169,7 @@ func (a *App) deliverTo(ctx context.Context, identity string, n notification) {
 	made := decision{session: *n.payload.SessionID, status: n.status, kind: n.payload.Kind, identity: identity}
 	if a.viewers.viewing(identity, made.session) {
 		made.outcome = sessionOpen
-		a.decided(made)
+		a.onDecision(made)
 		return
 	}
 	report, err := a.push.sender.Send(ctx, identity, n.payload.Kind, n.payload)
@@ -199,5 +189,5 @@ func (a *App) deliverTo(ctx context.Context, identity string, n notification) {
 			}
 		}
 	}
-	a.decided(made)
+	a.onDecision(made)
 }

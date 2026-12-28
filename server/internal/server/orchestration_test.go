@@ -58,7 +58,6 @@ func TestCompactionSuggestions(t *testing.T) {
 
 func TestDispatchAndReport(t *testing.T) {
 	a := lead(t, managedOptions{})
-	// Uncommitted work in the parent's worktree is said, not handed over.
 	put(t, a.params.Cwd, "scratch.txt", "wip")
 	text, child := a.dispatches("Write the docs")
 	wantStart(t, text, fmt.Sprintf("Dispatched child session \"Write the docs\" (id %s) on capture.\nIt works on a branch of its own that starts at your current commit in: api (commit ", child.id))
@@ -69,14 +68,12 @@ func TestDispatchAndReport(t *testing.T) {
 	equal(t, listed.RootSessionID, a.id)
 	equal(t, listed.Title, "Write the docs")
 
-	// A child has `report`, and without the planner role cannot dispatch.
 	wantIn(t, child.refused("dispatch", `{"title":"x","brief":"y"}`), "whose role may not dispatch")
 	equal(t, child.refused("report", "{}"), "report needs `summary`: a string that is not blank.")
 	equal(t, child.does("report", `{"summary":"Wrote the page.\nNothing left."}`),
 		"Recorded. It is delivered to the agent that dispatched you, with your branch names, when this turn ends. End your turn now.")
 	wantIn(t, a.refused("report", `{"summary":"done"}`), "nobody to report to")
 
-	// The parent is busy: the report reaches it when its turn ends.
 	child.emit(agents.TurnEnded{})
 	a.reaches(child.id, proto.SessionStatusReview)
 	a.emit(agents.TurnEnded{})
@@ -126,7 +123,6 @@ func TestToolRefusals(t *testing.T) {
 		equal(t, a.refused("dispatch", `{"title":"t","brief":"b","repos":`+repos+`}`), "`repos` must be a list of strings.")
 	}
 	wantIn(t, a.refused("dispatch", `{"title":"t","brief":"b","repos":["nope"]}`), "no repository named nope is attached to this session", "Attached: api.")
-	// `docs` joins read-only: not something a child can be given.
 	a.does("attach_repo", `{"name":"docs","mode":"read"}`)
 	wantIn(t, a.refused("dispatch", `{"title":"t","brief":"b","repos":["docs"]}`), "docs is attached to this session in read mode", "write mode")
 	sessions, err := a.manager.List(t.Context())
@@ -152,7 +148,6 @@ func TestToolRefusals(t *testing.T) {
 	wantIn(t, a.does("ask_user", `{"question":"Which?","options":["a","b"]}`), "End your turn now")
 	wantIn(t, a.refused("ask_user", `{"question":"And?"}`), "a question to the user is already open")
 
-	// A tool this server does not have is a protocol error, not a tool error.
 	equal(t, a.rpc("9", "tools/call", `{"name":"merge","arguments":{}}`).Error.Code, -32602)
 }
 
@@ -269,9 +264,7 @@ func TestGraphAndTimeline(t *testing.T) {
 		}
 	}
 	equal(t, dispatched, 1)
-	// The same tree from any of its sessions.
 	same(t, graphOf(child.id, ""), graph)
-	// `at` asks for the past, and clamps to the tree's time range.
 	first := graphOf(a.id, "?at=0")
 	equal(t, first.At, graph.FromTS)
 	equal(t, len(first.Nodes) < len(graph.Nodes), true)

@@ -12,13 +12,10 @@ import (
 )
 
 const (
-	// logTail is how many events are read back from the end of a log to find why a session stopped.
 	logTail = 512
-	// maxLine is the length of a notification's line, in characters.
 	maxLine = 160
 )
 
-// reason is what the body of a notification says.
 func (w *watcher) reason(ctx context.Context, kind proto.PushKind, session *proto.Session) string {
 	switch kind {
 	case proto.PushKindWaiting:
@@ -32,7 +29,6 @@ func (w *watcher) reason(ctx context.Context, kind proto.PushKind, session *prot
 	return "All pull requests merged."
 }
 
-// oneLine is the first line of text that is not blank, cut to maxLine.
 func oneLine(text string) string {
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -47,7 +43,6 @@ func oneLine(text string) string {
 	return ""
 }
 
-// events reads the session's log after a sequence number.
 func (w *watcher) events(ctx context.Context, id string, after uint64) []*proto.Event {
 	read, err := w.store.Subscribe(ctx, id, after)
 	if err != nil {
@@ -60,7 +55,6 @@ func (w *watcher) events(ctx context.Context, id string, after uint64) []*proto.
 
 func tailStart(session *proto.Session) uint64 { return session.HeadSeq - min(session.HeadSeq, logTail) }
 
-// waitingReason is what the newest open permission request or question of the session asks.
 func (w *watcher) waitingReason(ctx context.Context, session *proto.Session) string {
 	open := w.openRequests(ctx, session.ID)
 	if len(open) == 0 {
@@ -77,7 +71,6 @@ func (w *watcher) waitingReason(ctx context.Context, session *proto.Session) str
 	return asked
 }
 
-// openRequests are the ids of the events that ask what the user has not answered.
 func (w *watcher) openRequests(ctx context.Context, id string) map[string]bool {
 	open := map[string]bool{}
 	permissions, err := w.store.OpenPermissions(ctx, &id)
@@ -123,7 +116,6 @@ func (w *watcher) failureReason(ctx context.Context, session *proto.Session) str
 	return "The session failed."
 }
 
-// lastStatus is the place of the newest event that gave the session that status, -1 for none.
 func lastStatus(events []*proto.Event, status proto.SessionStatus) int {
 	for i, event := range slices.Backward(events) {
 		if changed, ok := event.Body.(*proto.EventSessionStatus); ok && changed.Status == status {
@@ -133,8 +125,6 @@ func lastStatus(events []*proto.Event, status proto.SessionStatus) int {
 	return -1
 }
 
-// reviewSummary counts the files changed since the review before this one, when the end of the log
-// holds the whole turn.
 func (w *watcher) reviewSummary(ctx context.Context, session *proto.Session) string {
 	const unknown = "Ready for review."
 	after := tailStart(session)

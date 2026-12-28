@@ -15,7 +15,6 @@ import (
 	ws "github.com/coder/websocket"
 )
 
-// frame gives the next server frame, or nil once the server closed the socket.
 func (p *peer) frame() proto.ServerMsg {
 	p.t.Helper()
 	kind, data, err := p.read()
@@ -49,7 +48,6 @@ func isReview(e *proto.Event) bool {
 	return ok && s.Status == proto.SessionStatusReview
 }
 
-// session reads a topic until the event last picks and `subscribed` have both arrived.
 func (p *peer) session(topic string, last func(*proto.Event) bool) (events []proto.Event, head uint64) {
 	p.t.Helper()
 	subscribed := false
@@ -84,7 +82,6 @@ func (m *managed) start(prompt string) string {
 	return detail.Session.ID
 }
 
-// until gives the session's events after a sequence number, up to the first that last accepts.
 func (m *managed) until(id string, after uint64, last func(*proto.Event) bool) []*proto.Event {
 	m.t.Helper()
 	ctx, cancel := context.WithTimeout(m.t.Context(), patience)
@@ -108,7 +105,6 @@ func (m *managed) until(id string, after uint64, last func(*proto.Event) bool) [
 	}
 }
 
-// reviewed waits for the end of the session's turn and tells the number of its last event.
 func (m *managed) reviewed(id string) uint64 {
 	m.t.Helper()
 	events := m.until(id, 0, isReview)
@@ -152,7 +148,6 @@ func TestReplayThenLive(t *testing.T) {
 	same(t, suffix, all[total/2:])
 	equal(t, head, total)
 
-	// On the socket that is already subscribed, it starts over.
 	client.subscribe(topic, total-3)
 	tail, head := client.session(topic, isReview)
 	same(t, tail, all[total-3:])
@@ -319,7 +314,6 @@ func TestTopicLimit(t *testing.T) {
 	client.wants(&proto.ServerSubscribed{Topic: topic, HeadSeq: head})
 	client.subscribe(proto.TopicSessions)
 	client.wants(&proto.ServerError{Message: "too many subscriptions on one socket (limit 256)", Topic: new(proto.TopicSessions)})
-	// One that is held already starts over.
 	client.subscribe(topic, head)
 	client.wants(&proto.ServerSubscribed{Topic: topic, HeadSeq: head})
 	client.send(&proto.ClientUnsubscribe{Topic: name(0)})

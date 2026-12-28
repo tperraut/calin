@@ -11,8 +11,6 @@ import (
 	"calin/internal/auth"
 )
 
-// WarmUp asks the sign-in provider for its configuration ahead of the first sign-in. When it fails,
-// that sign-in asks again.
 func (a *App) WarmUp(ctx context.Context) {
 	if a.oidc == nil {
 		return

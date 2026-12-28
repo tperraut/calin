@@ -16,11 +16,9 @@ import (
 	"calin/internal/server"
 )
 
-// run serves with the settings until ctx is done, then closes all it opened.
 func run(ctx context.Context, cfg config, stdout io.Writer) error {
-	// A signal during the start lets it finish: the recovery of the sessions is never cut short.
-	whole := context.WithoutCancel(ctx)
-	registry := agents.NewRegistry(whole, cfg.agents)
+	uninterrupted := context.WithoutCancel(ctx)
+	registry := agents.NewRegistry(uninterrupted, cfg.agents)
 	announceRunners(registry)
 	data, err := store.Open(cfg.home)
 	if err != nil {
@@ -40,7 +38,8 @@ func run(ctx context.Context, cfg config, stdout io.Writer) error {
 }
 
 func serveData(ctx context.Context, cfg config, registry *agents.Registry, data *store.Store, stdout io.Writer) error {
-	sessions, err := manager.Start(context.WithoutCancel(ctx), data, registry, managerConfig(cfg))
+	uninterrupted := context.WithoutCancel(ctx)
+	sessions, err := manager.Start(uninterrupted, data, registry, managerConfig(cfg))
 	if err != nil {
 		return caused{"cannot recover the sessions of the previous run", err}
 	}
@@ -103,7 +102,7 @@ func announceServing(cfg config, listening *server.Server, dryRun bool, stdout i
 
 func managerConfig(cfg config) manager.Config {
 	c := manager.DefaultConfig()
-	c.ClaudeDir, c.CheckOutput, c.HomePullDefaultOff = cfg.claudeDir, cfg.checkOutput, cfg.homePullOff
+	c.ClaudeDir, c.CheckOutput, c.HomePullDefaultOff = cfg.claudeDir, cfg.checkOutput, cfg.homePullDefaultOff
 	if cfg.ghBin != "" {
 		c.GHBin = cfg.ghBin
 	}

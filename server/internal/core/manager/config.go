@@ -63,7 +63,6 @@ type IdleHandoff struct {
 	MinTokens   uint64
 }
 
-// DefaultIdleHandoff only observes.
 func DefaultIdleHandoff() IdleHandoff {
 	return IdleHandoff{ObserveOnly: true, MinIdle: time.Hour, MinTokens: 100_000}
 }

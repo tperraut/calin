@@ -18,7 +18,6 @@ func embeddedApp() fs.FS {
 	return files
 }
 
-// HasWebApp tells whether this binary was built with the web app in it.
 func HasWebApp() bool {
 	_, err := fs.Stat(embeddedApp(), "index.html")
 	return err == nil
@@ -26,13 +25,11 @@ func HasWebApp() bool {
 
 const goAppName = "Calin Go"
 
-// The places where the web app states its name: the tab, and the installed app.
 var nameIn = map[string][]string{
 	"index.html":           {`<title>%s</title>`, `<meta name="apple-mobile-web-app-title" content="%s" />`},
 	"manifest.webmanifest": {`"name": "%s"`, `"short_name": "%s"`},
 }
 
-// webApp serves the files of the web app, under another name when it has one.
 type webApp struct {
 	files fs.FS
 	name  string

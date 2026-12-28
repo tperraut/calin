@@ -17,7 +17,6 @@ import (
 	"calin/internal/proto"
 )
 
-// capture is a runner that hands the test the agent's end of every start.
 type capture struct {
 	agents.MockRunner
 	starts chan *started
@@ -45,7 +44,6 @@ func (c capture) Start(ctx context.Context, params agents.StartParams) (*agents.
 	return handle, nil
 }
 
-// started is an agent the test plays.
 type started struct {
 	params agents.StartParams
 	io     *agents.AgentIO
@@ -78,14 +76,12 @@ func (a *agent) message() string {
 	return string(text)
 }
 
-// agent is a session whose agent the test plays, with its tool endpoint as a path of the app.
 type agent struct {
 	*played
 	*started
 	id, endpoint string
 }
 
-// played is an app whose sessions run on the capture runner.
 type played struct {
 	*managed
 	starts chan *started
@@ -100,7 +96,6 @@ func play(t *testing.T, with managedOptions) *played {
 	return &played{m, starts}
 }
 
-// next is the agent that starts next.
 func (p *played) next() *agent {
 	p.t.Helper()
 	select {
@@ -134,7 +129,6 @@ func (m *managed) newRepo(name string) proto.Repo {
 	return repo
 }
 
-// lead is the agent of a root session with `api` attached, where `web` and `docs` are known too.
 func lead(t *testing.T, with managedOptions) *agent {
 	t.Helper()
 	p := play(t, with)
@@ -153,7 +147,6 @@ func (m *managed) get(id string) *proto.SessionDetail {
 	return detail
 }
 
-// reaches waits for the session to have that status.
 func (m *managed) reaches(id string, status proto.SessionStatus) {
 	m.t.Helper()
 	eventually(m.t, id+" never got "+string(status), func() bool { return m.get(id).Session.Status == status })
@@ -189,7 +182,6 @@ func decodeAnswer(t *testing.T, body []byte) answer {
 	return got
 }
 
-// tool calls a tool; its text and whether it is an error. A real client sends _meta too.
 func (a *agent) tool(name, args string) (string, bool) {
 	a.t.Helper()
 	got := a.rpc("3", "tools/call", fmt.Sprintf(`{"name":%q,"arguments":%s,"_meta":{"progressToken":7}}`, name, args))
@@ -250,7 +242,6 @@ func put(t *testing.T, root, name, text string) {
 	check(t, os.WriteFile(path, []byte(text), 0o644))
 }
 
-// needs skips a test of a route that is not ported yet.
 func (m *managed) needs(method, path string) {
 	m.t.Helper()
 	for _, row := range m.routes {
@@ -275,7 +266,6 @@ func (m *managed) known(name string) proto.Repo {
 	return repos[at]
 }
 
-// log is what the session's log holds now.
 func (m *managed) log(id string) []*proto.Event {
 	m.t.Helper()
 	followed, err := m.manager.Store().Subscribe(m.t.Context(), id, 0)

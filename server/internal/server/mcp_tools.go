@@ -12,8 +12,6 @@ import (
 	"calin/internal/proto"
 )
 
-// toolHandlers run the tools of mcp_tools.json. The text of a handler is written for the model that
-// called it, and so is its error when it is a toolError or a refusal of the manager.
 var toolHandlers = map[string]func(toolCall, context.Context) (string, error){
 	"list_repos":            toolCall.listRepos,
 	"attach_repo":           toolCall.attachRepo,
@@ -31,7 +29,6 @@ var toolHandlers = map[string]func(toolCall, context.Context) (string, error){
 	"propose_repo_commands": toolCall.proposeRepoCommands,
 }
 
-// required is a text argument without the blanks around it.
 func (c toolCall) required(tool, key string) (string, error) {
 	text, _ := c.args.text(key)
 	if text = strings.TrimSpace(text); text == "" {
@@ -40,7 +37,6 @@ func (c toolCall) required(tool, key string) (string, error) {
 	return text, nil
 }
 
-// optional is a text argument; anything but a string is as good as absent.
 func (c toolCall) optional(key string) *string {
 	if text, ok := c.args.text(key); ok {
 		return &text
@@ -48,9 +44,8 @@ func (c toolCall) optional(key string) *string {
 	return nil
 }
 
-// list is an optional list of strings, nil when it is absent.
 func (c toolCall) list(key string) ([]string, error) {
-	if c.args.absent(key) {
+	if c.args.absentOrNull(key) {
 		return nil, nil
 	}
 	wrong := toolError(fmt.Sprintf("`%s` must be a list of strings.", key))
@@ -107,7 +102,7 @@ func (c toolCall) attachRepo(ctx context.Context) (string, error) {
 		return "", toolError("attach_repo needs the repository's name in `name`.")
 	}
 	var mode *proto.RepoMode
-	if !c.args.absent("mode") {
+	if !c.args.absentOrNull("mode") {
 		wanted, _ := c.args.text("mode")
 		mode = new(proto.RepoMode(wanted))
 		if *mode != proto.RepoModeWrite && *mode != proto.RepoModeRead {
@@ -169,7 +164,7 @@ func (c toolCall) dispatch(ctx context.Context) (string, error) {
 		return "", err
 	}
 	spec := manager.ChildSpec{Runner: c.optional("runner"), Model: c.optional("model"), Role: c.optional("role")}
-	if !c.args.absent("effort") {
+	if !c.args.absentOrNull("effort") {
 		effort, err := proto.Unmarshal[proto.Effort](c.args["effort"])
 		if err != nil {
 			return "", toolError(fmt.Sprintf("`effort` must be \"low\", \"medium\", \"high\" or \"xhigh\", not %s.", c.args["effort"]))
@@ -229,7 +224,7 @@ func (c toolCall) sendMessage(ctx context.Context) (string, error) {
 		return "", err
 	}
 	question := c.args["question"].Kind() == 't'
-	if !question && !c.args.absent("question") && c.args["question"].Kind() != 'f' {
+	if !question && !c.args.absentOrNull("question") && c.args["question"].Kind() != 'f' {
 		return "", toolError("`question` must be true or false.")
 	}
 	sent, err := c.app.manager.AgentSendMessage(ctx, c.agent, to, text, question)
@@ -348,7 +343,7 @@ func (c toolCall) proposeRepoCommands(ctx context.Context) (string, error) {
 	var edits []repos.Edit
 	for _, key := range []proto.RepoCommandKey{proto.RepoCommandKeySetup, proto.RepoCommandKeyChecks, proto.RepoCommandKeyClean} {
 		name := string(key)
-		if c.args.absent(name) {
+		if c.args.absentOrNull(name) {
 			continue
 		}
 		var values []string

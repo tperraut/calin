@@ -15,15 +15,13 @@ import (
 )
 
 const (
-	maxTerminals = 8
-	// Room for a large paste in one frame.
+	maxTerminals      = 8
 	terminalFrameSize = 1 << 20
 )
 
 // homeRepo owns the terminals of no session (workspace spec, section 9).
 const homeRepo = ""
 
-// terminals counts what is open per session, and for the home repo.
 type terminals struct {
 	mu   sync.Mutex
 	open map[string]int
@@ -35,7 +33,6 @@ func (t *terminals) sessionHasOpen(sessionID string) bool {
 	return t.open[sessionID] > 0
 }
 
-// acquire takes one of the owner's places, and gives nil when all are taken.
 func (t *terminals) acquire(owner string) (release func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -148,8 +145,6 @@ func (r *request) openTerminal(owner string, config term.Config) response {
 	}}
 }
 
-// serveTerminal is one shell for as long as the socket lives. It returns once the shell and all it
-// started are gone.
 func serveTerminal(s *socket, config term.Config) {
 	shell, err := term.Spawn(s.ctx, config)
 	if err != nil {
@@ -173,7 +168,6 @@ func serveTerminal(s *socket, config term.Config) {
 	}
 }
 
-// showOutput reports true once the program has exited and all it said was sent.
 func showOutput(s *socket, shell *term.Terminal) bool {
 	for {
 		select {
@@ -193,8 +187,6 @@ func showOutput(s *socket, shell *term.Terminal) bool {
 func typeInto(shell *term.Terminal, s *socket) {
 	for kind, data := range s.frames() {
 		if kind == ws.MessageBinary {
-			// Waits while the program does not read its input. One that has exited takes none: the
-			// exit is reported by the other side.
 			_ = shell.Write(s.ctx, data)
 			continue
 		}

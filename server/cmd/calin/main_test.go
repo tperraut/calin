@@ -53,7 +53,6 @@ func command(t *testing.T, args ...string) outcome {
 	return outcome{code, stdout.String(), stderr.String()}
 }
 
-// asCalin is this test binary as `calin`, with the fake home and nothing else of the machine.
 func asCalin(t *testing.T, home string, vars []string, args ...string) *exec.Cmd {
 	t.Helper()
 	self, err := os.Executable()
@@ -68,7 +67,6 @@ func asCalin(t *testing.T, home string, vars []string, args ...string) *exec.Cmd
 	return cmd
 }
 
-// binary runs `calin` to its end.
 func binary(t *testing.T, home string, vars []string, args ...string) outcome {
 	t.Helper()
 	cmd := asCalin(t, home, vars, args...)

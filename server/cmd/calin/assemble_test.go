@@ -33,7 +33,6 @@ const (
 	unusedPort = "127.0.0.1:0"
 )
 
-// serving is a `calin serve` of its own process, in dry run on a free port.
 type serving struct {
 	t       *testing.T
 	cmd     *exec.Cmd
@@ -130,7 +129,6 @@ func (s *serving) socket(path string) *ws.Conn {
 	return conn
 }
 
-// history follows a session from its first event to the end of its turn.
 func (s *serving) history(conn *ws.Conn, id string) []proto.Event {
 	s.t.Helper()
 	ctx, cancel := context.WithTimeout(s.t.Context(), patience)
@@ -158,7 +156,6 @@ func (s *serving) history(conn *ws.Conn, id string) []proto.Event {
 	}
 }
 
-// shell opens a terminal and tells the process of its shell.
 func (s *serving) shell(id string) (*ws.Conn, int) {
 	s.t.Helper()
 	conn := s.socket("/sessions/" + id + "/terminals/ws")
@@ -179,7 +176,6 @@ func (s *serving) shell(id string) (*ws.Conn, int) {
 	}
 }
 
-// stop sends SIGTERM, as systemd stops a service, and gives the log of a clean exit.
 func (s *serving) stop() string {
 	s.t.Helper()
 	must(s.t, s.cmd.Process.Signal(syscall.SIGTERM))
@@ -210,7 +206,6 @@ func untilClosed(t *testing.T, conn *ws.Conn) {
 	}
 }
 
-// finished leaves in data a session whose turn has ended.
 func finished(t *testing.T, data string) (id string) {
 	t.Helper()
 	s, err := store.Open(core.NewHome(data))
@@ -377,7 +372,7 @@ func TestTheConfigurationOfTheSessionManager(t *testing.T) {
 	want := usual
 	want.GHBin, want.ClaudeDir, want.CheckOutput, want.HomePullDefaultOff = "/opt/gh/bin/gh", "/home/a/.claude", true, true
 	want.AutoResume.Margin, want.AutoResume.MinDelay = time.Second, time.Second
-	got := managerConfig(config{ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, homePullOff: true, shortResume: true})
+	got := managerConfig(config{ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, homePullDefaultOff: true, shortResume: true})
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}

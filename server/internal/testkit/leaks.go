@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// Marker is the variable that every process the tests start inherits, so that Main finds them.
 const Marker = "CALIN_TEST_PROCESS"
 
 const settle = 5 * time.Second

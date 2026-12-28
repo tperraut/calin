@@ -39,7 +39,6 @@ edges:
   - { from: fix.done, to: end }
 `
 
-// loudCheck is an agent that a workflow starts after a check failed with 24010 bytes of output.
 func loudCheck(t *testing.T, byDefault bool, task *bool) *agent {
 	t.Helper()
 	p := play(t, managedOptions{config: func(c *manager.Config) { c.CheckOutput = byDefault }})
@@ -138,7 +137,6 @@ func TestCheckOutputRead(t *testing.T) {
 		}
 		equal(t, a.refused("read_check_output", "{"+args+"}"), said)
 	}
-	// Only the session that ran the check reads it.
 	other := a.begin("other")
 	equal(t, other.refused("read_check_output", fmt.Sprintf(`{"id":%q,"offset":0}`, id)), "Check output unavailable in this session")
 

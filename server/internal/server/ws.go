@@ -15,7 +15,6 @@ import (
 )
 
 const (
-	// Frames queued for one client. Replay waits when it is full.
 	eventQueue     = 256
 	eventFrameSize = 64 << 10
 	maxTopics      = 256
@@ -40,14 +39,11 @@ func (r *request) events() response {
 	}}
 }
 
-// eventClient is one connection to the event socket. The store never waits for it: a client that
-// cannot keep up overflows its live buffer there, is disconnected, and replays from its last
-// sequence number.
 type eventClient struct {
 	*socket
 	store    *store.Store
 	viewers  *viewers
-	identity string // empty in local mode, where nobody is notified
+	identity string
 	out      chan proto.ServerMsg
 	topics   map[string]*topic
 }
@@ -86,7 +82,6 @@ func (c *eventClient) read() {
 		select {
 		case c.out <- reply:
 		default:
-			// The client sends but does not read.
 			return
 		}
 	}
@@ -118,7 +113,6 @@ func refusedTopic(topic, message string) proto.ServerMsg {
 	return &proto.ServerError{Message: message, Topic: &topic}
 }
 
-// leave ends a subscription, if there is one, and waits until nothing more is queued for it.
 func (c *eventClient) leave(name string) {
 	if t := c.topics[name]; t != nil {
 		t.stop()
@@ -199,8 +193,6 @@ func (c *eventClient) followSessions(ctx context.Context) {
 	})
 }
 
-// follow says that the replay is over, then sends each live item until the client leaves or falls
-// behind.
 func follow[T any](ctx context.Context, c *eventClient, subscribed proto.ServerMsg, live *store.Live[T], frame func(T) proto.ServerMsg) {
 	if !c.queue(ctx, subscribed) {
 		return
@@ -211,7 +203,6 @@ func follow[T any](ctx context.Context, c *eventClient, subscribed proto.ServerM
 			return
 		}
 		if err != nil {
-			// Only a new connection, which replays, leaves no gap.
 			slog.Debug("closing a websocket that fell behind", "reason", err)
 			c.end()
 			return

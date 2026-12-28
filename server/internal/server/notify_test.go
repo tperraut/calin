@@ -47,7 +47,6 @@ func TestPushKind(t *testing.T) {
 	}
 }
 
-// diary is a session in a store of its own.
 type diary struct {
 	*watcher
 	t       *testing.T
@@ -97,7 +96,6 @@ func TestWaitingReason(t *testing.T) {
 	l.wants("cargo test")
 	l.messages(3)
 	equal(t, l.waitingReason(t.Context(), l.session), "Wants to run: cargo test")
-	// A request older than the end of the log is found in the whole.
 	l.messages(logTail + 10)
 	equal(t, l.waitingReason(t.Context(), l.session), "Wants to run: cargo test")
 	l.append(&proto.EventQuestionAsked{Question: proto.Question{ID: "q1", Text: "\nWhich color?\nBlue.", Options: []string{}}})
@@ -130,13 +128,11 @@ func TestReviewSummary(t *testing.T) {
 	equal(t, l.reviewSummary(t.Context(), l.session), "Ready for review.")
 	changed(new("r1"), "a")
 	summary("Finished. 1 file changed in 1 repo.")
-	// Only the last turn counts, each file once.
 	changed(new("r1"), "a", "b", "a")
 	changed(new("r2"), "a")
 	changed(nil, "elsewhere")
 	summary("Finished. 3 files changed in 2 repos.")
 	summary("Ready for review.")
-	// The turn began before the part that is read.
 	changed(new("r1"), "a")
 	l.messages(logTail)
 	changed(new("r1"), "b")
@@ -157,8 +153,6 @@ edges:
   - { from: gate.approve, to: end }
 `
 
-// notified is a public server whose notifications go to a fake push service. Alice and Bob may
-// sign in, and Alice has a device, `alice-phone`.
 type notified struct {
 	*played
 	service   *pushtest.Service
@@ -193,15 +187,13 @@ func watched(t *testing.T, with managedOptions, capture bool) *notified {
 	settings.EndpointPolicy = push.AllowLoopbackHTTPForDevelopment
 	n.push.sender, err = push.NewSender(keys, n.push.store, n.clock, settings)
 	check(t, err)
-	n.App.decided = func(d decision) { n.decisions <- d }
+	n.App.onDecision = func(d decision) { n.decisions <- d }
 	n.address, n.stop = startServer(t, n.App)
-	// An answer means that the sessions are followed.
 	equal(t, exchange(t, n.address, "/", n.address).StatusCode, 200)
 	n.alice = n.device(aliceID, "alice-phone")
 	return n
 }
 
-// device signs the identity in with a device that is subscribed, and gives its cookie.
 func (n *notified) device(identity, name string) string {
 	n.t.Helper()
 	cookie := session(n.t, n.App, identity)
@@ -216,7 +208,6 @@ func (n *notified) subscribeAs(cookie string, request proto.PushSubscriptionRequ
 	status(n.t, call(n, "POST", apiRoot+"/push/subscriptions", string(data), "Cookie", cookie), 201)
 }
 
-// next is the next decision on the session for the identity, or the next that notifies nobody.
 func (n *notified) next(id, identity string) decision {
 	n.t.Helper()
 	for {
@@ -288,8 +279,6 @@ func (n *notified) answer(id, text string) {
 	n.reaches(id, proto.SessionStatusRunning)
 }
 
-// merges ships the session in dry run, then records every pull request merged and the session done,
-// as the watcher of pull requests does outside dry run.
 func (n *notified) merges(id string) {
 	n.t.Helper()
 	check(n.t, n.manager.Ship(n.t.Context(), id, proto.ShipRequest{Title: new("Add the note")}))
@@ -316,7 +305,6 @@ func TestNotifiesWaitingThenReviewThenMerged(t *testing.T) {
 	got := n.wantPayload(0, proto.PushKindWaiting, title, "Wants to run: cargo test -q", id)
 	equal(t, got.Device, "alice-phone")
 	equal(t, got.Headers["urgency"], "high")
-	// The second request, within the minute, is held back.
 	n.allow(id)
 	n.forAlice(id, proto.PushKindWaiting, pushThrottle)
 	n.clock.Advance(push.SessionThrottle)
@@ -327,7 +315,6 @@ func TestNotifiesWaitingThenReviewThenMerged(t *testing.T) {
 	n.merges(id)
 	n.forAlice(id, proto.PushKindMerged, pushSent)
 	n.wantPayload(2, proto.PushKindMerged, title, "All pull requests merged.", id)
-	// Each status change once.
 	equal(t, len(n.seen), 4)
 }
 
@@ -361,7 +348,6 @@ func TestPushKindsSwitchedOff(t *testing.T) {
 	id := n.create("Fix it", "Fix it", proto.PermissionModeAsk, n.inRepo)
 	n.forAlice(id, proto.PushKindWaiting, pushDisabled)
 	n.allow(id)
-	// A notification switched off takes no throttle slot.
 	n.forAlice(id, proto.PushKindWaiting, pushDisabled)
 	n.allow(id)
 	n.forAlice(id, proto.PushKindReview, pushDisabled)
@@ -374,7 +360,6 @@ func TestPushKindsSwitchedOff(t *testing.T) {
 	n.forAlice(other, proto.PushKindFailed, pushDisabled)
 	equal(t, len(n.service.Received()), 0)
 
-	// Switched back on, the same change notifies, and the failure right after is within the minute.
 	prefer(proto.DefaultPushPreferences())
 	n.record(other, turned(proto.SessionStatusReview, nil))
 	n.forAlice(other, proto.PushKindReview, pushSent)
@@ -392,7 +377,6 @@ func TestNotifiesForChild(t *testing.T) {
 	n.forAlice(child.id, proto.PushKindWaiting, pushSent)
 	n.wantPayload(0, proto.PushKindWaiting, "Ship the docs site", "In \"Write the docs\": Which tone?", child.id)
 
-	// Past the throttle, only the rule keeps the review quiet.
 	n.clock.Advance(push.SessionThrottle)
 	n.answer(child.id, "Friendly")
 	child.emit(agents.TurnEnded{})
@@ -417,7 +401,6 @@ func TestSkipsWhoLooksAtTheSession(t *testing.T) {
 	equal(t, n.next(a.id, bobID).outcome, pushSent)
 	equal(t, n.wantPayload(0, proto.PushKindWaiting, "Tidy the logs", "Keep the old ones?", a.id).Device, "bob-phone")
 
-	// Once the socket is gone, Alice is notified again.
 	check(t, p.CloseNow())
 	eventually(t, "the socket's subscription goes on", func() bool { return !n.viewers.viewing(aliceID, a.id) })
 	n.clock.Advance(push.SessionThrottle)
@@ -440,7 +423,6 @@ func TestRecoveryIsNoNews(t *testing.T) {
 		check(t, err)
 		check(t, s.Close())
 	})
-	// The next start fails it as cut short by the restart.
 	n := watched(t, managedOptions{home: home}, false)
 	equal(t, n.get(cut).Session.Status, proto.SessionStatusFailed)
 	id := n.create("Fresh", "Fresh", proto.PermissionModeAsk, nil)
@@ -462,7 +444,6 @@ func TestRecoveryIsNoNews(t *testing.T) {
 	equal(t, *got[0].Payload.SessionID, id)
 }
 
-// A push service that hangs does not hold up the shutdown.
 func TestShutdownWithHangingPushService(t *testing.T) {
 	n := watched(t, managedOptions{}, false)
 	reached := make(chan struct{})
@@ -480,7 +461,6 @@ func TestShutdownWithHangingPushService(t *testing.T) {
 	n.stop()
 }
 
-// After a lag, the new snapshot says what changed while updates were lost.
 func TestNotifiesAfterLag(t *testing.T) {
 	t.Parallel()
 	l := newDiary(t)

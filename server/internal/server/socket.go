@@ -19,13 +19,10 @@ import (
 )
 
 const (
-	// A client that accepts nothing for this long is gone.
 	socketSendTimeout  = 30 * time.Second
 	socketCloseTimeout = time.Second
 )
 
-// socket is one open WebSocket. ctx ends with the client, the credential it was opened with and the
-// server; from then on the connection has socketCloseTimeout left.
 type socket struct {
 	conn   *ws.Conn
 	ctx    context.Context
@@ -33,7 +30,6 @@ type socket struct {
 	reader sync.WaitGroup
 }
 
-// upgradeRefusal answers a handshake that is not one, with the texts of the Rust server's library.
 func (r *request) upgradeRefusal() response {
 	header := func(name string) string { return strings.ToLower(headerASCII(r.Header.Get(name))) }
 	key, err := base64.StdEncoding.DecodeString(r.Header.Get("Sec-WebSocket-Key"))
@@ -70,7 +66,6 @@ func (h *hijacked) Hijack() (conn net.Conn, buf *bufio.ReadWriter, err error) {
 	return h.conn, buf, err
 }
 
-// serveSocket upgrades the request, runs serve, then closes the connection.
 func (r *request) serveSocket(w http.ResponseWriter, frameLimit int64, serve func(*socket)) {
 	r.app.sockets.Add(1)
 	defer r.app.sockets.Done()
@@ -95,7 +90,6 @@ func (r *request) serveSocket(w http.ResponseWriter, frameLimit int64, serve fun
 	s.reader.Wait()
 }
 
-// frames are the client's messages, until the connection ends.
 func (s *socket) frames() iter.Seq2[ws.MessageType, []byte] {
 	return func(yield func(ws.MessageType, []byte) bool) {
 		for {
@@ -108,7 +102,6 @@ func (s *socket) frames() iter.Seq2[ws.MessageType, []byte] {
 	}
 }
 
-// send reports false when the client is gone or does not read.
 func (s *socket) send(kind ws.MessageType, data []byte) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), socketSendTimeout)
 	defer cancel()

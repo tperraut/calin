@@ -18,7 +18,6 @@ import (
 
 const patience = 20 * time.Second
 
-// served is a managed app behind a real listener.
 type served struct {
 	*managed
 	addr string
@@ -38,8 +37,7 @@ type peer struct {
 	header http.Header
 }
 
-// smallBuffer keeps a client that stops reading from holding megabytes the server got rid of.
-func smallBuffer(ctx context.Context, network, addr string) (net.Conn, error) {
+func dialWithSmallReadBuffer(ctx context.Context, network, addr string) (net.Conn, error) {
 	conn, err := new(net.Dialer).DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
@@ -47,12 +45,11 @@ func smallBuffer(ctx context.Context, network, addr string) (net.Conn, error) {
 	return conn, conn.(*net.TCPConn).SetReadBuffer(64 << 10)
 }
 
-// dial opens a socket with these headers and nothing else. The status is 101 when it opened.
 func dial(t *testing.T, addr, path string, headers ...string) (*peer, int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), patience)
 	defer cancel()
-	options := ws.DialOptions{HTTPHeader: http.Header{}, HTTPClient: &http.Client{Transport: &http.Transport{DialContext: smallBuffer}}}
+	options := ws.DialOptions{HTTPHeader: http.Header{}, HTTPClient: &http.Client{Transport: &http.Transport{DialContext: dialWithSmallReadBuffer}}}
 	for i := 0; i < len(headers); i += 2 {
 		if headers[i] == "Sec-WebSocket-Protocol" {
 			options.Subprotocols = strings.Split(headers[i+1], ", ")
@@ -72,7 +69,6 @@ func dial(t *testing.T, addr, path string, headers ...string) (*peer, int) {
 	return &peer{t, conn, res.Header}, res.StatusCode
 }
 
-// credentials are what a page of the paired browser sends with a handshake.
 func (m *managed) credentials() []string {
 	return []string{"Cookie", m.browser[5], "Sec-WebSocket-Protocol", proto.SocketProtocol + ", " + proto.SocketKeyPrefix + m.browser[7]}
 }
@@ -109,7 +105,6 @@ func (p *peer) send(m proto.Message) {
 	p.write(ws.MessageText, string(data))
 }
 
-// gone reads until the server has closed the socket, and wants it done with a close frame.
 func (p *peer) gone() {
 	p.t.Helper()
 	for {
@@ -161,7 +156,6 @@ func TestRefusedHandshake(t *testing.T) {
 	status(t, call(m, "GET", apiRoot+"/ws", "", upgradeHeaders(handshakeKey)...), 403)
 }
 
-// The library's own check of the origin is off: the guard's is the one that refuses.
 func TestSocketOrigin(t *testing.T) {
 	s := serve(t, managedOptions{})
 	paired := s.credentials()
@@ -181,7 +175,6 @@ func TestSocketOrigin(t *testing.T) {
 			t.Errorf("HTTP %d with %q", code, headers[len(headers)-2:])
 		}
 	}
-	// The guard and the handshake read the same Upgrade header.
 	request := "GET " + apiRoot + "/ws HTTP/1.1\r\nHost: " + s.addr + "\r\nOrigin: https://evil.example\r\nCookie: " + s.browser[5] +
 		"\r\n" + proto.BrowserKeyHeader + ": " + s.browser[7] +
 		"\r\nConnection: Upgrade, close\r\nUpgrade: h2c\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + handshakeKey + "\r\n\r\n"
@@ -229,7 +222,6 @@ func TestSocketHeaders(t *testing.T) {
 	equal(t, p.header.Get("Sec-WebSocket-Protocol"), "")
 }
 
-// A client that says nothing more, not even to the close frame, holds the shutdown for a second.
 func TestShutdownWithSilentClient(t *testing.T) {
 	s := serve(t, managedOptions{})
 	conn, err := net.Dial("tcp", s.addr)

@@ -20,7 +20,6 @@ func (m *managed) startAs(prompt string, mode proto.PermissionMode) string {
 	return detail.Session.ID
 }
 
-// completed are the items of that kind the session finished, in order.
 func completed[C proto.ItemContent](events []*proto.Event) (contents []C, ends []proto.ItemStatus) {
 	for _, e := range events {
 		if done, ok := e.Body.(*proto.EventItemCompleted); ok {
@@ -101,8 +100,6 @@ func nodeOf(t *testing.T, graph *proto.Graph, session string) proto.GraphNode {
 	return graph.Nodes[at]
 }
 
-// finishedTree checks what every orchestrated tree ends as, whatever the permission mode, and gives
-// the lead's log.
 func (m *managed) finishedTree(lead string) []*proto.Event {
 	t := m.t
 	t.Helper()
@@ -154,13 +151,11 @@ func TestDemoOrchestrate(t *testing.T) {
 	s := serve(t, managedOptions{})
 	lead := s.start(orchestrate)
 	events := s.finishedTree(lead)
-	// The lead never waited on the user: it rested in review between the dispatch and the reports.
 	equal(t, waited(events), false)
 	notes := received(events, proto.MessageKindNote)
 	equal(t, len(notes), 1)
 	wantStart(t, notes[0].Body, "Both parts are under way")
 
-	// Asked of a child, the team is the same.
 	for _, asked := range []string{lead, s.children(lead)[0].ID} {
 		team, err := s.manager.Team(t.Context(), asked)
 		check(t, err)
@@ -170,7 +165,6 @@ func TestDemoOrchestrate(t *testing.T) {
 		equal(t, team[0].Runner, "mock")
 		equal(t, team[0].State, proto.AttentionReview)
 		equal(t, team[0].AgentID != nil, true)
-		// Two briefs out, two reports in, and its note to the user.
 		equal(t, team[0].MessageCount, 5)
 		for _, member := range team[1:] {
 			equal(t, member.Role == nil, true)
@@ -189,7 +183,6 @@ func isWaiting(e *proto.Event) bool {
 func TestDemoInAskMode(t *testing.T) {
 	s := serve(t, managedOptions{})
 	lead := s.startAs(orchestrate, proto.PermissionModeAsk)
-	// Each child asks the user about its edit, outside any repo: the only thing anyone is asked.
 	for range 2 {
 		var child string
 		eventually(t, "no child waits for its edit", func() bool {
@@ -207,14 +200,12 @@ func TestDemoInAskMode(t *testing.T) {
 			}
 			return isWaiting(e)
 		})
-		// The root's row says its team waits on the user, whatever the lead does.
 		equal(t, *s.get(lead).Session.Attention, proto.AttentionPermission)
 		check(t, s.manager.ResolvePermission(t.Context(), child, edit.ID, proto.PermissionDecisionAllow, nil))
 		s.reaches(child, proto.SessionStatusReview)
 	}
 	equal(t, waited(s.finishedTree(lead)), false)
 
-	// Every call to Calin's tools asked, and the policy allowed it at once.
 	ids := []string{lead}
 	for _, child := range s.children(lead) {
 		ids = append(ids, child.ID)
@@ -247,7 +238,6 @@ func TestDemoAsk(t *testing.T) {
 	})
 	equal(t, question.Text, "Which way should I go for \"Which database?\"?")
 	same(t, question.Options[:2], []string{"The simple way", "The thorough way"})
-	// The third is a long sentence, as a real agent writes one.
 	wantStart(t, question.Options[2], "The careful way: ")
 	equal(t, len(question.Options[2]) > 120, true)
 	check(t, s.manager.AnswerQuestion(t.Context(), id, question.ID, "The simple way", nil))
@@ -286,7 +276,6 @@ func TestDemoQuestion(t *testing.T) {
 	equal(t, questions[0].Body, "Should the new line go at the top of the notes file or the bottom?")
 	graph := s.graph(lead)
 	equal(t, slices.ContainsFunc(graph.Edges, func(edge proto.GraphEdge) bool { return edge.Kind == proto.EdgeKindQuestion }), true)
-	// Its brief and its question at least; its edit and its tool calls.
 	node := nodeOf(t, graph, child)
 	equal(t, *node.MessageCount >= 2 && *node.ToolCallCount >= 2, true)
 	s.reaches(lead, proto.SessionStatusReview)
@@ -309,7 +298,6 @@ func TestDemoOverload(t *testing.T) {
 	equal(t, threads[0], threads[1])
 	equal(t, slices.Contains(textsOf(events), "The model resumed the work."), true)
 
-	// Later children avoid the busy model.
 	lead := s.start("Split the work demo: orchestrate")
 	s.until(lead, 0, says("Summary: "))
 	children := s.children(lead)
