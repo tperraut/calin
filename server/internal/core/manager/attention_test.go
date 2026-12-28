@@ -28,9 +28,9 @@ func TestAPermissionRequestThenReviewShowOnTheRow(t *testing.T) {
 	_, _, asked := f.waitingRequest(id, 0)
 	f.wantAttention(id, proto.AttentionPermission)
 
+	seen := f.headOf(id)
 	check(t, f.m.ResolvePermission(f.ctx, id, asked.ID, proto.PermissionDecisionDeny, nil))
 	// The mock asks once more (an edit); deny that too and let it end.
-	seen := f.headOf(id)
 	_, _, again := f.waitingRequest(id, seen)
 	check(t, f.m.ResolvePermission(f.ctx, id, again.ID, proto.PermissionDecisionDeny, nil))
 	f.until(id, seen, proto.SessionStatusReview)
