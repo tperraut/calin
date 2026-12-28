@@ -15,49 +15,8 @@ import (
 
 func HasComments(source string) bool {
 	var doc yaml.Node
-	err := yaml.Load([]byte(parserInput(source)), &doc)
-	if e, ok := errors.AsType[*yaml.LoadError](err); ok && strings.Contains(source, "#") {
-		runes := []rune(source)
-		return commentsBeforeError(string(runes[:min(len(runes), e.Mark.Index)]))
-	}
+	_ = yaml.Load([]byte(parserInput(source)), &doc)
 	return comments(&doc)
-}
-
-func commentsBeforeError(src string) bool {
-	block := -1
-	var quote rune
-	for line := range strings.Lines(src) {
-		trimmed := strings.TrimLeft(line, " ")
-		indent := len(line) - len(trimmed)
-		if block >= 0 && (indent > block || strings.TrimSpace(trimmed) == "") {
-			continue
-		}
-		block = -1
-		separated := true
-		escaped := false
-		for i, r := range line {
-			if quote != 0 {
-				if escaped {
-					escaped = false
-				} else if quote == '"' && r == '\\' {
-					escaped = true
-				} else if r == quote {
-					quote = 0
-				}
-			} else if r == '#' && separated {
-				return true
-			} else if separated || i > 0 && strings.ContainsRune("[{,:", rune(line[i-1])) {
-				switch r {
-				case '"', '\'':
-					quote = r
-				case '|', '>':
-					block = indent
-				}
-			}
-			separated = r == ' ' || r == '\t'
-		}
-	}
-	return false
 }
 
 func comments(n *yaml.Node) bool {

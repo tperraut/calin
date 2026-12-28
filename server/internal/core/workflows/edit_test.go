@@ -131,19 +131,3 @@ func TestADraftKeepsEmojiAndLines(t *testing.T) {
 		t.Fatalf("%q %v", v.YAML, err)
 	}
 }
-
-func TestCommentsBeforeSyntaxError(t *testing.T) {
-	for src, want := range map[string]bool{
-		"# before\nname: [":          true,
-		"name: [ # oops":             true,
-		"name: foo # inline\nb: [":   true,
-		"name: ]\n# late":            false,
-		"name: '# literal'\nb: [":    false,
-		"name: |\n  # literal\nb: [": false,
-	} {
-		v, err := Check(proto.WorkflowCheckRequest{YAML: &src})
-		if err != nil || v.HasComments != want {
-			t.Errorf("%q: comments=%v, %v", src, v.HasComments, err)
-		}
-	}
-}
