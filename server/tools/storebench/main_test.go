@@ -20,7 +20,9 @@ func TestTheMedianAndThe99thPercentileFollowTheirRanks(t *testing.T) {
 		for i := range times {
 			times[i] = time.Duration(c.samples - i)
 		}
-		if got := measure(times); got != (latency{c.median, c.p99, c.samples}) {
+		var got latency
+		got.rank(times)
+		if got != (latency{Median: c.median, P99: c.p99, Samples: c.samples}) {
 			t.Errorf("%d samples give %+v", c.samples, got)
 		}
 	}
@@ -29,14 +31,20 @@ func TestTheMedianAndThe99thPercentileFollowTheirRanks(t *testing.T) {
 func TestEachOperationReportsOnWhatIsInTheHome(t *testing.T) {
 	t.Setenv("CALIN_HOME", t.TempDir())
 	dir := t.TempDir()
-	if _, err := run([]string{"append", "--home", dir, "--count", "3"}); err != nil {
+	appended, err := run([]string{"append", "--home", dir, "--count", "3"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	for name, samples := range map[string]int{"one": 3, "ten": 30} {
+		if p := appended.(map[string]latency)[name]; p.Samples != samples || p.Wall <= 0 || p.CPU <= 0 {
+			t.Errorf("append with %s gives %+v", name, p)
+		}
 	}
 	rebuilt, err := run([]string{"rebuild", "--home", dir})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := rebuilt.(rebuildResult); r.Sessions != 11 || r.Events != 33 || r.Rebuild <= 0 {
+	if r := rebuilt.(rebuildResult); r.Sessions != 11 || r.Events != 33 || r.Rebuild <= 0 || r.RebuildCPU <= 0 {
 		t.Errorf("rebuild gives %+v", r)
 	}
 	replayed, err := run([]string{"read", "--home", dir})

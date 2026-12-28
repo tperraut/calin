@@ -25,7 +25,8 @@ import (
 )
 
 const help = `Use an existing throwaway DIR only. Never use a server home.
-All times are wall-clock nanoseconds. Store only, no subscribers during append.
+Times are nanoseconds: wall-clock, or process CPU (user and system, getrusage)
+where the name says cpu. Store only, no subscribers during append.
 
 storebench rebuild --home DIR
   Remove calin.db and SQLite sidecars before timing store.Open through index
@@ -39,6 +40,7 @@ storebench append --home DIR --count N
   log write and index commit. Prepare each user message ("store bench", no
   attachments, agent or parent) before timing. Pool samples per phase. Median
   averages the two middle ranks for even counts. P99 uses rank ceil(0.99*n).
+  Wall and CPU cover a whole phase, from its last session to its last reply.
   Leaves 11 sessions in DIR. Restore the input before repeating.
 storebench read --home DIR
   After opening the store, time one Store.Sessions call. Select the largest
@@ -168,23 +170,44 @@ func peakKiB() (*uint64, error) {
 	return nil, errors.New("missing VmHWM")
 }
 
+// stopwatch measures wall-clock time and the CPU time of the process.
+type stopwatch struct {
+	wall time.Time
+	cpu  int64
+}
+
+func startWatch() stopwatch { return stopwatch{time.Now(), cpuTime()} }
+
+func (w stopwatch) stop() (wall, cpu int64) {
+	return time.Since(w.wall).Nanoseconds(), cpuTime() - w.cpu
+}
+
+func cpuTime() int64 {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		panic(err)
+	}
+	return usage.Utime.Nano() + usage.Stime.Nano()
+}
+
 type rebuildResult struct {
-	Events   uint64  `json:"events"`
-	PeakKiB  *uint64 `json:"peak_kib"`
-	Rebuild  int64   `json:"rebuild_ns"`
-	Sessions int     `json:"sessions"`
+	Events     uint64  `json:"events"`
+	PeakKiB    *uint64 `json:"peak_kib"`
+	Rebuild    int64   `json:"rebuild_ns"`
+	RebuildCPU int64   `json:"rebuild_cpu_ns"`
+	Sessions   int     `json:"sessions"`
 }
 
 func rebuild(home core.Home) (any, error) {
 	if err := removeIndex(home); err != nil {
 		return nil, err
 	}
-	start := time.Now()
+	watch := startWatch()
 	s, err := store.Open(home)
 	if err != nil {
 		return nil, err
 	}
-	elapsed := time.Since(start)
+	elapsed, cpu := watch.stop()
 	peak, err := peakKiB()
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -194,7 +217,7 @@ func rebuild(home core.Home) (any, error) {
 		return nil, err
 	}
 	events, err := verify(home, sessions)
-	return rebuildResult{events, peak, elapsed.Nanoseconds(), len(sessions)}, err
+	return rebuildResult{events, peak, elapsed, cpu, len(sessions)}, err
 }
 
 func verify(home core.Home, sessions []proto.Session) (uint64, error) {
@@ -248,18 +271,20 @@ func countLines(path string) (uint64, error) {
 }
 
 type readResult struct {
-	Events   int   `json:"events"`
-	List     int64 `json:"list_ns"`
-	LogBytes int64 `json:"log_bytes"`
-	Replay   int64 `json:"replay_ns"`
-	Sessions int   `json:"sessions"`
+	Events    int   `json:"events"`
+	List      int64 `json:"list_ns"`
+	ListCPU   int64 `json:"list_cpu_ns"`
+	LogBytes  int64 `json:"log_bytes"`
+	Replay    int64 `json:"replay_ns"`
+	ReplayCPU int64 `json:"replay_cpu_ns"`
+	Sessions  int   `json:"sessions"`
 }
 
 func read(s *store.Store) (any, error) {
 	ctx := context.Background()
-	start := time.Now()
+	watch := startWatch()
 	sessions, err := s.Sessions(ctx)
-	list := time.Since(start)
+	list, listCPU := watch.stop()
 	if err != nil {
 		return nil, err
 	}
@@ -277,9 +302,9 @@ func read(s *store.Store) (any, error) {
 	if largest == nil {
 		return nil, errors.New("no sessions")
 	}
-	start = time.Now()
+	watch = startWatch()
 	replay, err := s.Subscribe(ctx, largest.ID, 0)
-	elapsed := time.Since(start)
+	elapsed, cpu := watch.stop()
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +312,7 @@ func read(s *store.Store) (any, error) {
 	if uint64(len(replay.Backlog)) != largest.HeadSeq {
 		return nil, errors.New("incomplete replay")
 	}
-	return readResult{len(replay.Backlog), list.Nanoseconds(), size, elapsed.Nanoseconds(), len(sessions)}, nil
+	return readResult{len(replay.Backlog), list, listCPU, size, elapsed, cpu, len(sessions)}, nil
 }
 
 func appendPhases(s *store.Store, count int) (any, error) {
@@ -314,11 +339,15 @@ func appendTo(s *store.Store, writers, count int) (latency, error) {
 	times := make([]time.Duration, writers*count)
 	failures := make([]error, writers)
 	var writing sync.WaitGroup
+	watch := startWatch()
 	for i, id := range ids {
 		writing.Go(func() { failures[i] = appendMany(ctx, s, id, times[i*count:(i+1)*count]) })
 	}
 	writing.Wait()
-	return measure(times), errors.Join(failures...)
+	phase := latency{}
+	phase.Wall, phase.CPU = watch.stop()
+	phase.rank(times)
+	return phase, errors.Join(failures...)
 }
 
 func appendMany(ctx context.Context, s *store.Store, id string, times []time.Duration) error {
@@ -341,14 +370,14 @@ type latency struct {
 	Median  float64 `json:"median_ns"`
 	P99     int64   `json:"p99_ns"`
 	Samples int     `json:"samples"`
+	Wall    int64   `json:"wall_ns"`
+	CPU     int64   `json:"cpu_ns"`
 }
 
-func measure(times []time.Duration) latency {
+func (l *latency) rank(times []time.Duration) {
 	slices.Sort(times)
 	n := len(times)
-	return latency{
-		Median:  float64(times[(n-1)/2]+times[n/2]) / 2,
-		P99:     times[n-n/100-1].Nanoseconds(),
-		Samples: n,
-	}
+	l.Median = float64(times[(n-1)/2]+times[n/2]) / 2
+	l.P99 = times[n-n/100-1].Nanoseconds()
+	l.Samples = n
 }
