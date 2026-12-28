@@ -1226,6 +1226,64 @@ async fn subagents_still_running_end_with_their_process() {
 }
 
 #[tokio::test]
+async fn a_subagent_that_ends_takes_its_open_requests_with_it_and_no_others() {
+    let mut tree = tree_in(PermissionMode::Ask).await;
+    let (manager, id) = (tree.manager.clone(), tree.root.id.clone());
+    let io = &tree.root.io;
+    emit(io, subagent("s1", None, "subagent", "call")).await;
+    emit(io, ask("lead", None)).await;
+    emit(io, subagent_ask("p1")).await;
+    let ended = |key: &str| RunnerOutput::SubagentEnded {
+        key: key.to_owned(),
+        ok: false,
+    };
+    emit(io, ended("s1")).await;
+    let failed = |event: &Event| {
+        matches!(
+            event.body,
+            EventBody::AgentStatus {
+                status: AgentStatus::Failed
+            }
+        )
+    };
+    let events = events_until(&manager, &id, 0, failed).await;
+    assert_eq!(events[events.len() - 2].body, expired_body("p1"));
+    let subagent_id = events.last().unwrap().agent_id.clone();
+    assert_eq!(events[events.len() - 2].agent_id, subagent_id);
+    // The lead's own request still waits for the user.
+    assert_eq!(status(&manager, &id).await, SessionStatus::Waiting);
+
+    let seen = events.len() as u64;
+    let allow = PermissionDecision::Allow;
+    manager
+        .resolve_permission(&id, "lead", allow, None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        within(tree.root.io.inputs.recv()).await,
+        Some(RunnerInput::PermissionDecision { request_id, .. }) if request_id == "lead"
+    ));
+    let running = events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+
+    let io = &tree.root.io;
+    emit(io, subagent("s1", None, "subagent", "call")).await;
+    emit(io, subagent_ask("p2")).await;
+    emit(io, ended("s1")).await;
+    let seen = seen + running.len() as u64;
+    let rest = events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+    assert_eq!(
+        labels(&rest)[labels(&rest).len() - 3..],
+        [
+            "permission_resolved:deny:expired",
+            "agent_status:failed",
+            "session_status:running"
+        ]
+    );
+    let open = manager.store().open_permissions(Some(&id)).await.unwrap();
+    assert!(open.is_empty());
+}
+
+#[tokio::test]
 async fn what_an_agent_says_while_it_stops_is_kept_and_what_it_asks_then_expires() {
     let Fixture {
         manager,

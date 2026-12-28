@@ -3341,10 +3341,19 @@ impl Driver {
         Ok(())
     }
 
+    /// A subagent is over, and with it what it asked for.
     async fn subagent_ended(&mut self, key: &str, ok: bool) -> Result<()> {
         let Some(agent_id) = self.subagents.remove(key) else {
             return Ok(());
         };
+        let (void, open): (Vec<OpenRequest>, Vec<OpenRequest>) = std::mem::take(&mut self.open)
+            .into_iter()
+            .partition(|open| open.agent_id.as_ref() == Some(&agent_id));
+        self.open = open;
+        let expired = !void.is_empty();
+        for request in void {
+            self.expire(request).await?;
+        }
         let status = if ok {
             AgentStatus::Done
         } else {
@@ -3352,6 +3361,9 @@ impl Driver {
         };
         let ended = EventDraft::new(EventBody::AgentStatus { status }).agent(agent_id);
         self.append(ended.parent(self.cause.clone())).await?;
+        if expired {
+            self.resume_if_waiting().await?;
+        }
         Ok(())
     }
 
