@@ -51,7 +51,8 @@ JSON times are in milliseconds. Each read has 200 samples. The list and session
 page measure the sessions and session detail APIs. The script also measures the
 conversation of a short task and the HTML page. Replay includes opening the socket
 and ends at the subscription acknowledgement. Memory samples use the server
-process's resident set from `ps`. A sampled peak can miss short spikes. Repeat on
+process's resident set from `ps`. On Linux, `processor_ms` is the server's processor
+time for one message, one read and one replay of a task with 60 short messages. A sampled peak can miss short spikes. Repeat on
 the same idle machine when comparing builds.
 
 ## Long runs

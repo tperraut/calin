@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,6 +22,11 @@ export async function until(description, probe) {
     await sleep(20);
   } while (Date.now() < end);
   throw new Error("Timeout waiting for " + description);
+}
+
+export function processorSeconds(pid) {
+  const fields = readFileSync("/proc/" + pid + "/stat", "utf8").split(") ")[1].split(" ");
+  return (Number(fields[11]) + Number(fields[12])) / 100;
 }
 
 function launch(binary, args, env) {

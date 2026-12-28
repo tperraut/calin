@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { client, repo, until, withServer } from "./server.mjs";
+import { client, processorSeconds, repo, until, withServer } from "./server.mjs";
 
 const [binary, minutes = "480"] = process.argv.slice(2);
 if (!binary || !(Number(minutes) > 0)) throw new Error("Usage: node soak.mjs <binary> [minutes]");
@@ -10,8 +10,7 @@ function usage(pid) {
   const status = readFileSync("/proc/" + pid + "/status", "utf8");
   const field = name => Number(new RegExp("^" + name + ":\\s+(\\d+)", "m").exec(status)[1]);
   const processes = execFileSync("ps", ["-g", String(pid), "-o", "pid="], { encoding: "utf8" }).trim().split("\n");
-  const ticks = readFileSync("/proc/" + pid + "/stat", "utf8").split(") ")[1].split(" ");
-  return { cpu_s: (Number(ticks[11]) + Number(ticks[12])) / 100, rss_mb: Math.round(field("VmRSS") / 102.4) / 10, threads: field("Threads"),
+  return { cpu_s: processorSeconds(pid), rss_mb: Math.round(field("VmRSS") / 102.4) / 10, threads: field("Threads"),
     files: readdirSync("/proc/" + pid + "/fd").length, children: processes.length - 1 };
 }
 

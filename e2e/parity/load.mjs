@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { client, withServer } from "./server.mjs";
+import { client, processorSeconds, until, withServer } from "./server.mjs";
 
 const binary = process.argv[2];
 if (!binary) throw new Error("Usage: node load.mjs <binary>");
@@ -17,6 +17,32 @@ async function measure(operation) {
   const start = performance.now();
   await operation();
   return performance.now() - start;
+}
+
+async function processor(s, running) {
+  await s.post("/sessions/" + running + "/interrupt");
+  const { session } = await s.post("/sessions", { prompt: "Short messages", permission_mode: "autonomous" });
+  const path = "/sessions/" + session.id;
+  const settled = after => until("the end of a turn", async () => {
+    const { session } = await s.get(path);
+    return session.head_seq > after && session.status === "review" && session;
+  });
+  let { head_seq } = await settled(0);
+  async function cost(times, operation) {
+    const before = processorSeconds(s.pid);
+    for (let i = 0; i < times; i++) await operation();
+    return (processorSeconds(s.pid) - before) * 1000 / times;
+  }
+  const message = await cost(60, async () => {
+    await s.post(path + "/messages", { text: "x".repeat(4096) });
+    ({ head_seq } = await settled(head_seq));
+  });
+  const read = {};
+  for (const name of ["", "/conversation", "/timeline"]) read["session" + name] = await cost(400, () => s.get(path + name));
+  read.list = await cost(400, () => s.get("/sessions"));
+  read.usage = await cost(400, () => s.get("/usage"));
+  read.replay = await cost(200, () => s.ws("/ws", [JSON.stringify({ op: "subscribe", topic: "session:" + session.id })], "subscribed"));
+  return { message, ...read };
 }
 
 async function load(server) {
@@ -78,7 +104,8 @@ async function load(server) {
     assert.ok(bytes >= 8 * 1024 ** 2);
     sample("replay");
   }
-  return { agents: agents.length, rss, peak_sampled_bytes: Math.max(...rss.map(r => r.bytes)),
+  const processor_ms = process.platform === "linux" ? await processor(s, agents.at(-1).id) : null;
+  return { agents: agents.length, processor_ms, rss, peak_sampled_bytes: Math.max(...rss.map(r => r.bytes)),
     start_to_answer_ms: stats(agents.map(a => a.answer)), session_list_ms: stats(list), session_page_ms: stats(page),
     conversation_ms: stats(conversation), html_ms: stats(html), replay_ms: stats(replay), replay_events: session.head_seq, replay_bytes: bytes };
 }
