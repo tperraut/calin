@@ -117,33 +117,27 @@ func (s *Stored) normalize() {
 		s.Runs = nil
 	}
 }
-func copyPtr[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	return new(*p)
-}
 func (s Stored) clone() Stored {
 	switch t := s.Trigger.(type) {
 	case *proto.TriggerSchedule:
 		s.Trigger = new(*t)
 	case *proto.TriggerIssue:
-		s.Trigger = &proto.TriggerIssue{RepoID: t.RepoID, Label: copyPtr(t.Label)}
+		s.Trigger = &proto.TriggerIssue{RepoID: t.RepoID, Label: core.ClonePtr(t.Label)}
 	case *proto.TriggerPullRequest:
 		s.Trigger = new(*t)
 	}
 	a := &s.Session
-	a.Workflow, a.Runner, a.Model, a.Effort = copyPtr(a.Workflow), copyPtr(a.Runner), copyPtr(a.Model), copyPtr(a.Effort)
+	a.Workflow, a.Runner, a.Model, a.Effort = core.ClonePtr(a.Workflow), core.ClonePtr(a.Runner), core.ClonePtr(a.Model), core.ClonePtr(a.Effort)
 	a.Repos = slices.Clone(a.Repos)
 	for i, r := range a.Repos {
-		a.Repos[i].Mode = copyPtr(r.Mode)
+		a.Repos[i].Mode = core.ClonePtr(r.Mode)
 	}
-	s.EnabledAt, s.DisabledReason = copyPtr(s.EnabledAt), copyPtr(s.DisabledReason)
-	s.LastPollAt, s.LastPollProblem = copyPtr(s.LastPollAt), copyPtr(s.LastPollProblem)
+	s.EnabledAt, s.DisabledReason = core.ClonePtr(s.EnabledAt), core.ClonePtr(s.DisabledReason)
+	s.LastPollAt, s.LastPollProblem = core.ClonePtr(s.LastPollAt), core.ClonePtr(s.LastPollProblem)
 	s.Seen = slices.Clone(s.Seen)
 	s.Runs = slices.Clone(s.Runs)
 	for i, r := range s.Runs {
-		s.Runs[i].SessionID, s.Runs[i].Detail = copyPtr(r.SessionID), copyPtr(r.Detail)
+		s.Runs[i].SessionID, s.Runs[i].Detail = core.ClonePtr(r.SessionID), core.ClonePtr(r.Detail)
 	}
 	return s
 }

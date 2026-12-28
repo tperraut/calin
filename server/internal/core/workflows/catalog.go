@@ -137,14 +137,8 @@ func read(dir, id string, s stamp) loaded {
 	w, p := workflow.Parse(id, string(data))
 	return loaded{w, p.Error()}
 }
-func ptr[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	return new(*p)
-}
 func info(w workflow.Workflow, builtin bool) proto.WorkflowInfo {
-	return proto.WorkflowInfo{ID: w.ID, Name: w.Name, Description: ptr(w.Description), Builtin: builtin, BudgetUSD: ptr(w.BudgetUSD), Graph: new(Graph(w))}
+	return proto.WorkflowInfo{ID: w.ID, Name: w.Name, Description: core.ClonePtr(w.Description), Builtin: builtin, BudgetUSD: core.ClonePtr(w.BudgetUSD), Graph: new(Graph(w))}
 }
 func Graph(w workflow.Workflow) proto.WorkflowGraph {
 	var g proto.WorkflowGraph
@@ -161,18 +155,18 @@ func Graph(w workflow.Workflow) proto.WorkflowGraph {
 	return g
 }
 func clone(w workflow.Workflow) workflow.Workflow {
-	w.Description, w.BudgetUSD = ptr(w.Description), ptr(w.BudgetUSD)
+	w.Description, w.BudgetUSD = core.ClonePtr(w.Description), core.ClonePtr(w.BudgetUSD)
 	w.Nodes, w.Edges = slices.Clone(w.Nodes), slices.Clone(w.Edges)
 	for i, n := range w.Nodes {
 		switch k := n.Kind.(type) {
 		case workflow.AgentNode:
-			k.Runner, k.Model, k.Verdicts = ptr(k.Runner), ptr(k.Model), slices.Clone(k.Verdicts)
+			k.Runner, k.Model, k.Verdicts = core.ClonePtr(k.Runner), core.ClonePtr(k.Model), slices.Clone(k.Verdicts)
 			w.Nodes[i].Kind = k
 		case workflow.CheckNode:
-			k.Command, k.Repo = ptr(k.Command), ptr(k.Repo)
+			k.Command, k.Repo = core.ClonePtr(k.Command), core.ClonePtr(k.Repo)
 			w.Nodes[i].Kind = k
 		case workflow.ShipNode:
-			k.Title = ptr(k.Title)
+			k.Title = core.ClonePtr(k.Title)
 			w.Nodes[i].Kind = k
 		case workflow.AskNode:
 			k.Options = slices.Clone(k.Options)
