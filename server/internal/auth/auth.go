@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"calin/internal/secret"
+	"calin/internal/text"
 )
 
 type Clock interface{ Now() uint64 }
@@ -81,19 +82,7 @@ func tokenShape(s string) bool {
 	return true
 }
 
-func logSafe(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if b.Len() == 120 {
-			return b.String() + "..."
-		}
-		if r < 32 || r > 126 {
-			r = '?'
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+func logSafe(s string) string { return text.LogSafe(s, 120) }
 
 func NextPath(raw string) string {
 	if len(raw) > 2048 || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {

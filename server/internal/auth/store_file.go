@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"calin/internal/secret"
 )
 
 type digest [32]byte
@@ -95,7 +97,7 @@ type Store struct {
 
 func (s *Store) LoadReport() LoadReport { return s.report }
 func OpenStore(path string, allow AllowList, c Clock, cookies Cookies) (*Store, error) {
-	if err := writeTemporary(path, nil); err != nil {
+	if err := secret.WriteTemporary(path, nil); err != nil {
 		return nil, accessError(path, err)
 	}
 	if err := syscall.Unlink(path + ".tmp"); err != nil {
@@ -144,15 +146,9 @@ func (s *Store) load() error {
 	if err != nil {
 		return err
 	}
-	m, err := os.Stat(s.path)
+	s.report.PermissionsCorrected, err = secret.Tighten(s.path)
 	if err != nil {
 		return err
-	}
-	if m.Mode().Perm()&077 != 0 {
-		if err = os.Chmod(s.path, 0600); err != nil {
-			return err
-		}
-		s.report.PermissionsCorrected = true
 	}
 	var file storeFile
 	err = parseObject(b, &file, "version", "sessions", "device_tokens")
@@ -217,7 +213,7 @@ func (s *Store) save(immediate bool) error {
 	s.dropExpired(now)
 	b, err := json.Marshal(s.file, jsontext.WithIndent("  "))
 	if err == nil {
-		err = writeAtomically(s.path, append(b, '\n'))
+		err = secret.WriteAtomically(s.path, append(b, '\n'))
 	}
 	if err != nil {
 		return accessError(s.path, err)

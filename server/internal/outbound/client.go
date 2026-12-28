@@ -88,6 +88,12 @@ func CheckScheme(u *url.URL, loopback bool) error {
 }
 
 func (c *Client) Do(req *http.Request) (Response, error) {
+	return c.do(req, false)
+}
+
+func (c *Client) DoPrefix(req *http.Request) (Response, error) { return c.do(req, true) }
+
+func (c *Client) do(req *http.Request, prefix bool) (Response, error) {
 	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil {
 		return Response{}, fmt.Errorf("the URL %w", err)
 	}
@@ -96,20 +102,24 @@ func (c *Client) Do(req *http.Request) (Response, error) {
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), c.config.Timeout)
 	defer cancel()
-	r, err := c.exchange(req.WithContext(ctx))
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	r, err := c.exchange(req.WithContext(ctx), prefix)
+	if (!prefix || r.Status == 0) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return Response{}, fmt.Errorf("no answer within %s", c.config.Timeout)
 	}
 	return r, err
 }
 
-func (c *Client) exchange(req *http.Request) (Response, error) {
+func (c *Client) exchange(req *http.Request, prefix bool) (Response, error) {
 	resp, err := c.transport.RoundTrip(req)
 	if err != nil {
 		return Response{}, err
 	}
 	defer resp.Body.Close()
 	limit := c.config.MaxBytes
+	if prefix {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
+		return Response{resp.StatusCode, resp.Header, body}, nil
+	}
 	if resp.ContentLength <= limit {
 		body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 		if int64(len(body)) <= limit {

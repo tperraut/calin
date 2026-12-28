@@ -334,7 +334,7 @@ func TestStoreFile(t *testing.T) {
   "device_tokens": []
 }
 `, a.Info.ID, hash(a.Token)))
-	noErr(t, writeTemporary(path, []byte("partial")))
+	noErr(t, secret.WriteTemporary(path, []byte("partial")))
 	equal(t, bytesAt(t, path), before)
 	s = reopen(t, s, allowed)
 	check(t, s.AuthenticateSession(a.Token) != nil)
