@@ -1,8 +1,10 @@
 package server
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -88,6 +90,7 @@ func TestLocked(t *testing.T) {
 	equal(t, string(data), "not json")
 }
 func TestPrivatePairing(t *testing.T) {
+	logs := logged(t)
 	a := open(t, config(t, privateEnv()))
 	h := []string{"Host", tail, "Origin", "http://" + tail}
 	equal(t, read[proto.BrowserStatus](t, call(a, "GET", "/api/v1/browser", "", h...), 200), proto.BrowserStatus{PrivateOrigin: true})
@@ -104,6 +107,7 @@ func TestPrivatePairing(t *testing.T) {
 			w := call(a, "POST", "/api/v1/browser/pair", `{"code":"bad"}`, append(h, "X-Forwarded-For", ip)...)
 			if i == 10 {
 				status(t, w, 429)
+				requireLog(t, logs, "WARN", "pairing attempts from one address are over the limit")
 			} else {
 				status(t, w, 403)
 			}
@@ -111,6 +115,7 @@ func TestPrivatePairing(t *testing.T) {
 	}
 }
 func TestConfirm(t *testing.T) {
+	logs := logged(t)
 	const body = `{"action":"forget_attachment","attachment_id":"x"}`
 	for _, env := range []environment{nil, publicEnv()} {
 		c := config(t, env)
@@ -151,6 +156,7 @@ func TestConfirm(t *testing.T) {
 		use("x", h, token, 403)
 		use("y", h, issue(), 403)
 		use("x", other, issue(), 403)
+		requireLog(t, logs, "WARN", "a confirmed action was refused", auth.ErrOtherHolder.Error())
 		token = issue()
 		c.Clock.(*auth.ManualClock).Advance(600)
 		use("x", h, token, 403)
@@ -164,5 +170,39 @@ func TestRefusals(t *testing.T) {
 	}
 	for err, want := range map[error]int{auth.ErrMissing: 403, auth.ErrExpired: 403, auth.ErrNotPaired: 403, auth.ErrAlreadyPaired: 403, auth.ErrWrongCode: 403, auth.ErrTooManyBrowsers: 403, auth.ErrUnknownBrowser: 404, auth.ErrLastBrowser: 409, auth.ErrLocked: 409, auth.ErrNotSaved: 500, auth.ErrRandom: 500} {
 		equal(t, refused(err).code, want)
+	}
+}
+
+func TestPairedOrigin(t *testing.T) {
+	a := open(t, config(t, nil))
+	h := pair(t, a, local, "")
+	for path, body := range map[string]string{"confirmations": `{"action":"forget_attachment","attachment_id":"x"}`, "browser/codes": ""} {
+		t.Run(path, func(t *testing.T) {
+			for name, origin := range map[string][]string{"missing": nil, "other-port": {"Origin", "http://127.0.0.1:4681"}} {
+				t.Run(name, func(t *testing.T) {
+					status(t, call(a, "POST", apiRoot+"/"+path, body, append(h[4:], origin...)...), 403)
+				})
+			}
+			status(t, call(a, "POST", apiRoot+"/"+path, body, h...), 201)
+		})
+	}
+}
+
+func TestDirectPeerRateLimit(t *testing.T) {
+	a := open(t, config(t, privateEnv()))
+	for i := range 11 {
+		r := httptest.NewRequest("POST", apiRoot+"/browser/pair", strings.NewReader(`{"code":"bad"}`))
+		r.Host = tail
+		r.RemoteAddr = "100.64.0.2:9876"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", "http://"+tail)
+		r.Header.Set("X-Forwarded-For", "192.0.2."+strconv.Itoa(i+1))
+		w := httptest.NewRecorder()
+		a.serve(w, r, true)
+		if i == 10 {
+			status(t, w, 429)
+		} else {
+			status(t, w, 403)
+		}
 	}
 }

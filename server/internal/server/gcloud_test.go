@@ -23,6 +23,7 @@ case "$*" in
  "auth login"|"auth login --no-launch-browser")
  echo started >> "$dir/started"
  echo $$ > "$dir/pid"
+ echo "Visit https://accounts.google.com.example.org/sign-in" >&2
  echo 'Visit ` + link + `' >&2
  if [ -f "$dir/hang" ]; then exec sleep 30; fi
  if [ -f "$dir/fail" ]; then echo "ERROR: it broke" >&2; echo 'ERROR: ` + link + `' >&2; exit 1; fi
@@ -147,6 +148,7 @@ func TestCloudFailure(t *testing.T) {
 func TestCloudCancel(t *testing.T) {
 	for _, shutdown := range []bool{false, true} {
 		f := cloud(t, "hang")
+		_, stop := startServer(t, f.a)
 		status(t, call(f.a, "POST", cloudPath+"/login", `{"remote":false}`), 403)
 		f.login(t, false)
 		f.until(t, waiting)
@@ -158,7 +160,7 @@ func TestCloudCancel(t *testing.T) {
 		if !shutdown {
 			status(t, call(f.a, "DELETE", cloudPath+"/login", "", f.h...), 200)
 		}
-		check(t, f.a.Close())
+		stop()
 		equal(t, testkit.Alive(pid), false)
 	}
 }
