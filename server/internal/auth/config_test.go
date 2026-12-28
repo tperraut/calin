@@ -298,7 +298,7 @@ func TestPrivate(t *testing.T) {
 		"same host":                    {"http://100.64.0.1,http://100.64.0.1/"},
 		"no http entry":                {"http://calin.tail", "http://a:1,http://100.64.0.1:2"},
 		"unspecified":                  {"http://0.0.0.0", "http://[::]"},
-		"LAN address":                  {"http://192.168.1.1", "http://10.0.0.1", "http://172.16.0.1"},
+		"LAN address":                  {"http://192.168.1.1", "http://10.0.0.1", "http://172.16.0.1", "https://192.168.1"},
 		"not in a Tailscale range": {"http://203.0.113.7",
 			"http://8.8.8.8",
 			"http://100.63.255.255",

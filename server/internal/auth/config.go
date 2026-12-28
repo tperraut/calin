@@ -7,8 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	whatwg "github.com/nationallibraryofnorway/whatwg-url/url"
-
 	"calin/internal/outbound"
 	"calin/internal/secret"
 )
@@ -145,18 +143,7 @@ func strictURL(s string) (*url.URL, error) {
 	case !webScheme(s):
 		return nil, errors.New("must be an https URL")
 	}
-	parsed, err := whatwg.Parse(s)
-	if err != nil {
-		return nil, errors.New("is not a valid URL")
-	}
-	if parsed.Username() != "" || parsed.Password() != "" {
-		return nil, errors.New("must not contain credentials")
-	}
-	u, err := url.Parse(parsed.String())
-	if err != nil {
-		return nil, errors.New("is not a valid URL")
-	}
-	return u, nil
+	return outbound.ParseURL(s)
 }
 
 func checkOrigin(s string) error {
