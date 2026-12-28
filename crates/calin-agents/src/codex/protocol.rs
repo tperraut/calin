@@ -408,6 +408,9 @@ impl Codex {
     }
 
     fn notification(&mut self, method: &str, params: &Value, reply: &mut Reply) {
+        if thread_unloaded(method, params) {
+            return self.thread_gone(&str_of(params, "threadId"), reply);
+        }
         if self.foreign(params) {
             return self.subagent_notification(method, params, reply);
         }
@@ -450,10 +453,6 @@ impl Codex {
                 }
             }
             "turn/completed" => self.subagent_over(thread, &params["turn"], reply),
-            "thread/closed" => self.thread_gone(thread, reply),
-            "thread/status/changed" if params["status"]["type"] == "notLoaded" => {
-                self.thread_gone(thread, reply);
-            }
             "thread/tokenUsage/updated" => {
                 if owner.is_some() {
                     self.answered_once_more(&owner, out);
@@ -561,12 +560,21 @@ impl Codex {
             .any(|command| command.codex_id == codex_id)
     }
 
-    /// Nothing more comes from a subagent's thread.
+    /// Nothing more comes from a thread. The lead's takes everything that
+    /// still runs with it: who would say that it ended is gone.
     fn thread_gone(&mut self, thread: &str, reply: &mut Reply) {
-        self.subagent_over(thread, &Value::Null, reply);
+        let lead = self.thread.as_deref() == Some(thread);
+        let gone = if lead {
+            self.subagents.threads()
+        } else {
+            vec![thread.to_owned()]
+        };
+        for thread in &gone {
+            self.subagent_over(thread, &Value::Null, reply);
+        }
         let gone = self
             .commands
-            .extract_if(.., |command| command.thread == thread);
+            .extract_if(.., |command| lead || command.thread == thread);
         reply
             .outputs
             .extend(gone.map(|command| RunnerOutput::SubagentEnded {
@@ -1068,6 +1076,12 @@ fn give_up(text: String, reply: &mut Reply) {
         message: text.clone(),
     }));
     reply.fatal = Some(text);
+}
+
+/// True for a notification that nothing more comes from its thread.
+fn thread_unloaded(method: &str, params: &Value) -> bool {
+    method == "thread/closed"
+        || (method == "thread/status/changed" && params["status"]["type"] == "notLoaded")
 }
 
 /// The delta a streaming notification carries, if it is one.
