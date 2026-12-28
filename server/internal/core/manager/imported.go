@@ -35,7 +35,7 @@ func (m *Manager) refuseImported(sessionID string) error {
 		return err
 	}
 	if imported {
-		return core.Errorf(core.Conflict, "this task was imported from the Rust server: it can only be read here")
+		return core.ReadOnlyImport()
 	}
 	return nil
 }

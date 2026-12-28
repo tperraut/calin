@@ -151,10 +151,20 @@ func TestARestartTouchesNoImportedTaskAndEveryCommandOnOneIsRefused(t *testing.T
 		"permission": func() error {
 			return f.m.ResolvePermission(f.ctx, left.asking, "p1", proto.PermissionDecisionAllow, nil)
 		},
-		"answer":              func() error { return f.m.AnswerQuestion(f.ctx, left.asking, left.question, "this", nil) },
-		"withdraw":            func() error { return only(f.m.WithdrawMessage(f.ctx, left.running, "any")) },
-		"attach":              func() error { return only(f.m.AttachRepo(f.ctx, left.review, attach(other))) },
-		"delete attachment":   func() error { return f.m.DeleteAttachment(f.ctx, left.review, left.attachment) },
+		"answer":            func() error { return f.m.AnswerQuestion(f.ctx, left.asking, left.question, "this", nil) },
+		"withdraw":          func() error { return only(f.m.WithdrawMessage(f.ctx, left.running, "any")) },
+		"attach":            func() error { return only(f.m.AttachRepo(f.ctx, left.review, attach(other))) },
+		"delete attachment": func() error { return f.m.DeleteAttachment(f.ctx, left.review, left.attachment) },
+		"save through its files": func() error {
+			files := f.files(left.review)
+			return only(files.WriteFile(worktree.ID, "new.txt", proto.WriteFileRequest{Text: "x"}, func(proto.EventFileChanged) error { return nil }, nil))
+		},
+		"terminal":           func() error { return only(f.m.TerminalDir(f.ctx, left.review, nil)) },
+		"terminal in a repo": func() error { return only(f.m.TerminalDir(f.ctx, left.review, &worktree.ID)) },
+		"terminal, no repo":  func() error { return only(f.m.TerminalDir(f.ctx, left.archived, nil)) },
+		"terminal of its files": func() error {
+			return only(f.files(left.archived).TerminalDir(core.NewHome(f.dir), nil))
+		},
 		"save a file":         func() error { return only(f.save(left.review, worktree.ID, "new.txt", "x", nil)) },
 		"restore a worktree":  func() error { return only(f.m.RestoreWorktree(f.ctx, left.review, worktree.ID)) },
 		"run the setup again": func() error { return f.m.RerunSetup(f.ctx, left.review, worktree.ID) },
@@ -164,6 +174,8 @@ func TestARestartTouchesNoImportedTaskAndEveryCommandOnOneIsRefused(t *testing.T
 		"agent's message":  func() error { return only(f.m.AgentSendMessage(f.ctx, agent(left.running), "user", "hello", false)) },
 		"agent's question": func() error { return only(f.m.AgentAskUser(f.ctx, agent(left.running), "which?", nil)) },
 		"agent's repo":     func() error { return only(f.m.AgentAttachRepo(f.ctx, agent(left.running), "other", nil)) },
+		"report":           func() error { return f.m.AgentReport(f.ctx, agent(left.running), "done") },
+		"to-do":            func() error { return f.m.SetTodo(f.ctx, left.review, proto.SetTodoRequest{Step: "any"}) },
 		"steps":            func() error { return f.m.AgentSetSteps(f.ctx, agent(left.running), nil) },
 		"name":             func() error { return only(f.m.AgentNameTask(f.ctx, agent(left.running), "named")) },
 	}
@@ -322,4 +334,23 @@ func (f *fixture) spawnedRepo(id string) proto.SessionRepo {
 	f.t.Helper()
 	f.spawned(id)
 	return f.get(id).Repos[0]
+}
+
+func TestTheChangesOfAnImportedTaskAreThoseOfItsBranchAndNeverItsUncommittedWork(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	commitFile(t, held.Path, "done.txt", "done\n")
+	writeFile(t, held.Path, "dirty.txt", "not committed\n")
+	writeFile(t, held.Path, "done.txt", "not committed\n")
+	wantCommitted := func() {
+		t.Helper()
+		changes := f.changes(held.SessionID)
+		equal(t, len(changes), 1)
+		equal(t, len(changes[0].Files), 1)
+		equal(t, changes[0].Files[0].Path, "done.txt")
+		equal(t, f.diff(held.SessionID, held.ID, "done.txt").New, new("content\n"))
+	}
+	wantCommitted()
+	// So they are when the catalog has forgotten the clone.
+	check(t, f.m.RemoveRepo(f.ctx, api.ID))
+	wantCommitted()
 }
