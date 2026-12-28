@@ -104,7 +104,7 @@ func (h *provider) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if path != "token" &&
-		(r.Method != "GET" || r.Header.Get("Authorization") != "" || r.ContentLength != 0) {
+		(r.Method != "GET" || r.Header.Get("Authorization") != "" || r.ContentLength != 0 || r.Header.Get("Content-Type") != "") {
 		w.WriteHeader(401)
 		return
 	}

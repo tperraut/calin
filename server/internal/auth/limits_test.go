@@ -115,3 +115,19 @@ func TestPending(t *testing.T) {
 	}
 	equal(t, len(p.entries), 3)
 }
+
+func TestPendingFloodByAddress(t *testing.T) {
+	p := pendingLogins{capacity: 2048, perAddress: 8}
+	victim := secret.New("victim")
+	p.insert(victim, local, pendingLogin{state: victim}, start)
+	flood := pendingLogin{state: secret.New("flood")}
+	var last secret.Secret
+	for i := range 3 * 2048 {
+		last = secret.New(fmt.Sprint(i))
+		p.insert(last, ip("192.0.2.1"), flood, start+1)
+		p.insert(secret.New(fmt.Sprint("v6-", i)), ip(fmt.Sprintf("2001:db8:1:2::%x", i)), flood, start+1)
+	}
+	equal(t, len(p.entries), 17)
+	equal(t, p.take(last, start+2).state.Reveal(), "flood")
+	equal(t, p.take(victim, start+2).state.Reveal(), "victim")
+}

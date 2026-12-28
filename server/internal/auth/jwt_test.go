@@ -54,6 +54,7 @@ func TestKeySet(t *testing.T) {
 		modified(r, "use", "sig"),
 		modified(r, "key_ops", []string{"verify"}),
 		modified(e, "alg", "ES256"),
+		modified(e, "use", "sig"),
 		modified(e, "kid", strings.Repeat("x", 256)),
 		modified(e, "x5c", []string{"ignored"}),
 	}
@@ -66,24 +67,7 @@ func TestKeySet(t *testing.T) {
 	noErr(t, err)
 	equal(t, len(keys), 1)
 	equal(t, keys[0].id, "r1")
-	for field, values := range map[string][]any{
-		"kid":     {nil, "", strings.Repeat("k", 257), 1},
-		"use":     {"enc"},
-		"alg":     {"PS256", "RSA-OAEP", "HS256", "none"},
-		"key_ops": {[]string{"sign", "encrypt"}, []any{"verify", nil}},
-		"n":       {nil, "+++", randomText(128), strings.Repeat("A", 1368)},
-		"e":       {nil, "AA"},
-		"kty":     {nil, "OKP", "oct", "rsa"},
-	} {
-		for _, v := range values {
-			equal(t, len(set(modified(r, field, v))), 0)
-		}
-	}
-	for field, values := range map[string][]any{"crv": {nil, "P-384"}, "x": {randomText(31)}, "y": {nil, randomText(33)}, "alg": {"RS256", "ECDH-ES"}} {
-		for _, v := range values {
-			equal(t, len(set(modified(e, field, v))), 0)
-		}
-	}
+
 	keys = set(nil, "key", modified(r, "use", "enc"), e, r)
 	equal(t, len(keys), 2)
 	equal(t, keys[0].id, "e1")
@@ -130,21 +114,78 @@ func TestCompact(t *testing.T) {
 		_, e := parseToken(bad)
 		equal(t, e, errMalformed)
 	}
-	sized := head + "." + strings.Repeat("A", 65536-len(head)-len(sig)-2) + "." + sig
-	_, err = parseToken(sized)
-	noErr(t, err)
-	_, err = parseToken(sized + "A")
-	equal(t, err, errMalformed)
-	for _, alg := range []string{"none", "HS256", "rs256", "ES384", "EdDSA", "x\ny", ""} {
-		_, err = parseToken(raw64.EncodeToString(encode(obj{"alg": alg})) + "..")
+}
+
+func TestAlgorithmNames(t *testing.T) {
+	for _, alg := range []string{"RS256", "ES256"} {
+		check(t, supported(alg))
+	}
+	for _, alg := range []string{"none", "None", "NONE", "", "HS256", "HS384", "HS512", "rs256", "RS384", "RS512", "PS256", "ES384", "ES256K", "EdDSA", "RS256 "} {
+		check(t, !supported(alg), alg)
+	}
+}
+
+func TestUnusableKeys(t *testing.T) {
+	r := obj{"kty": "RSA", "kid": "r1", "e": "AQAB", "n": raw64.EncodeToString(append([]byte{128}, make([]byte, 255)...))}
+	e := obj{"kty": "EC", "kid": "e1", "x": randomText(32), "y": randomText(32), "crv": "P-256"}
+	invalid := []any{"key", obj{"kty": "oct", "kid": "s1", "k": "c2VjcmV0"}, obj{"kty": "OKP", "crv": "Ed25519", "kid": "o1", "x": randomText(32)}}
+	for field, values := range map[string][]any{
+		"kid": {nil, "", strings.Repeat("k", 257), strings.Repeat("k", 300), 1},
+		"use": {"enc"}, "alg": {"PS256", "RSA-OAEP", "HS256", "none"},
+		"key_ops": {[]string{"sign", "encrypt"}, []any{"verify", nil}},
+		"n":       {nil, "+++", randomText(128), randomText(2048)}, "e": {nil, "AA"}, "kty": {nil, "OKP", "oct", "rsa"},
+	} {
+		for _, v := range values {
+			invalid = append(invalid, modified(r, field, v))
+		}
+	}
+	for field, values := range map[string][]any{"crv": {nil, "P-384"}, "x": {randomText(31)}, "y": {nil, randomText(33)}, "alg": {"RS256", "ECDH-ES"}, "kty": {nil}} {
+		for _, v := range values {
+			invalid = append(invalid, modified(e, field, v))
+		}
+	}
+	for _, key := range invalid {
+		keys, err := parseKeys(encode(obj{"keys": []any{key}}))
+		noErr(t, err)
+		equal(t, len(keys), 0)
+	}
+}
+
+func TestTokenSizeLimit(t *testing.T) {
+	head := raw64.EncodeToString([]byte(`{"alg":"ES256","kid":"k1"}`))
+	signature := strings.Repeat("\x01", 63)
+	sig := raw64.EncodeToString([]byte(signature))
+	for _, size := range []int{65536, 65537} {
+		token := head + "." + strings.Repeat("A", size-len(head)-len(sig)-2) + "." + sig
+		equal(t, len(token), size)
+		got, err := parseToken(token)
+		if size == 65536 {
+			noErr(t, err)
+			equal(t, got.id, "k1")
+			equal(t, string(got.signature), signature)
+		} else {
+			equal(t, err, errMalformed)
+		}
+	}
+}
+
+func TestUnsupportedAlgorithmsAndKeyIDs(t *testing.T) {
+	token := func(h obj, sig string) string {
+		return raw64.EncodeToString(encode(h)) + "." + raw64.EncodeToString(encode(claims())) + "." + sig
+	}
+	for _, alg := range []string{"none", "None", "HS256", "HS512", "rs256", "RS512", "PS256", "ES384", "EdDSA", "x\ny", ""} {
+		_, err := parseToken(token(obj{"alg": alg, "kid": "k1"}, ""))
 		equal(t, fmt.Sprint(err), `it is signed with the unsupported algorithm "`+logSafe(alg)+`"`)
 	}
-	for _, n := range []int{0, 256, 257, 300} {
-		_, err = parseToken(
-			raw64.EncodeToString(encode(obj{"alg": "RS256", "kid": strings.Repeat("x", n)})) + "..",
-		)
+	for _, n := range []int{-1, 0, 256, 257, 300} {
+		h := obj{"alg": "RS256"}
+		if n >= 0 {
+			h["kid"] = strings.Repeat("x", n)
+		}
+		got, err := parseToken(token(h, randomText(256)))
 		if n == 256 {
 			noErr(t, err)
+			equal(t, got.id, strings.Repeat("x", 256))
 		} else {
 			equal(t, err, errNoKeyID)
 		}
@@ -194,17 +235,7 @@ func TestClaims(t *testing.T) {
 			)
 		}
 	}
-	for _, aud := range []any{"calin", []string{"calin"}, []string{"other", "calin"}, []string{"calin", "other"}} {
-		o := modified(good, "aud", aud)
-		_, e := validate(encode(o))
-		if many, ok := aud.([]string); ok && len(many) > 1 {
-			equal(t, e, errParty)
-		} else {
-			noErr(t, e)
-		}
-		_, e = validate(encode(modified(o, "azp", "calin")))
-		noErr(t, e)
-	}
+
 	for k, values := range map[string][]any{"exp": {start - 59, start + 0.5}, "iat": {start + 60}, "nbf": {start + 60}} {
 		for _, v := range values {
 			_, e := validate(encode(modified(good, k, v)))
@@ -270,5 +301,43 @@ func TestClaimOrder(t *testing.T) {
 	}{{"iss", "bad", "exp", errIssuer}, {"exp", 0, "iat", errExpiredID}, {"iat", start + 100, "nbf", errFuture}} {
 		_, e := validate(encode(modified(modified(o, tc.k, tc.v), tc.bad, -1)))
 		equal(t, e, tc.err)
+	}
+}
+
+func TestAudience(t *testing.T) {
+	for _, tc := range []struct {
+		aud  any
+		azp  string
+		want error
+	}{
+		{"calin", "", nil}, {"calin", "calin", nil}, {[]string{"calin"}, "", nil},
+		{[]string{"other-api", "calin"}, "calin", nil}, {[]string{"calin", "other-api"}, "calin", nil},
+		{"other", "", errAudience}, {"Calin", "", errAudience}, {"calin2", "", errAudience}, {[]string{}, "", errAudience},
+		{[]string{"other", "another"}, "calin", errAudience},
+		{[]string{"calin", "other-api"}, "", errParty}, {[]string{"calin", "other-api"}, "other-api", errParty},
+		{"calin", "other", errParty}, {[]string{"calin"}, "other", errParty},
+	} {
+		c := modified(claims(), "aud", tc.aud)
+		if tc.azp != "" {
+			c["azp"] = tc.azp
+		}
+		_, err := validate(encode(c))
+		equal(t, err, tc.want)
+	}
+}
+
+func TestVerificationKeyBoundaries(t *testing.T) {
+	zero := raw64.EncodeToString(make([]byte, 32))
+	keys, err := parseKeys(encode(obj{"keys": []obj{{"kty": "EC", "kid": "a", "crv": "P-256", "x": zero, "y": zero}}}))
+	noErr(t, err)
+	equal(t, len(keys), 1)
+	equal(t, (unverified{alg: "ES256", id: "a", signed: "data", signature: make([]byte, 64)}).verify(keys), errSignature)
+	for bits, want := range map[int]int{2040: 0, 2041: 1, 2048: 1, 8192: 1, 8193: 0} {
+		n := make([]byte, (bits+7)/8)
+		n[0] = 1 << ((bits - 1) % 8)
+		n[len(n)-1] = 1
+		keys, err = parseKeys(encode(obj{"keys": []obj{{"kty": "RSA", "kid": "b", "n": raw64.EncodeToString(n), "e": "AQAB"}}}))
+		noErr(t, err)
+		equal(t, len(keys), want)
 	}
 }

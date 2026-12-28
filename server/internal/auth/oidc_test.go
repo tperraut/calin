@@ -22,7 +22,7 @@ func document(issuer string) obj {
 }
 
 func TestDiscovery(t *testing.T) {
-	for _, s := range []string{"https://idp", "https://idp/", "https://idp/realms/calin/"} {
+	for _, s := range []string{"https://idp", "https://idp/", "https://idp/realms/calin", "https://idp/realms/calin/"} {
 		u, e := discoveryURL(s)
 		noErr(t, e)
 		equal(t, u.String(), strings.TrimSuffix(s, "/")+"/.well-known/openid-configuration")
@@ -33,17 +33,25 @@ func TestDiscovery(t *testing.T) {
 		equal(t, sameIssuer(issuer, s), ok)
 	}
 	d := document(issuer)
+	for _, body := range []string{"", "<html>not json</html>", "[]", "null", `{"issuer":5}`} {
+		_, err := parseMetadata([]byte(body), issuer, false)
+		check(t, strings.HasPrefix(fmt.Sprint(err), "the discovery document cannot be read: "))
+	}
 	parse := func(o obj) error { _, e := parseMetadata(encode(o), issuer, false); return e }
 	m, e := parseMetadata(encode(modified(d, "issuer", issuer+"/")), issuer, false)
 	noErr(t, e)
 	equal(t, m.issuer, issuer+"/")
 	equal(t, m.authorization.RawQuery, "tenant=a+b")
 	for _, k := range []string{"issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"} {
-		check(t, strings.Contains(fmt.Sprint(parse(modified(d, k, nil))), "cannot be read"))
+		check(t, strings.Contains(fmt.Sprint(parse(modified(d, k, nil))), "cannot be read: missing field `"+k+"`"))
 	}
 	for _, k := range []string{"authorization_endpoint", "token_endpoint", "jwks_uri"} {
-		for _, v := range []string{"http://idp:1", "ftp://idp", "https://bad path", "https://u:pw@idp", "https://idp/#", "https://idp#frag", "https://idp\\evil"} {
-			check(t, strings.Contains(fmt.Sprint(parse(modified(d, k, v))), k), k, v)
+		for v, want := range map[string]string{
+			"http://idp:1": "must be an https URL", "http://127.0.0.1:9000/token": "must be an https URL", "/keys": "must be an https URL", "ftp://idp": "must be an https URL",
+			"https://bad path": "contains whitespace, a control character or a backslash", "https://u:pw@idp": "must not contain credentials",
+			"https://idp/#": "must not have a fragment", "https://idp#frag": "must not have a fragment", "https://idp\\evil": "contains whitespace, a control character or a backslash",
+		} {
+			equal(t, fmt.Sprint(parse(modified(d, k, v))), "the discovery document's "+k+" "+want)
 		}
 	}
 	for _, v := range []any{nil, []string{"plain", "S256"}} {
@@ -141,8 +149,13 @@ func TestCallbackLifecycle(t *testing.T) {
 	_, b, params := begin(t, h, local, "/")
 	equal(t, finish(a, "state="+params.Get("state")), ErrStateMismatch)
 	equal(t, finish(a, ""), ErrUnknownPending)
+	h.clock.Advance(599)
+	_, err := h.finish(t, local, b, params)
+	noErr(t, err)
+	_, b, params = begin(t, h, local, "/")
 	h.clock.Advance(600)
-	equal(t, finish(b, ""), ErrUnknownPending)
+	_, err = h.finish(t, local, b, params)
+	equal(t, err, ErrUnknownPending)
 	for _, tc := range []struct {
 		q   string
 		err error
@@ -178,6 +191,25 @@ func TestLoginLimits(t *testing.T) {
 	v, e := h.finish(t, local, mine, p)
 	noErr(t, e)
 	equal(t, v.Next, "/mine")
+}
+
+func TestPendingLoginEviction(t *testing.T) {
+	h := newProvider(t, false, false)
+	h.client.pending.capacity = 3
+	var refs [4]secret.Secret
+	var queries [4]url.Values
+	for i := range refs {
+		_, refs[i], queries[i] = begin(t, h, local, "/")
+		check(t, len(h.client.pending.entries) <= 3)
+	}
+	for i, ref := range refs {
+		_, err := h.finish(t, local, ref, queries[i])
+		if i == 0 {
+			equal(t, err, ErrUnknownPending)
+		} else {
+			noErr(t, err)
+		}
+	}
 }
 
 func TestLoginFailures(t *testing.T) {

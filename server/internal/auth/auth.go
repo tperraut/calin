@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -104,5 +105,18 @@ func NextPath(raw string) string {
 			return "/"
 		}
 	}
+	if !resolvesLocally(raw) {
+		return "/"
+	}
 	return raw
+}
+
+func resolvesLocally(raw string) bool {
+	base := url.URL{Scheme: "https", Host: "calin.invalid"}
+	joined, err := base.Parse(raw)
+	var escape url.EscapeError
+	if errors.As(err, &escape) {
+		joined, err = base.Parse(strings.ReplaceAll(raw, "%", "%25"))
+	}
+	return err == nil && joined.Scheme == base.Scheme && joined.Host == base.Host && strings.HasPrefix(joined.String(), base.String())
 }

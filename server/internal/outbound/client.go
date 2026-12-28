@@ -52,24 +52,29 @@ var roots = sync.OnceValue(func() *x509.CertPool {
 	return p
 })
 
+func addressFilter(allow func(netip.Addr) bool) func(context.Context, string, string, syscall.RawConn) error {
+	return func(_ context.Context, _, addr string, _ syscall.RawConn) error {
+		a, err := netip.ParseAddrPort(addr)
+		if err != nil || !allow(a.Addr().Unmap()) {
+			return errors.New("address refused")
+		}
+		return nil
+	}
+}
+
 func New(cfg Config) *Client {
 	d := net.Dialer{Timeout: min(5*time.Second, cfg.Timeout)}
 	if cfg.AllowAddress != nil {
-		d.ControlContext = func(_ context.Context, _, addr string, _ syscall.RawConn) error {
-			a, err := netip.ParseAddrPort(addr)
-			if err != nil || !cfg.AllowAddress(a.Addr().Unmap()) {
-				return errors.New("address refused")
-			}
-			return nil
-		}
+		d.ControlContext = addressFilter(cfg.AllowAddress)
 	}
 	return &Client{
 		cfg,
 		&http.Transport{
-			DialContext:        d.DialContext,
-			DisableCompression: true,
-			DisableKeepAlives:  true,
-			TLSClientConfig:    &tls.Config{RootCAs: roots(), MinVersion: tls.VersionTLS12},
+			DialContext:            d.DialContext,
+			MaxResponseHeaderBytes: 8192 + 4096*100, // hyper HTTP/1 DEFAULT_MAX_BUFFER_SIZE
+			DisableCompression:     true,
+			DisableKeepAlives:      true,
+			TLSClientConfig:        &tls.Config{RootCAs: roots(), MinVersion: tls.VersionTLS12},
 		},
 	}
 }

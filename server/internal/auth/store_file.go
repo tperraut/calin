@@ -81,16 +81,18 @@ type LoadReport struct {
 }
 
 type Store struct {
-	mu          sync.Mutex
-	path        string
-	clock       Clock
-	cookies     Cookies
-	allow       AllowList
-	file        storeFile
-	report      LoadReport
-	dirty, owed bool
-	lastAttempt uint64
-	writes      int
+	write                       func(string, []byte) error
+	mu                          sync.Mutex
+	path                        string
+	clock                       Clock
+	cookies                     Cookies
+	allow                       AllowList
+	file                        storeFile
+	report                      LoadReport
+	writer                      sync.Mutex
+	generation, persisted, owed uint64
+	lastAttempt                 uint64
+	writes                      int
 }
 
 func (s *Store) LoadReport() LoadReport { return s.report }
@@ -103,6 +105,7 @@ func OpenStore(path string, allow AllowList, c Clock, cookies Cookies) (*Store, 
 	}
 	now := c.Now()
 	s := &Store{
+		write:       writeAtomically,
 		path:        path,
 		clock:       c,
 		cookies:     cookies,
@@ -113,6 +116,8 @@ func OpenStore(path string, allow AllowList, c Clock, cookies Cookies) (*Store, 
 	if err := s.load(); err != nil {
 		return nil, accessError(path, err)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.report.Expired = s.dropExpired(now)
 	s.report.Revoked = s.dropWhere(func(id Identity) bool { return !allow.Allows(id) })
 	if err := s.revoked(s.report.Expired + s.report.Revoked); err != nil {
@@ -179,7 +184,9 @@ func (s *Store) dropExpired(now uint64) int {
 		func(r sessionRecord) bool { return r.expired(now) },
 	)
 	n := before - len(s.file.Sessions)
-	s.dirty = s.dirty || n > 0
+	if n > 0 {
+		s.generation++
+	}
 	return n
 }
 
@@ -192,10 +199,10 @@ func (s *Store) dropWhere(remove func(Identity) bool) int {
 }
 
 func (s *Store) revoked(count int) error {
-	if count == 0 && !s.owed {
-		return nil
+	if count == 0 {
+		return s.persist(s.owed, true)
 	}
-	s.dirty = true
+	s.generation++
 	return s.save(true)
 }
 
@@ -204,26 +211,55 @@ func (s *Store) Flush() error {
 	defer s.mu.Unlock()
 	return s.save(true)
 }
+
 func (s *Store) save(immediate bool) error {
-	if !s.dirty {
-		return nil
+	return s.persist(s.generation, immediate)
+}
+
+func (s *Store) due(target uint64, immediate bool) bool {
+	if target <= s.persisted {
+		return false
 	}
 	now := s.clock.Now()
-	if !immediate && now >= s.lastAttempt && now < plus(s.lastAttempt, 30) {
+	return immediate || now < s.lastAttempt || now >= plus(s.lastAttempt, 30)
+}
+
+// The caller holds mu on entry and return. Only the writer takes both locks.
+func (s *Store) persist(target uint64, immediate bool) error {
+	if immediate {
+		s.owed = max(s.owed, target)
+	}
+	if !s.due(target, immediate) {
 		return nil
 	}
-	s.owed = s.owed || immediate
-	s.lastAttempt = now
-	s.dropExpired(now)
-	b, err := json.Marshal(s.file, jsontext.WithIndent("  "))
-	if err == nil {
-		err = writeAtomically(s.path, append(b, '\n'))
+	s.mu.Unlock()
+	s.writer.Lock()
+	defer s.writer.Unlock()
+	s.mu.Lock()
+	if !s.due(target, immediate) {
+		return nil
 	}
+	s.lastAttempt = s.clock.Now()
+	s.dropExpired(s.lastAttempt)
+	snapshot := s.file
+	snapshot.Sessions = slices.Clone(snapshot.Sessions)
+	snapshot.Devices = slices.Clone(snapshot.Devices)
+	generation := s.generation
+	s.mu.Unlock()
+	err := s.writeSnapshot(snapshot)
+	s.mu.Lock()
 	if err != nil {
 		return accessError(s.path, err)
 	}
-	s.owed = false
-	s.dirty = false
+	s.persisted = generation
 	s.writes++
 	return nil
+}
+
+func (s *Store) writeSnapshot(file storeFile) error {
+	b, err := json.Marshal(file, jsontext.WithIndent("  "))
+	if err != nil {
+		return err
+	}
+	return s.write(s.path, append(b, '\n'))
 }

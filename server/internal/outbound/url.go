@@ -3,18 +3,21 @@ package outbound
 import (
 	"errors"
 	"net/url"
+	"strings"
 
 	whatwg "github.com/nationallibraryofnorway/whatwg-url/url"
+	"golang.org/x/net/idna"
 )
 
 var (
 	ErrCredentials = errors.New("must not contain credentials")
 	errInvalidURL  = errors.New("is not a valid URL")
+	lookup         = idna.New(idna.MapForLookup(), idna.CheckHyphens(false), idna.StrictDomainName(false), idna.BidiRule())
 )
 
 func ParseURL(raw string) (*url.URL, error) {
 	parsed, err := whatwg.Parse(raw)
-	if err != nil {
+	if err != nil || !validPunycode(parsed.Hostname()) {
 		return nil, errInvalidURL
 	}
 	if parsed.Username() != "" || parsed.Password() != "" {
@@ -25,4 +28,16 @@ func ParseURL(raw string) (*url.URL, error) {
 		return nil, errInvalidURL
 	}
 	return u, nil
+}
+
+func validPunycode(host string) bool {
+	for label := range strings.SplitSeq(host, ".") {
+		if strings.HasPrefix(label, "xn--") {
+			ascii, err := lookup.ToASCII(label)
+			if err != nil || ascii != label {
+				return false
+			}
+		}
+	}
+	return true
 }

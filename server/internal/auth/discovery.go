@@ -109,51 +109,113 @@ func (c *OIDCClient) discover(ctx context.Context) (*ready, error) {
 }
 
 func backoff(failures int) uint64 { return min(60, uint64(1)<<min(6, max(0, failures-1))) }
-func (c *OIDCClient) ready(ctx context.Context) (*ready, error) {
-	if r := c.held.Load(); r != nil {
-		return r, nil
-	}
-	c.fetching.Lock()
-	defer c.fetching.Unlock()
-	if r := c.held.Load(); r != nil {
-		return r, nil
-	}
-	now := c.clock.Now()
-	if wait := elapsed(c.retryAt, now); c.failures > 0 && wait > 0 && wait <= 60 {
-		return nil, fmt.Errorf(
-			"the provider is not available: %s (next attempt in %d s)",
-			c.lastError,
-			wait,
-		)
-	}
-	r, err := c.discover(ctx)
-	if err != nil {
-		c.failures++
-		c.lastError = err.Error()
-		c.retryAt = plus(c.clock.Now(), backoff(c.failures))
-		return nil, fmt.Errorf("the provider is not available: %w", err)
-	}
-	c.failures = 0
-	c.requested = now
-	c.held.Store(r)
-	return r, nil
+
+type metadataFetch struct {
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiters int
+	started uint64
+	result  *ready
+	err     error
 }
 
-func (c *OIDCClient) refresh(ctx context.Context, id string) *ready {
-	r := c.held.Load()
-	if r.has(id) {
-		return r
+func (c *OIDCClient) ready(ctx context.Context) (*ready, error) {
+	return c.metadataFor(ctx, "")
+}
+
+func (c *OIDCClient) canReuse(r *ready, id string, now uint64) bool {
+	if r == nil {
+		return false
 	}
-	c.fetching.Lock()
-	defer c.fetching.Unlock()
-	r = c.held.Load()
+	if id == "" || r.has(id) {
+		return true
+	}
+	return c.fetching == nil && now >= c.requested && now-c.requested < 60
+}
+
+func (c *OIDCClient) metadataFor(ctx context.Context, id string) (*ready, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
 	now := c.clock.Now()
-	if !r.has(id) && (now < c.requested || now-c.requested >= 60) {
-		c.requested = now
-		if fresh, err := c.discover(ctx); err == nil {
-			r = fresh
-			c.held.Store(r)
-		}
+	r := c.held.Load()
+	if c.canReuse(r, id, now) {
+		c.mu.Unlock()
+		return r, nil
 	}
-	return r
+	if c.fetching == nil {
+		if err := c.backoffError(now); err != nil {
+			c.mu.Unlock()
+			return nil, err
+		}
+		c.fetching = c.startFetch(ctx, now)
+	}
+	f := c.fetching
+	f.waiters++
+	c.mu.Unlock()
+	select {
+	case <-ctx.Done():
+	case <-f.done:
+	}
+	return c.finishFetch(ctx, f)
+}
+
+func (c *OIDCClient) backoffError(now uint64) error {
+	wait := elapsed(c.retryAt, now)
+	if c.failures == 0 || wait == 0 || wait > 60 {
+		return nil
+	}
+	return fmt.Errorf("the provider is not available: %s (next attempt in %d s)", c.lastError, wait)
+}
+
+func (c *OIDCClient) startFetch(ctx context.Context, now uint64) *metadataFetch {
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*providerTimeout)
+	f := &metadataFetch{started: now, done: make(chan struct{}), cancel: cancel}
+	go func() {
+		defer close(f.done)
+		defer cancel()
+		f.result, f.err = c.discover(work)
+	}()
+	return f
+}
+
+func (c *OIDCClient) finishFetch(ctx context.Context, f *metadataFetch) (*ready, error) {
+	c.mu.Lock()
+	f.waiters--
+	if err := ctx.Err(); err != nil {
+		last := f.waiters == 0 && c.fetching == f
+		if last {
+			c.fetching = nil
+			f.cancel()
+		}
+		c.mu.Unlock()
+		if last {
+			<-f.done
+		}
+		return nil, err
+	}
+	defer c.mu.Unlock()
+	if c.fetching == f {
+		c.recordFetch(f)
+	} else if err := c.backoffError(c.clock.Now()); err != nil {
+		return nil, err
+	}
+	if r := c.held.Load(); r != nil {
+		return r, nil
+	}
+	return nil, fmt.Errorf("the provider is not available: %w", f.err)
+}
+
+func (c *OIDCClient) recordFetch(f *metadataFetch) {
+	c.fetching = nil
+	c.requested = f.started
+	if f.err == nil {
+		c.failures = 0
+		c.held.Store(f.result)
+	} else if c.held.Load() == nil {
+		c.failures++
+		c.lastError = f.err.Error()
+		c.retryAt = plus(c.clock.Now(), backoff(c.failures))
+	}
 }

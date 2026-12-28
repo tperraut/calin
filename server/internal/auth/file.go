@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"syscall"
@@ -31,18 +32,30 @@ func cleanText(text string) string {
 	return b.String()
 }
 
+func createTemporary(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+}
+
+func writeAndSync(f interface {
+	io.Writer
+	Sync() error
+}, data []byte) error {
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
 func writeTemporary(path string, data []byte) error {
 	tmp := path + ".tmp"
 	if err := syscall.Unlink(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := createTemporary(tmp)
 	if err != nil {
 		return err
 	}
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
+	err = writeAndSync(f, data)
 	_ = f.Close()
 	if err != nil {
 		_ = syscall.Unlink(tmp)

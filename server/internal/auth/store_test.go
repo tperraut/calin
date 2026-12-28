@@ -107,6 +107,8 @@ func TestExpiry(t *testing.T) {
 	c.Advance(sessionLifetime)
 	s = reopen(t, s, allowed)
 	equal(t, s.LoadReport().Expired, 1)
+	check(t, !strings.Contains(bytesAt(t, s.path), a.Info.ID))
+	check(t, s.AuthenticateDeviceToken(d.Token) != nil)
 	c.Set(start)
 	s = reopen(t, s, allowed)
 	check(t, s.AuthenticateSession(a.Token) == nil)
@@ -308,6 +310,9 @@ func TestAuthenticateRequest(t *testing.T) {
 
 func TestStoreFile(t *testing.T) {
 	s, _ := fixture(t)
+	equal(t, s.LoadReport().File, Missing)
+	equal(t, len(s.ListSessions(alice)), 0)
+	equal(t, len(s.ListDeviceTokens(alice)), 0)
 	path := s.path
 	mode := func(path string) os.FileMode { m, e := os.Stat(path); noErr(t, e); return m.Mode().Perm() }
 	put(t, path+".tmp", "stale")
@@ -338,14 +343,16 @@ func TestStoreFile(t *testing.T) {
 	equal(t, bytesAt(t, path), before)
 	s = reopen(t, s, allowed)
 	check(t, s.AuthenticateSession(a.Token) != nil)
-	for _, perm := range []os.FileMode{0644, 0666, 0600, 0400} {
-		noErr(t, os.Chmod(path, perm))
-		s = reopen(t, s, allowed)
-		equal(t, s.LoadReport().PermissionsCorrected, perm&077 != 0)
-		equal(t, mode(path), min(perm, 0600))
-	}
-	noErr(t, os.Chmod(path, 0600))
+}
+
+func TestCorruptStoreRecovery(t *testing.T) {
+	s, c := fixture(t)
+	path := s.path
+	a := session(t, s, alice)
+	before := bytesAt(t, path)
+	mode := func(path string) os.FileMode { info, err := os.Stat(path); noErr(t, err); return info.Mode().Perm() }
 	for _, tc := range [][2]string{{"", "not a JSON object"},
+		{"\x00\x01garbage\x7f", "not a JSON object"},
 		{"[]", "not a JSON object"},
 		{`{"version":1,"sessions":[{"id":"a","tok`, "EOF while parsing"},
 		{`{"sessions":[],"device_tokens":[]}`, "missing field `version`"},
@@ -364,8 +371,24 @@ func TestStoreFile(t *testing.T) {
 		equal(t, r.KeptAs, path+".corrupt")
 		equal(t, mode(r.KeptAs), 0600)
 		equal(t, bytesAt(t, r.KeptAs), tc[0])
+		equal(t, logSafe(r.Reason), r.Reason)
+		_, err := os.Stat(path)
+		check(t, os.IsNotExist(err))
+		equal(t, len(s.ListSessions(alice)), 0)
 		equal(t, reopen(t, s, allowed).LoadReport().File, Missing)
+		replacement := session(t, s, alice)
+		s = reopen(t, s, allowed)
+		report := s.LoadReport()
+		equal(t, report.File, Loaded)
+		equal(t, report.Sessions, 1)
+		equal(t, report.DeviceTokens, 0)
+		check(t, s.AuthenticateSession(replacement.Token) != nil)
 	}
+	c.Set(start + 1)
+	put(t, path, strings.Replace(before, "{", "{\"future_field\":true,", 1))
+	s = reopen(t, s, allowed)
+	equal(t, len(s.ListSessions(alice)), 1)
+	check(t, s.AuthenticateSession(a.Token) != nil)
 }
 
 func TestStoreFailure(t *testing.T) {
@@ -498,4 +521,68 @@ func TestConcurrentStore(t *testing.T) {
 	s = reopen(t, s, allowed)
 	equal(t, len(s.ListSessions(bob)), 12)
 	equal(t, len(s.ListDeviceTokens(bob)), 0)
+}
+
+func TestPurgeExpired(t *testing.T) {
+	s, c := fixture(t)
+	old := session(t, s, alice)
+	c.Advance(10 * 86400)
+	recent := session(t, s, bob)
+	for i, want := range []int{0, 1, 0} {
+		if i == 1 {
+			c.Set(start + 30*86400)
+		}
+		n, err := s.PurgeExpired()
+		noErr(t, err)
+		equal(t, n, want)
+	}
+	data := bytesAt(t, s.path)
+	check(t, !strings.Contains(data, old.Info.ID) && strings.Contains(data, recent.Info.ID))
+	check(t, s.AuthenticateSession(recent.Token) != nil)
+}
+
+func TestStorePermissions(t *testing.T) {
+	for _, mode := range []os.FileMode{0644, 0660, 0604, 0640, 0666, 0777, 0600, 0400} {
+		s, _ := fixture(t)
+		a := session(t, s, alice)
+		noErr(t, os.Chmod(s.path, mode))
+		saved := reopen(t, s, allowed)
+		equal(t, saved.LoadReport().PermissionsCorrected, mode&077 != 0)
+		info, err := os.Stat(s.path)
+		noErr(t, err)
+		equal(t, info.Mode().Perm(), min(mode, 0600))
+		check(t, saved.AuthenticateSession(a.Token) != nil)
+	}
+}
+
+func TestClockCorrectionLifetime(t *testing.T) {
+	s, c := fixture(t)
+	a := session(t, s, alice)
+	c.Advance(20 * 86400)
+	check(t, s.AuthenticateSession(a.Token) != nil)
+	c.Set(start + 1)
+	who := s.AuthenticateSession(a.Token)
+	check(t, who != nil && who.SetCookie() != "")
+	equal(t, s.ListSessions(alice)[0].LastUsed, c.Now())
+	c.Advance(30 * 86400)
+	check(t, s.AuthenticateSession(a.Token) == nil)
+}
+
+func TestRevokeRemovedIdentity(t *testing.T) {
+	s, _ := fixture(t)
+	a := session(t, s, alice)
+	d := device(t, s, alice)
+	b := session(t, s, bob)
+	kept := device(t, s, bob)
+	s.allow, _ = ParseAllowList("sub:robot-1")
+	removed := s.dropWhere(func(id Identity) bool { return !s.allow.Allows(id) })
+	equal(t, removed, 2)
+	s.mu.Lock()
+	err := s.revoked(removed)
+	s.mu.Unlock()
+	noErr(t, err)
+	for _, store := range []*Store{s, reopen(t, s, allowed)} {
+		check(t, store.AuthenticateSession(a.Token) == nil && store.AuthenticateDeviceToken(d.Token) == nil)
+		check(t, store.AuthenticateSession(b.Token) != nil && store.AuthenticateDeviceToken(kept.Token) != nil)
+	}
 }
