@@ -114,27 +114,21 @@ func (m *Manager) hasDriver(sessionID string) bool {
 	return found
 }
 
-// retire takes the driver off the map when no command waits for it. It is false when one does.
+// retire lets the driver end when no command waits for it. It is false when one does. The driver stays
+// on the map until it has released all it holds, so that the next one waits for that.
 func (m *Manager) retire(d *driver) bool {
 	m.drivers.mu.Lock()
 	defer m.drivers.mu.Unlock()
 	if !d.commands.isEmpty() {
 		return false
 	}
-	if d.setup.Dispatch == nil {
-		m.queue.leave(d.id)
-	}
-	m.forgetDriver(d)
+	d.commands.close()
 	return true
 }
 
 func (m *Manager) dropDriver(d *driver) {
 	m.drivers.mu.Lock()
 	defer m.drivers.mu.Unlock()
-	m.forgetDriver(d)
-}
-
-func (m *Manager) forgetDriver(d *driver) {
 	d.commands.close()
 	if m.drivers.live[d.id] == d.self {
 		delete(m.drivers.live, d.id)

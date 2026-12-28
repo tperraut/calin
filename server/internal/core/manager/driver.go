@@ -34,8 +34,6 @@ type driver struct {
 	// ctx lives as long as the driver; its agent hangs on it.
 	ctx    context.Context
 	cancel context.CancelFunc
-	// retired is true once the driver took itself off the map, with nothing left to give back.
-	retired bool
 
 	status proto.SessionStatus
 	title  string
@@ -226,12 +224,9 @@ func (d *driver) release() {
 	d.abortAttaching()
 	d.shipping.abort()
 	d.workflow.abort()
-	if !d.retired {
-		// Given back while still on the map: a later driver of this session may hold a slot of its
-		// own, which is not this one's to give.
-		d.leaveQueue()
-		d.m.dropDriver(d)
-	}
+	d.leaveQueue()
+	// Last of all that goes by the session's id: the next driver may run from here on.
+	d.m.dropDriver(d)
 	for {
 		late, found, _ := d.commands.take()
 		if !found {
@@ -249,8 +244,7 @@ func (d *driver) drive() {
 	}
 	for {
 		if d.idle() && d.commands.isEmpty() {
-			d.retired = d.m.retire(d)
-			if d.retired {
+			if d.m.retire(d) {
 				return
 			}
 			continue
