@@ -4,6 +4,8 @@ github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c/go.mod h1:ukJfTF
 github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c h1:pxW6RcqyfI9/kWtOwnv/G+AzdKuy2ZrqINhenH4HyNs=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
+github.com/mattn/go-sqlite3 v1.14.55/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
+github.com/mattn/go-sqlite3 v1.14.55 h1:U2ipyCnQu8LPVzG8ukhA10DbSje3G/Dr9NOV4oGd31g=
 github.com/nationallibraryofnorway/whatwg-url v0.9.2/go.mod h1:sadO4icsJ2jUxaP9/5jEvW8pGwStz2N9cK9LG0rVHLg=
 github.com/nationallibraryofnorway/whatwg-url v0.9.2 h1:eFFyeWXrY098lkFqWe+pwMNGcGaMHVA9e10smWDNPlQ=
 github.com/nishanths/exhaustive v0.18.0/go.mod h1:0UGBLQsDSOLT/0KWxVXwcyFSuj5lQdJkwV/6iU1zHf0=

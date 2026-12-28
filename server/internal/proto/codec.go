@@ -35,19 +35,43 @@ func Unmarshal[T any](data []byte) (T, error) {
 	var v T
 	d := newDecoder(data)
 	defer d.release()
-	if scalar, ok := any(&v).(*float64); ok {
-		readFloat64(scalar, d)
-	} else if into, ok := any(&v).(decodable); ok {
-		into.decode(d)
-	} else if !decodeUnion(&v, d) {
-		panic(fmt.Sprintf("proto: %T is not a wire type", v))
-	}
+	readAny(&v, d)
 	d.end()
 	if d.err != nil {
 		var zero T
 		return zero, d.err
 	}
 	return v, nil
+}
+
+// MarshalList returns the JSON array of items.
+func MarshalList[T Message](items []T) ([]byte, error) {
+	e := encoder{}
+	writeList(&items, &e, func(item *T, e *encoder) { (*item).encode(e) })
+	return e.buf, e.err
+}
+
+// UnmarshalList reads a JSON array of the wire type T, a union included.
+func UnmarshalList[T any](data []byte) ([]T, error) {
+	var items []T
+	d := newDecoder(data)
+	defer d.release()
+	readList(&items, d, readAny)
+	d.end()
+	if d.err != nil {
+		return nil, d.err
+	}
+	return items, nil
+}
+
+func readAny[T any](v *T, d *decoder) {
+	if number, ok := any(v).(*float64); ok {
+		readFloat64(number, d)
+	} else if into, ok := any(v).(decodable); ok {
+		into.decode(d)
+	} else if !decodeUnion(v, d) {
+		panic(fmt.Sprintf("proto: %T is not a wire type", v))
+	}
 }
 
 func marshalTo(enc *jsontext.Encoder, m Message) error {
@@ -76,3 +100,16 @@ var (
 	_ json.MarshalerTo     = Event{}
 	_ json.UnmarshalerFrom = (*Event)(nil)
 )
+
+// Canonical reads any JSON value the way the Rust server reads one of no known type, and writes it
+// back with sorted, unique names and its numbers in their shortest form.
+func Canonical(data []byte) (jsontext.Value, error) {
+	d := newDecoder(data)
+	defer d.release()
+	value := d.canonical(nil)
+	d.end()
+	if d.err != nil {
+		return nil, d.err
+	}
+	return value, nil
+}

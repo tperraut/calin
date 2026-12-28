@@ -9,6 +9,7 @@ tool (
 )
 
 require (
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/nationallibraryofnorway/whatwg-url v0.9.2
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
