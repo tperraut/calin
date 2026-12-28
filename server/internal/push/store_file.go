@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 
 	"calin/internal/auth"
 	"calin/internal/proto"
@@ -40,11 +41,31 @@ type subscription struct {
 }
 
 func (subscription) Format(f fmt.State, _ rune) { fmt.Fprint(f, "Subscription(REDACTED)") }
+
+var storeOptions = json.JoinOptions(jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true),
+	json.WithUnmarshalers(json.JoinUnmarshalers(
+		json.UnmarshalFunc(func(raw []byte, s *string) error { return json.Unmarshal(raw, s) }),
+		json.UnmarshalFunc(readPreferences),
+	)))
+
+func readPreferences(data []byte, p *proto.PushPreferences) error {
+	if data[0] != '[' {
+		var err error
+		*p, err = proto.Unmarshal[proto.PushPreferences](data)
+		return err
+	}
+	var fields [4]*bool
+	if err := json.Unmarshal(data, &fields); err != nil || slices.Contains(fields[:], nil) {
+		return errors.New("invalid preferences")
+	}
+	*p = proto.PushPreferences{Waiting: *fields[0], Review: *fields[1], Failed: *fields[2], Merged: *fields[3]}
+	return nil
+}
+
 func (i *identity) UnmarshalJSON(data []byte) error {
-	type record identity
 	i.Preferences = proto.DefaultPushPreferences()
 	i.Subs = []subscription{}
-	if err := json.Unmarshal(data, (*record)(i)); err != nil {
+	if err := auth.ReadObject(data, i, storeOptions); err != nil {
 		return err
 	}
 	if i.Subs == nil {
@@ -54,17 +75,7 @@ func (i *identity) UnmarshalJSON(data []byte) error {
 }
 
 func (v *subscription) UnmarshalJSON(data []byte) error {
-	type record subscription
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-	for _, k := range []string{"id", "endpoint", "p256dh", "auth", "label", "created_at"} {
-		if b := fields[k]; len(b) == 0 || b.Kind() == 'n' {
-			return errors.New("invalid subscription")
-		}
-	}
-	return json.Unmarshal(data, (*record)(v))
+	return auth.ReadObject(data, v, storeOptions, "id", "endpoint", "p256dh", "auth", "label", "created_at")
 }
 
 func storeError(path string, err error) error {
@@ -78,7 +89,7 @@ func Open(path string, c Clock) (*SubscriptionStore, error) {
 	if err := os.Remove(path + ".tmp"); err != nil {
 		return nil, storeError(path, err)
 	}
-	s := &SubscriptionStore{path: path, clock: c, lastAttempt: c.NowMillis(), identities: make(map[string]*identity)}
+	s := &SubscriptionStore{write: secret.WriteAtomically, path: path, clock: c, lastAttempt: c.NowMillis(), identities: make(map[string]*identity)}
 	if err := s.load(); err != nil {
 		return nil, storeError(path, err)
 	}
@@ -93,7 +104,10 @@ func parseStore(b []byte) (storeFile, error) {
 	if !bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
 		return f, errors.New("not a JSON object")
 	}
-	if json.Unmarshal(b, &f) != nil || f.Identities == nil {
+	if err := auth.ReadObject(b, &f, storeOptions, "version", "identities"); err != nil {
+		if strings.HasPrefix(err.Error(), "missing field `version`") {
+			return f, err
+		}
 		return f, errors.New("invalid JSON")
 	}
 	if f.Version != 1 {
@@ -136,6 +150,8 @@ func (s *SubscriptionStore) load() error {
 		i.Subs = slices.DeleteFunc(i.Subs, func(v subscription) bool { _, valid := v.target(); return !valid })
 		r.InvalidDropped += n - len(i.Subs)
 	}
-	s.dirty = r.InvalidDropped != 0
+	if r.InvalidDropped != 0 {
+		s.generation++
+	}
 	return nil
 }

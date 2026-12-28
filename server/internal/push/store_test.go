@@ -14,6 +14,7 @@ import (
 
 	"calin/internal/auth"
 	"calin/internal/proto"
+	"calin/internal/secret"
 )
 
 const start = 1800000000000
@@ -107,6 +108,7 @@ func TestSubscriptionValidation(t *testing.T) {
 func TestResubscribe(t *testing.T) {
 	s, c := fixture(t)
 	a := subscribe(t, s, "a", "x")
+	s.recordSuccess("a", a.ID)
 	c.Advance(time.Second)
 	r := request(base + "x")
 	r.Label = new("Phone")
@@ -116,6 +118,7 @@ func TestResubscribe(t *testing.T) {
 	check(t, err)
 	equal(t, b.ID, a.ID)
 	equal(t, b.CreatedAt, a.CreatedAt)
+	equal(t, b.LastSentAt != nil && *b.LastSentAt == start, true)
 	equal(t, b.Label, "Phone")
 	equal(t, reflect.DeepEqual(s.List("a"), []proto.PushSubscriptionInfo{b}), true)
 	_, targets := s.targets("a")
@@ -210,6 +213,80 @@ func TestConcurrentWrites(t *testing.T) {
 	equal(t, files[0].Name(), "push.json")
 }
 
+func TestMissingPreferences(t *testing.T) {
+	s, _ := fixture(t)
+	write(t, s.path, `{"version":1,"identities":{"alice":{}}}`)
+	r := reopen(t, s)
+	equal(t, r.LoadReport().File, auth.Loaded)
+	equal(t, r.Preferences("alice"), proto.DefaultPushPreferences())
+}
+
+func TestPreferencesSequence(t *testing.T) {
+	s, _ := fixture(t)
+	write(t, s.path, `{"version":1,"identities":{"alice":{"preferences":[true,false,false,true]}}}`)
+	r := reopen(t, s)
+	equal(t, r.LoadReport().File, auth.Loaded)
+	equal(t, r.Preferences("alice"), proto.PushPreferences{Waiting: true, Merged: true})
+}
+
+func TestMissingVersion(t *testing.T) {
+	s, _ := fixture(t)
+	write(t, s.path, "{\n  \"identities\": {}\n}\n")
+	r := reopen(t, s).LoadReport()
+	equal(t, r.File, auth.Corrupt)
+	equal(t, r.Reason, "missing field `version` at line 3 column 1")
+	write(t, s.path, `{"version":0,"identities":{}}`)
+	equal(t, reopen(t, s).LoadReport().Reason, "unsupported version 0")
+}
+
+func TestLoadUnknownValues(t *testing.T) {
+	s, _ := fixture(t)
+	a := subscribe(t, s, "alice", "x")
+	good := read(t, s.path)
+	for name, extra := range map[string]string{
+		"duplicate": `"extra":{"a":1,"a":2},`,
+		"unknown":   `"extra":1,"extra":2,`,
+		"utf8":      "\"extra\":\"\xff\",",
+		"surrogate": `"extra":"\ud800",`,
+	} {
+		for _, field := range []string{"version", "subscriptions", "id", "waiting"} {
+			t.Run(name+"/"+field, func(t *testing.T) {
+				key := fmt.Sprintf("%q:", field)
+				b := strings.Replace(good, key, extra+key, 1)
+				equal(t, b != good, true)
+				write(t, s.path, b)
+				r := reopen(t, s)
+				equal(t, r.LoadReport().File, auth.Loaded)
+				equal(t, r.List("alice")[0].ID, a.ID)
+			})
+		}
+	}
+}
+
+func TestDuplicateIdentity(t *testing.T) {
+	s, _ := fixture(t)
+	a := subscribe(t, s, "alice", "x")
+	write(t, s.path, strings.Replace(read(t, s.path), `"alice":`, `"alice":{}, "alice":`, 1))
+	r := reopen(t, s)
+	equal(t, r.LoadReport().File, auth.Loaded)
+	equal(t, r.List("alice")[0].ID, a.ID)
+}
+
+func TestInvalidKnownFields(t *testing.T) {
+	s, _ := fixture(t)
+	subscribe(t, s, "alice", "x")
+	good := read(t, s.path)
+	for _, bad := range []string{
+		strings.Replace(good, `"id":`, `"id":"twice","id":`, 1),
+		strings.Replace(good, `"version":`, `"version":1,"version":`, 1),
+		strings.Replace(good, "Unknown browser", "\xff", 1),
+		strings.Replace(good, "alice", `\ud800`, 1),
+	} {
+		write(t, s.path, bad)
+		equal(t, reopen(t, s).LoadReport().File, auth.Corrupt)
+	}
+}
+
 func TestCorruptStore(t *testing.T) {
 	for _, bad := range []string{"{not json", "[]", "", `{"version":9,"identities":{}}`, `{"version":1,"identities":{"alice":{"subscriptions":[{}]}}}`} {
 		s, _ := fixture(t)
@@ -238,6 +315,47 @@ func TestDropInvalid(t *testing.T) {
 	equal(t, r.LoadReport().InvalidDropped, 2)
 	equal(t, len(r.List("a")), 1)
 	equal(t, strings.Contains(read(t, s.path), "localhost"), false)
+}
+
+func TestListDuringStoreWrite(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		s, c := fixture(t)
+		a := subscribe(t, s, "a", "x")
+		started, release := make(chan struct{}), make(chan struct{})
+		s.write = func(path string, data []byte) error {
+			close(started)
+			<-release
+			if fail {
+				return os.ErrPermission
+			}
+			return secret.WriteAtomically(path, data)
+		}
+		writing := make(chan error, 1)
+		go func() { _, err := s.Subscribe("b", request(base+"y"), "", strict); writing <- err }()
+		<-started
+		c.Advance(time.Second)
+		read := make(chan int, 1)
+		go func() {
+			s.recordSuccess("a", a.ID)
+			read <- len(s.List("b"))
+		}()
+		select {
+		case n := <-read:
+			close(release)
+			equal(t, n, 1)
+		case <-time.After(time.Second):
+			close(release)
+			<-writing
+			<-read
+			t.Fatal("subscription access waited for disk")
+		}
+		equal(t, <-writing != nil, fail)
+		s.write = secret.WriteAtomically
+		check(t, s.Flush())
+		saved := reopen(t, s)
+		equal(t, *saved.List("a")[0].LastSentAt, int64(start+1000))
+		equal(t, len(saved.List("b")), 1)
+	}
 }
 
 func TestSuccessCoalesced(t *testing.T) {

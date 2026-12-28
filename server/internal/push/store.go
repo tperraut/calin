@@ -24,7 +24,9 @@ type SubscriptionStore struct {
 	report      LoadReport
 	mu          sync.Mutex
 	identities  map[string]*identity
-	dirty       bool
+	generation  uint64
+	writer      secret.SnapshotWriter[storeFile]
+	write       func(string, []byte) error
 	lastAttempt uint64
 }
 
@@ -192,11 +194,9 @@ func (s *SubscriptionStore) recordSuccess(who, id string) {
 	for n, v := range owner.Subs {
 		if v.ID == id {
 			owner.Subs[n].LastSentAt = new(s.now())
-			s.dirty = true
-			if now := s.clock.NowMillis(); now < s.lastAttempt || now-s.lastAttempt >= 30000 {
-				if err := s.save(); err != nil {
-					slog.Warn("could not write the push subscription store", "error", err)
-				}
+			s.generation++
+			if err := s.save(false); err != nil {
+				slog.Warn("could not write the push subscription store", "error", err)
 			}
 			return
 		}
@@ -209,23 +209,36 @@ func (s *SubscriptionStore) changed() error {
 			delete(s.identities, k)
 		}
 	}
-	s.dirty = true
-	return s.save()
+	s.generation++
+	return s.save(true)
 }
 
-func (s *SubscriptionStore) Flush() error { s.mu.Lock(); defer s.mu.Unlock(); return s.save() }
-func (s *SubscriptionStore) save() error {
-	if !s.dirty {
-		return nil
+func (s *SubscriptionStore) Flush() error { s.mu.Lock(); defer s.mu.Unlock(); return s.save(true) }
+func (s *SubscriptionStore) save(immediate bool) error {
+	due := func() bool {
+		now := s.clock.NowMillis()
+		return immediate || now < s.lastAttempt || now-s.lastAttempt >= 30000
 	}
-	s.lastAttempt = s.clock.NowMillis()
-	b, err := pretty(storeFile{1, s.identities})
-	if err == nil {
-		err = secret.WriteAtomically(s.path, b)
-	}
+	_, err := s.writer.Save(&s.mu, s.generation, due, s.snapshot, s.writeSnapshot)
 	if err != nil {
 		return storeError(s.path, err)
 	}
-	s.dirty = false
 	return nil
+}
+
+func (s *SubscriptionStore) snapshot() (storeFile, uint64) {
+	s.lastAttempt = s.clock.NowMillis()
+	owners := make(map[string]*identity, len(s.identities))
+	for name, owner := range s.identities {
+		owners[name] = &identity{owner.Preferences, slices.Clone(owner.Subs)}
+	}
+	return storeFile{1, owners}, s.generation
+}
+
+func (s *SubscriptionStore) writeSnapshot(file storeFile) error {
+	b, err := pretty(file)
+	if err != nil {
+		return err
+	}
+	return s.write(s.path, b)
 }
