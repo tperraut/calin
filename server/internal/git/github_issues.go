@@ -12,13 +12,10 @@ import (
 )
 
 const (
-	// issueFields is what is asked of `gh` about an issue, in its `--json` vocabulary.
 	issueFields = "number,title,state,stateReason,labels,author,assignees,createdAt,updatedAt,url,body"
 
-	// issueDetailFields is what is asked about one issue, with its conversation.
 	issueDetailFields = issueFields + ",comments"
 
-	// pullRequestItemFields is what is asked about a pull request that may start an automation.
 	pullRequestItemFields = "number,title,body,url,author,updatedAt,headRefName,isCrossRepository"
 
 	// noSuchNumber is what `gh` says when the number names nothing in the repository.
@@ -29,29 +26,24 @@ const (
 	issuesOff = "has disabled issues"
 )
 
-// IssueQuery is which issues to list.
 type IssueQuery struct {
 	State proto.IssueState
 
 	// Search is GitHub's search syntax; plain words match the title and the body.
 	Search *string
 
-	// Label keeps only the issues with this label.
 	Label *string
 
-	// AssigneeMe keeps only the issues assigned to the signed-in user.
 	AssigneeMe bool
 
 	// Limit is how many at most, newest first.
 	Limit uint32
 }
 
-// PullRequestItem is an open pull request, as an automation sees it.
 type PullRequestItem struct {
 	Number uint32
 	Title  string
 
-	// Body is Markdown.
 	Body   string
 	URL    string
 	Author *string
@@ -71,7 +63,6 @@ func (g GitHub) ListIssues(ctx context.Context, dir string, query IssueQuery) ([
 		state = "--state=closed"
 	}
 	args := []string{"issue", "list", state, limitFlag(query.Limit), "--json=" + issueFields}
-	// `--flag=value`: a search that starts with a hyphen stays a search.
 	if search := strings.TrimSpace(orZero(query.Search)); search != "" {
 		args = append(args, "--search="+search)
 	}
@@ -89,14 +80,12 @@ func (g GitHub) ListIssues(ctx context.Context, dir string, query IssueQuery) ([
 		return nil, err
 	}
 	issues, err := tryMapped(listed, func(raw rawIssue) (proto.IssueDetail, error) { return raw.detail("issue list") })
-	// Highest number first is newest first, whatever order `gh` keeps.
 	slices.SortStableFunc(issues, func(a, b proto.IssueDetail) int { return cmp.Compare(b.Issue.Number, a.Issue.Number) })
 	return issues, err
 }
 
 func limitFlag(limit uint32) string { return "--limit=" + decimal(max(limit, 1)) }
 
-// ghSaid tells whether err is a `gh` that failed with words in what it said.
 func ghSaid(err error, words string) bool {
 	failed, is := errors.AsType[*CommandError](err)
 	return is && strings.Contains(failed.Stderr, words)
@@ -143,13 +132,11 @@ func (g GitHub) PullRequestItem(ctx context.Context, dir string, number uint32) 
 	return item, err
 }
 
-// viewItem is what `gh command view` says of number, a [NotFoundError] when it names nothing.
 func viewItem[T any](ctx context.Context, g GitHub, dir, command string, number uint32, fields string) (T, error) {
 	raw, err := askInClone[T](ctx, g, dir, command, "view", decimal(number), "--json="+fields)
 	return raw, itemError(err, command, number)
 }
 
-// itemError is err, or a [NotFoundError] when `gh command` said that number names nothing.
 func itemError(err error, command string, number uint32) error {
 	if ghSaid(err, noSuchNumber) {
 		return noSuchItem(command, number)
@@ -165,7 +152,6 @@ func noSuchItem(command string, number uint32) error {
 	return &NotFoundError{fmt.Sprintf("%s #%d", noun, number)}
 }
 
-// rawIssue is an issue in `gh`'s JSON.
 type rawIssue struct {
 	Number uint32        `json:"number"`
 	Title  string        `json:"title"`
@@ -187,7 +173,6 @@ type rawIssue struct {
 	URL       string  `json:"url"`
 	Body      *string `json:"body"`
 
-	// Comments is only asked for when one issue is viewed.
 	Comments []rawComment `json:"comments" absent:"ok"`
 }
 
@@ -241,7 +226,6 @@ func (a *rawAuthor) login() *string {
 	return &a.Login
 }
 
-// logins are the logins of the assignees `gh` listed, nil when it did not list any field.
 func logins(assignees *[]rawAuthor) *[]string {
 	if assignees == nil {
 		return nil
@@ -300,8 +284,6 @@ func (raw rawPullRequestItem) item(what string) (PullRequestItem, error) {
 	}, err
 }
 
-// ownBranch is head unless it is a fork's: its branch of the same name is not one of the
-// repository's.
 func ownBranch(head *string, fromFork bool) *string {
 	if fromFork {
 		return nil

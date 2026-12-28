@@ -10,28 +10,18 @@ import (
 	"calin/internal/process"
 )
 
-// setupOutputLimit is how much of a setup command's output is kept: the end of it, where a
-// failing command says why.
 const setupOutputLimit = 64 * 1024
 
 // CheckOutputLimit is how much of a check's output is kept (workflows spec, section 3).
 const CheckOutputLimit = 16 * 1024
 
-// drainGrace is how long the output of a command that is gone may still trickle in. Something it
-// left running in the background can hold the pipe open for ever.
-const drainGrace = 500 * time.Millisecond
-
-// End is how a shell command stopped running.
 type End int
 
 const (
-	// Exited is a command that ended by itself; its status tells how.
 	Exited End = iota
 
-	// TimedOut is a command that was still running at its limit and was killed.
 	TimedOut
 
-	// Cancelled is a command killed because its context was done.
 	Cancelled
 )
 
@@ -39,7 +29,6 @@ const (
 // bytes are only valid during the call.
 type Live func([]byte)
 
-// SetupRun is a setup command that ran, however it ended.
 type SetupRun struct {
 	// Output is standard output and standard error in the order they were written, cut to its
 	// last 64 KiB with a note when it was longer.
@@ -71,7 +60,6 @@ func RunSetup(ctx context.Context, dir, command string, limit time.Duration, liv
 	return SetupRun{output, ran.end, ran.status}, nil
 }
 
-// CheckRun is a check command that ran, however it ended.
 type CheckRun struct {
 	// Output is standard output and standard error in the order they were written, cut to its
 	// last 16 KiB.
@@ -81,14 +69,12 @@ type CheckRun struct {
 	// Status is how the command exited, when it did. It has no code when a signal ended it.
 	Status process.Status
 
-	// Bytes is how much the command wrote in all.
 	Bytes int
 
 	// Complete is false when the output was given up before its end.
 	Complete bool
 }
 
-// Passed is true when the command exited with status 0.
 func (r CheckRun) Passed() bool { return r.End == Exited && r.Status.Success() }
 
 // RunCheck runs a check as [RunSetup] runs a setup command, but keeps only the last
@@ -110,7 +96,6 @@ type shellRun struct {
 	complete bool
 }
 
-// runShell runs command, which errors call what, and keeps the last keep bytes of its output.
 func runShell(ctx context.Context, dir, command, what string, limit time.Duration, keep int, live Live) (*shellRun, error) {
 	dir, err := workDir(dir)
 	if err != nil {
@@ -118,9 +103,7 @@ func runShell(ctx context.Context, dir, command, what string, limit time.Duratio
 	}
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
-	// The command may run git, which must see the worktree it is in.
 	cmd.Env = process.UserEnviron(inherited...)
-	// One pipe for both streams keeps their lines in order.
 	p, err := process.Start(cmd, process.Output)
 	if err != nil {
 		return nil, &IOError{"running " + what + " in " + dir, err}
@@ -136,10 +119,8 @@ func runShell(ctx context.Context, dir, command, what string, limit time.Duratio
 	limited, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	ran.status, err = p.Wait(limited)
-	// What the command left running may still hold the pipe; kill the group even after a clean
-	// exit, then take what was written.
 	p.Kill()
-	ran.complete = drain.WaitFor(drainGrace)
+	ran.complete = drain.WaitFor(process.DrainGrace)
 	switch {
 	case err == nil:
 	case errors.Is(err, context.DeadlineExceeded):

@@ -9,7 +9,6 @@ const testID = "01KB2M5S7Q9ZC4X8HVTPA3DWEN"
 
 func TestFolderNameHoldsTheWholeIDSoTwoSessionsNeverShareOne(t *testing.T) {
 	equal(t, SessionFolderName("Fix the login bug", testID), "fix-the-login-bug-01kb2m5s7q9zc4x8hvtpa3dwen")
-	// Same title, same last six characters: same branch name, two folders.
 	other := strings.Replace(testID, "01KB", "01KC", 1)
 	equal(t, SessionBranchName("x", testID), SessionBranchName("x", other))
 	isTrue(t, SessionFolderName("x", testID) != SessionFolderName("x", other))
@@ -32,7 +31,6 @@ func TestSlugs(t *testing.T) {
 }
 
 func TestSlugIsAtMost40CharactersAndNeverEndsWithAHyphen(t *testing.T) {
-	// Cut at 40 lands on a hyphen here, which is then dropped.
 	equal(t, SessionBranchName(strings.Repeat("abcdefghi ", 20), testID),
 		"calin/abcdefghi-abcdefghi-abcdefghi-abcdefghi-a3dwen")
 	equal(t, len(SessionBranchName(strings.Repeat("x", 200), testID)), 6+40+7)
@@ -42,7 +40,6 @@ func TestSessionBranchIsKnownByItsPrefixAndTheIDsEndWhateverTheTitle(t *testing.
 	for _, title := range []string{"Fix the login bug", "", "日本語", strings.Repeat("long ", 30)} {
 		isTrue(t, IsSessionBranch(SessionBranchName(title, testID), testID), title)
 	}
-	// Another session's, a pull request's own branch, and look-alikes.
 	other := strings.Replace(testID, "A3DWEN", "B3DWEN", 1)
 	for _, branch := range []string{
 		SessionBranchName("x", other),

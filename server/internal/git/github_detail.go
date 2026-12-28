@@ -25,7 +25,6 @@ func (g GitHub) PullRequestDetail(ctx context.Context, dir string, number uint32
 type rawDetail struct {
 	rawWorkPullRequest
 
-	// Rollup is the summary's, whole, for each check's name.
 	Rollup         *[]rawRollupEntry  `json:"statusCheckRollup"`
 	Comments       []rawComment       `json:"comments" absent:"ok"`
 	Reviews        []rawReview        `json:"reviews" absent:"ok"`
@@ -64,7 +63,6 @@ func (raw rawDetail) detail() (proto.PullRequestDetail, error) {
 	}, nil
 }
 
-// rawRollupEntry is an entry of the rollup with the fields that name it and lead to it.
 type rawRollupEntry struct {
 	rawCheck
 	Name         *string `json:"name"`

@@ -14,15 +14,12 @@ import (
 )
 
 const (
-	// What is left of git's own words in an outcome: a conflict can name hundreds of files.
 	pullMessageLines = 6
 	pullMessageChars = 600
 
-	// rebaseAbortLimit is how long undoing a stopped rebase may take; it is local work.
 	rebaseAbortLimit = 30 * time.Second
 )
 
-// inProgress is work the user started in the checkout, which a pull must never get into.
 var inProgress = []struct{ file, what string }{
 	{"rebase-merge", "a rebase"},
 	{"rebase-apply", "a rebase"},
@@ -31,7 +28,6 @@ var inProgress = []struct{ file, what string }{
 	{"REVERT_HEAD", "a revert"},
 }
 
-// PullKind is how a pull ended.
 type PullKind int
 
 const (
@@ -56,7 +52,6 @@ const (
 	PullFailed
 )
 
-// PullOutcome is a pull, and where `HEAD` is after it.
 type PullOutcome struct {
 	Kind PullKind
 
@@ -88,7 +83,6 @@ func PullHome(ctx context.Context, dir string, limit time.Duration) PullOutcome 
 		end := pullFailure(err)
 		return PullOutcome{Kind: end.kind, Message: end.message}
 	}
-	// What cannot be resolved counts as no commit; the attempt meets the same error and tells it.
 	before, _ := resolveCommit(ctx, dir, "HEAD")
 	end, err := pull(ctx, dir, limit, before)
 	if err != nil {
@@ -117,14 +111,12 @@ func pull(ctx context.Context, dir string, limit time.Duration, before string) (
 		return *refused, nil
 	}
 
-	// `--no-edit` and the two editors: a merge message must never wait for a person.
 	ran, pullErr := noSSHPrompt(writeGit(dir)).
 		setEnv("GIT_EDITOR", "true").
 		setEnv("GIT_MERGE_AUTOEDIT", "no").
 		arg("-c", "core.editor=true", "pull", "--rebase", "--autostash", "--no-edit").
 		execWithin(limited, limit)
 
-	// A pull that was killed may stop anywhere, so look whatever the end, and whoever gave up.
 	ctx = context.WithoutCancel(ctx)
 	stopped, err := rebaseInProgress(ctx, dir)
 	if err != nil {
@@ -161,7 +153,6 @@ func pull(ctx context.Context, dir string, limit time.Duration, before string) (
 	return pullEnd{kind: UpToDate}, err
 }
 
-// cannotPull is the outcome of a checkout that a pull must not touch, nil when it may.
 func cannotPull(ctx context.Context, dir, before string) (*pullEnd, error) {
 	nothing := func(reason string) (*pullEnd, error) { return &pullEnd{NothingToPull, reason}, nil }
 	if before == "" {
@@ -250,7 +241,6 @@ func saidBy(done *finished) string {
 	return pullMessage(said)
 }
 
-// isNoise is true for progress and hints, which would fill the few lines that are kept.
 func isNoise(line string) bool {
 	start := strings.TrimLeftFunc(line, unicode.IsSpace)
 	for _, noise := range []string{"hint:", "From ", "Rebasing", "Auto-merging"} {
@@ -261,9 +251,6 @@ func isNoise(line string) bool {
 	return strings.Contains(line, " -> ")
 }
 
-// withoutCredentials is s without the user and password of the addresses in it
-// (`https://user:token@host/…` → `https://host/…`): git repeats the remote's address in its
-// errors, and the message goes to the app.
 func withoutCredentials(s string) string {
 	var out strings.Builder
 	for {
@@ -273,7 +260,6 @@ func withoutCredentials(s string) string {
 			return out.String()
 		}
 		out.WriteString("://")
-		// The user info ends at the last `@` of the authority, which ends at `/`, a quote or a space.
 		authority := strings.IndexFunc(after, func(r rune) bool {
 			return strings.ContainsRune(`/'"`, r) || unicode.IsSpace(r)
 		})
@@ -284,8 +270,6 @@ func withoutCredentials(s string) string {
 	}
 }
 
-// pullMessage is the first lines of s, one line each, at most a few hundred characters, with no
-// credentials.
 func pullMessage(s string) string {
 	var kept []string
 	for _, line := range lines(withoutCredentials(s)) {

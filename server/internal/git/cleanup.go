@@ -114,7 +114,6 @@ func (s *BranchState) compareWith(ctx context.Context, dir, remote string, targe
 	return err
 }
 
-// remoteTip is the commit `<remote>/<branch>` is at, as the clone knows it.
 func remoteTip(ctx context.Context, dir, remote, branch string) (string, error) {
 	known, err := HasRemote(ctx, dir, remote)
 	if err != nil || !known {
@@ -155,7 +154,6 @@ func CommitsAfter(ctx context.Context, clone, remote, branch, head string) (*uin
 	if len(tips) == 0 {
 		return new(uint32(0)), nil
 	}
-	// Full commit ids only: nothing here can be read as an option.
 	out, err := readGit(dir, "rev-list", "--count").arg(tips...).arg("--not", head).text(ctx)
 	if err != nil {
 		return nil, err
@@ -215,14 +213,11 @@ func CommitInBranch(ctx context.Context, clone, commit, branch string) (*bool, e
 	return &in, nil
 }
 
-// isAncestor takes two full commit ids.
 func isAncestor(ctx context.Context, dir, commit, of string) (bool, error) {
 	_, is, err := readGit(dir, "merge-base", "--is-ancestor", commit, of).probe(ctx)
 	return is, err
 }
 
-// isCommitID is true for a full commit id, which git cannot read as an option or a revision
-// expression.
 func isCommitID(commit string) bool {
 	return (len(commit) == 40 || len(commit) == 64) && strings.Trim(commit, "0123456789abcdefABCDEF") == ""
 }

@@ -45,6 +45,17 @@ test("only the volatile part of a value and its length change", () => {
   assert.match(differences(a, b).at(-1), /content-length.0  "51" != "50"/);
 });
 
+test("a machine reading may change, not disappear", () => {
+  const a = record();
+  const b = record();
+  a.add("read", { headers: { "content-length": ["40"] }, body: { cpu_percent: 7, machine_used_bytes: 900, machine_total_bytes: 9 } });
+  b.add("read", { headers: { "content-length": ["42"] }, body: { cpu_percent: 12, machine_used_bytes: 1000, machine_total_bytes: 9 } });
+  assert.deepEqual(differences(a, b), []);
+  a.add("read", { body: { cpu_percent: 7 } });
+  b.add("read", { body: { cpu_percent: null } });
+  assert.equal(differences(a, b).length, 1);
+});
+
 test("paths, commits and branch suffixes still identify the right session", () => {
   const a = record();
   const b = record();

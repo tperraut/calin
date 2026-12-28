@@ -9,7 +9,6 @@ import (
 	"calin/internal/text"
 )
 
-// fields gives the NUL-separated fields of what git printed with `-z`, empty ones left out.
 func fields(out []byte) iter.Seq[[]byte] {
 	return func(yield func([]byte) bool) {
 		for field := range bytes.SplitSeq(out, []byte{0}) {
@@ -20,7 +19,6 @@ func fields(out []byte) iter.Seq[[]byte] {
 	}
 }
 
-// statusRecords gives the entries of `git status --porcelain -z`, a rename or a copy once.
 func statusRecords(status []byte) iter.Seq[[]byte] {
 	return func(yield func([]byte) bool) {
 		source := false
@@ -46,7 +44,6 @@ func count[T any](seq iter.Seq[T]) int {
 	return n
 }
 
-// lines are the lines of s, without their ends.
 func lines(s string) []string {
 	var split []string
 	for line := range strings.Lines(s) {
@@ -58,7 +55,6 @@ func lines(s string) []string {
 	return split
 }
 
-// parseCount reads what a counting command printed; shown names it in the error.
 func parseCount(out, shown string) (uint32, error) {
 	n, err := strconv.ParseUint(strings.TrimSpace(out), 10, 32)
 	if err != nil {
@@ -67,7 +63,6 @@ func parseCount(out, shown string) (uint32, error) {
 	return uint32(n), nil
 }
 
-// parseUint32 reads digits, which one `+` may come before.
 func parseUint32(s string) (uint32, bool) {
 	n, err := strconv.ParseUint(strings.TrimPrefix(s, "+"), 10, 32)
 	return uint32(n), err == nil

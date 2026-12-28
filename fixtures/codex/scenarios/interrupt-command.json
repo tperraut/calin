@@ -1,0 +1,10 @@
+{
+  "turns": [
+    "Run `sleep 20` in the shell with a yield time of 25000 ms, then say done.",
+    "Reply with the single word ok."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "interrupt_after_secs": 9,
+  "pause_secs": 14
+}

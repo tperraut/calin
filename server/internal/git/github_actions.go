@@ -10,7 +10,6 @@ import (
 	"calin/internal/proto"
 )
 
-// The most of a failed job's log that is kept: its end, where the error is.
 const (
 	logTailLines = 80
 	logTailBytes = 12_000
@@ -19,7 +18,6 @@ const (
 // Each method below that changes something on GitHub is one explicit click of the user's
 // (docs/specs/2026-11-29-github-work.md, section 3).
 
-// Comment comments on issue or pull request number.
 func (g GitHub) Comment(ctx context.Context, dir string, pullRequest bool, number uint32, body string) error {
 	dir, err := OnGitHub(ctx, dir)
 	if err != nil {
@@ -33,7 +31,6 @@ func (g GitHub) Comment(ctx context.Context, dir string, pullRequest bool, numbe
 	return err
 }
 
-// MarkReady marks draft pull request number ready for review.
 func (g GitHub) MarkReady(ctx context.Context, dir string, number uint32) error {
 	return g.act(ctx, dir, "pr", "ready", decimal(number))
 }
@@ -43,7 +40,6 @@ func (g GitHub) RequestReview(ctx context.Context, dir string, number uint32, re
 	return g.act(ctx, dir, "pr", "edit", decimal(number), "--add-reviewer="+reviewer)
 }
 
-// SetIssueState closes or reopens issue number.
 func (g GitHub) SetIssueState(ctx context.Context, dir string, number uint32, state proto.IssueState) error {
 	verb := "reopen"
 	if state == proto.IssueStateClosed {
@@ -52,7 +48,6 @@ func (g GitHub) SetIssueState(ctx context.Context, dir string, number uint32, st
 	return g.act(ctx, dir, "issue", verb, decimal(number))
 }
 
-// RerunFailed runs the failed jobs of run again.
 func (g GitHub) RerunFailed(ctx context.Context, dir string, run uint64) error {
 	return g.act(ctx, dir, "run", "rerun", strconv.FormatUint(run, 10), "--failed")
 }
@@ -72,7 +67,6 @@ func (g GitHub) Merge(ctx context.Context, dir string, number uint32, method pro
 	return g.act(ctx, dir, "pr", "merge", decimal(number), flag, "--match-head-commit="+headSHA)
 }
 
-// act runs `gh group verb …` in a clone of a GitHub repository.
 func (g GitHub) act(ctx context.Context, dir, group, verb string, args ...string) error {
 	dir, err := OnGitHub(ctx, dir)
 	if err != nil {
@@ -82,13 +76,11 @@ func (g GitHub) act(ctx context.Context, dir, group, verb string, args ...string
 	return err
 }
 
-// FailedJob is a failed job of a CI run.
 type FailedJob struct {
 	Name string
 	URL  *string
 }
 
-// FailedJobs are the jobs of run that failed.
 func (g GitHub) FailedJobs(ctx context.Context, dir string, run uint64) ([]FailedJob, error) {
 	viewed, err := askInClone[rawJobs](ctx, g, dir, "run", "view", strconv.FormatUint(run, 10), "--json=jobs")
 	failed := []FailedJob{}
@@ -111,7 +103,6 @@ func (g GitHub) FailedLogTail(ctx context.Context, dir string, run uint64) (stri
 	return tail(out, logTailLines, logTailBytes), err
 }
 
-// tail is the last lines of s, cut further to its last bytes at a character boundary.
 func tail(s string, maxLines, maxBytes int) string {
 	all := lines(s)
 	joined := strings.Join(all[max(0, len(all)-maxLines):], "\n")

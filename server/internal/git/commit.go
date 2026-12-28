@@ -45,7 +45,6 @@ func CommitFile(ctx context.Context, dir, rel, message string, limit time.Durati
 type committer struct {
 	dir string
 
-	// only is the one file to commit; everything when nil.
 	only  *string
 	limit time.Duration
 }
@@ -68,8 +67,6 @@ func (c committer) commit(ctx context.Context, message string) (string, error) {
 	if c.only != nil {
 		git.literalPathspecs().arg("--only")
 	}
-	// One argument, whatever the message holds; stdin stays closed so that a hook reading it ends
-	// at once instead of waiting.
 	git.argShownAs("--message="+message, "--message=<message>")
 	if c.only != nil {
 		git.arg("--", *c.only)
@@ -84,7 +81,6 @@ func (c committer) commit(ctx context.Context, message string) (string, error) {
 	return made, err
 }
 
-// stage is true when the index then differs from `HEAD`.
 func (c committer) stage(ctx context.Context) (bool, error) {
 	add, diff := writeGit(c.dir, "add"), readGit(c.dir, "diff", "--cached", "--quiet")
 	if c.only != nil {

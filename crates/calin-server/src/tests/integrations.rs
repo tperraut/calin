@@ -537,11 +537,13 @@ async fn fresh_limits_ask_the_runners_now_and_a_plain_read_is_unchanged() {
 }
 
 #[tokio::test]
-async fn system_memory_reports_the_server_process() {
+async fn system_memory_reports_the_server_and_the_machine() {
     let s = served(true).await;
     let memory: SystemMemory = get(&s.app, "/api/v1/system/memory").await.json();
     assert!(memory.server_bytes > 0);
     assert!(memory.children_bytes.is_some() && memory.children_count.is_some());
+    assert!(memory.machine_used_bytes.unwrap() < memory.machine_total_bytes.unwrap());
+    assert!(memory.cpu_percent.unwrap() <= 100);
 }
 
 #[tokio::test]

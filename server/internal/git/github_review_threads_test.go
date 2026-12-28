@@ -37,7 +37,6 @@ func TestReviewThreadsAreReadWithOneGraphQLCallAndNameTheirReview(t *testing.T) 
 		{Path: "pkg/cmd/lister.go", Line: new(uint32(23)), ReviewID: new("PRR_kwDOA"), Comments: []proto.WorkComment{
 			{Author: new("copilot-pull-request-reviewer"), Body: "Cover the other triggers",
 				CreatedAt: 1_797_345_805_000, URL: new(link)},
-			// Only an `https` link is kept.
 			{Body: "Done", CreatedAt: 1_797_346_800_000},
 		}},
 		{Path: "README.md", Resolved: true, Outdated: true, Comments: []proto.WorkComment{}},

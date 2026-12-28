@@ -52,7 +52,6 @@ func TestStatesReadAlikeInEitherCase(t *testing.T) {
 		{"completed", "neutral", proto.RunStateNeutral},
 		{"queued", "", proto.RunStateQueued},
 		{"in_progress", "", proto.RunStateInProgress},
-		// Every word GitHub uses, each to its state.
 		{"COMPLETED", "FAILURE", proto.RunStateFailure},
 		{"COMPLETED", "ERROR", proto.RunStateFailure},
 		{"COMPLETED", "TIMED_OUT", proto.RunStateFailure},
@@ -67,7 +66,6 @@ func TestStatesReadAlikeInEitherCase(t *testing.T) {
 		{"WAITING", "", proto.RunStateQueued},
 		{"REQUESTED", "", proto.RunStateQueued},
 		{"EXPECTED", "", proto.RunStateQueued},
-		// Something GitHub adds later is not over.
 		{"completed", "new_thing", proto.RunStateInProgress},
 	} {
 		equal(t, runState(c.status, filled(&c.conclusion)), c.state, c)

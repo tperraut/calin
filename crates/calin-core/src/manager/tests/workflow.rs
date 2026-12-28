@@ -152,17 +152,7 @@ impl Flow {
     /// The index rebuilt from a copy of the logs gives the same run.
     async fn assert_survives_a_reindex(&self, id: &str) {
         let live = self.manager.store().workflow_run(id).await.unwrap();
-        let copy = TempDir::new().unwrap();
-        let sessions = copy.path().join("sessions");
-        for entry in std::fs::read_dir(self.dir.path().join("sessions")).unwrap() {
-            let from = entry.unwrap().path();
-            let to = sessions.join(from.file_name().unwrap());
-            std::fs::create_dir_all(&to).unwrap();
-            for file in ["session.json", "events.ndjson"] {
-                std::fs::copy(from.join(file), to.join(file)).unwrap();
-            }
-        }
-        let store = Store::open(Home::new(copy.path())).await.unwrap();
+        let (_copy, store) = reindexed(self.dir.path()).await;
         let rebuilt = store.workflow_run(id).await.unwrap();
         assert_eq!(rebuilt, live);
         let session = store.session(id).await.unwrap().session;

@@ -1,0 +1,120 @@
+package outbound
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/crypto/x509roots/fallback/bundle"
+)
+
+type Config struct {
+	Timeout      time.Duration
+	MaxBytes     int64
+	LoopbackHTTP bool
+	AllowAddress func(netip.Addr) bool
+}
+
+type Client struct {
+	config    Config
+	transport *http.Transport
+}
+
+type Response struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+var roots = sync.OnceValue(func() *x509.CertPool {
+	p := x509.NewCertPool()
+	for c := range bundle.Roots() {
+		cert, err := x509.ParseCertificate(c.Certificate)
+		if err != nil {
+			panic(err)
+		}
+		if c.Constraint == nil {
+			p.AddCert(cert)
+		} else {
+			p.AddCertWithConstraint(cert, c.Constraint)
+		}
+	}
+	return p
+})
+
+func New(cfg Config) *Client {
+	d := net.Dialer{Timeout: min(5*time.Second, cfg.Timeout)}
+	if cfg.AllowAddress != nil {
+		d.ControlContext = func(_ context.Context, _, addr string, _ syscall.RawConn) error {
+			a, err := netip.ParseAddrPort(addr)
+			if err != nil || !cfg.AllowAddress(a.Addr().Unmap()) {
+				return errors.New("address refused")
+			}
+			return nil
+		}
+	}
+	return &Client{
+		cfg,
+		&http.Transport{
+			DialContext:        d.DialContext,
+			DisableCompression: true,
+			DisableKeepAlives:  true,
+			TLSClientConfig:    &tls.Config{RootCAs: roots(), MinVersion: tls.VersionTLS12},
+		},
+	}
+}
+
+func CheckScheme(u *url.URL, loopback bool) error {
+	host := u.Hostname()
+	if host == "" {
+		return errors.New("has no host")
+	}
+	if u.Scheme == "https" ||
+		loopback && u.Scheme == "http" && (host == "localhost" || host == "127.0.0.1") && u.Port() != "" &&
+			u.Port() != "80" {
+		return nil
+	}
+	return errors.New("must be an https URL")
+}
+
+func (c *Client) Do(req *http.Request) (Response, error) {
+	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil {
+		return Response{}, fmt.Errorf("the URL %w", err)
+	}
+	if req.URL.Fragment != "" {
+		return Response{}, errors.New("the URL must not have a fragment")
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), c.config.Timeout)
+	defer cancel()
+	r, err := c.exchange(req.WithContext(ctx))
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return Response{}, fmt.Errorf("no answer within %s", c.config.Timeout)
+	}
+	return r, err
+}
+
+func (c *Client) exchange(req *http.Request) (Response, error) {
+	resp, err := c.transport.RoundTrip(req)
+	if err != nil {
+		return Response{}, err
+	}
+	defer resp.Body.Close()
+	limit := c.config.MaxBytes
+	if resp.ContentLength <= limit {
+		body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		if int64(len(body)) <= limit {
+			return Response{resp.StatusCode, resp.Header, body}, err
+		}
+	}
+	return Response{}, fmt.Errorf("the response is larger than %d bytes", limit)
+}

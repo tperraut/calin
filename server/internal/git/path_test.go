@@ -34,7 +34,6 @@ func TestAcceptsPlainPathsAndNormalizesThem(t *testing.T) {
 	resolvesTo(t, root, ".", root)
 	resolvesTo(t, root, "src/deep/a.rs", root+"/src/deep/a.rs")
 	equal(t, must(resolve(root, "./src//deep/"))(t).rel, "src/deep")
-	// Names that merely look like `.git` or `..` are ordinary names.
 	resolvesTo(t, root, ".gitignore", root+"/.gitignore")
 	resolvesTo(t, root, "a..b/...", root+"/a..b/...")
 }
@@ -44,7 +43,6 @@ func TestPathThatDoesNotExistYetIsFine(t *testing.T) {
 	root := newSandbox(t).repo("repo")
 	mkdir(t, root+"/src")
 	resolvesTo(t, root, "src/new/deeper/file.txt", root+"/src/new/deeper/file.txt")
-	// Below a plain file: nothing to resolve, the caller's read or write fails.
 	resolvesTo(t, root, "README.md/x", root+"/README.md/x")
 }
 
@@ -56,7 +54,6 @@ func TestSymlinksOutOfTheRootAreRefused(t *testing.T) {
 	symlink(t, outside+"/secret", root, "leak")
 	symlink(t, outside, root, "out")
 	symlink(t, "../outside/secret", root, "relative-leak")
-	// In the last one the parent escapes even though the file itself does not exist.
 	for _, rel := range []string{"leak", "relative-leak", "out", "out/secret", "out/new/file.txt"} {
 		refusesPath(t, root, rel)
 	}
@@ -72,7 +69,6 @@ func TestSymlinksInsideTheRootAreFollowed(t *testing.T) {
 	resolvesTo(t, root, "alias/f", root+"/real/f")
 	resolvesTo(t, root, "f-link", root+"/real/f")
 	resolvesTo(t, root, "alias/new.txt", root+"/real/new.txt")
-	// The no-follow form keeps the link itself but still resolves its parent.
 	equal(t, must(resolveNoFollow(root, "f-link"))(t).abs, root+"/f-link")
 	equal(t, must(resolveNoFollow(root, "alias/f"))(t).abs, root+"/real/f")
 }
@@ -81,7 +77,6 @@ func TestDanglingAndGitBoundSymlinksAreRefused(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t)
 	root := s.repo("repo")
-	// A dangling link could be created outside the root by a write.
 	symlink(t, s.path("nowhere"), root, "dangling")
 	symlink(t, "loop-b", root, "loop-a")
 	symlink(t, "loop-a", root, "loop-b")
@@ -109,7 +104,6 @@ func TestNoFollowNeedsAFileName(t *testing.T) {
 	fails[*InvalidPathError](t, second(resolveNoFollow(root, "out/file")))
 }
 
-// What [os.Root] alone would let through: a link that stays inside the root.
 func TestLinkSwappedInAfterTheCheckIsNotFollowed(t *testing.T) {
 	t.Parallel()
 	for name, target := range map[string]string{

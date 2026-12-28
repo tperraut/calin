@@ -1041,6 +1041,7 @@ mod tests {
             selected_model: None,
             effort: Some(Effort::Low),
             state: Attention::Working,
+            failed_at: None,
             message_count: 3,
             cost_usd: 0.4167,
             tokens: 12_400,

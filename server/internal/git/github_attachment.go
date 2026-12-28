@@ -15,7 +15,6 @@ const (
 	mebibyte             = 1 << 20
 )
 
-// AttachmentID names a file attached to an issue or a pull request.
 type AttachmentID struct{ id string }
 
 // ParseAttachmentID takes a UUID in any case.

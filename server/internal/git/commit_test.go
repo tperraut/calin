@@ -17,7 +17,6 @@ func (d delivery) head() string {
 	return git(d.t, d.worktree, "rev-parse", "HEAD")
 }
 
-// hook writes a hook of the clone, which its worktrees share.
 func (d delivery) hook(name, script string) {
 	d.t.Helper()
 	mkdir(d.t, d.clone+"/.git/hooks")
@@ -45,7 +44,6 @@ func TestDirtyWorkIsCommittedOnTheCheckedOutBranch(t *testing.T) {
 	isTrue(t, !must(IsDirty(ctx, d.worktree))(t))
 	equal(t, must(CommitsAhead(ctx, d.worktree, base, deliveredBranch))(t), 1)
 	equal(t, must(CurrentBranch(ctx, d.worktree))(t), deliveredBranch)
-	// The clone's own branch did not move.
 	equal(t, git(t, d.clone, "rev-parse", "main"), base)
 }
 
@@ -63,7 +61,6 @@ func TestCleanTreeAndOneWithOnlyIgnoredFilesHaveNothingToCommit(t *testing.T) {
 	equal(t, d.head(), head)
 	isTrue(t, exists(d.worktree, "run.log"))
 
-	// A blank message is refused before anything is staged.
 	write(t, d.worktree, "a.txt", "a\n")
 	fails[*ConflictError](t, second(d.commitAll(" \n", ampleLimit)))
 	equal(t, git(t, d.worktree, "diff", "--cached", "--name-only"), "")
@@ -103,7 +100,6 @@ func TestWithoutAnIdentityTheCommitIsRefusedAndSaysHowToSetOne(t *testing.T) {
 	contains(t, why, "user.name")
 	contains(t, why, "user.email")
 	equal(t, d.head(), head)
-	// Nothing to commit needs no identity.
 	git(t, d.worktree, "reset", "-q")
 	remove(t, d.worktree, "a.txt")
 	equal(t, must(d.commitAll("clean", ampleLimit))(t), "")
@@ -112,19 +108,16 @@ func TestWithoutAnIdentityTheCommitIsRefusedAndSaysHowToSetOne(t *testing.T) {
 func TestHookThatReadsItsInputFindsNoneAndDoesNotHoldTheCommit(t *testing.T) {
 	t.Parallel()
 	d := newDelivery(t)
-	// `cat` ends at once on a closed input; the commit goes through.
 	d.hook("pre-commit", "#!/bin/sh\ncat\n")
 	write(t, d.worktree, "a.txt", "a\n")
 	started := time.Now()
 	isTrue(t, must(d.commitAll("with cat", ampleLimit))(t) != "")
 
-	// One that needs an answer gets none, and fails at once.
 	d.hook("pre-commit", "#!/bin/sh\nread answer || { echo nobody answered >&2; exit 1; }\n")
 	write(t, d.worktree, "b.txt", "b\n")
 	err := fails[*CommandError](t, second(d.commitAll("asks", ampleLimit)))
 	isTrue(t, time.Since(started) < 10*time.Second, time.Since(started))
 	contains(t, err.Stderr, "nobody answered")
-	// The message is the user's text: errors do not repeat it.
 	equal(t, err.Command, "git -c user.useConfigOnly=true commit --quiet --message=<message>")
 }
 
@@ -136,7 +129,6 @@ func TestCommitWhoseHookHangsIsKilledWithTheHookAtTheLimit(t *testing.T) {
 	hook := newHanging(t, d.clone+"/.git/hooks/pre-commit")
 	write(t, d.worktree, "a.txt", "a\n")
 	started := time.Now()
-	// More than the 400 ms of a push: `git add` and the identity checks come out of it too.
 	err := fails[*CommandError](t, second(d.commitAll("hangs", 1500*time.Millisecond)))
 	isTrue(t, time.Since(started) < 5*time.Second, time.Since(started))
 	contains(t, err.Command, "commit")
@@ -170,7 +162,6 @@ func TestCommitFileCommitsThatFileOnly(t *testing.T) {
 	write(t, repo, file, "version: 1\n")
 	id := must(CommitFile(ctx, repo, file, "feat(workflows): add x", ampleLimit))(t)
 	equal(t, git(t, repo, "show", "--name-only", "--format=", id), file)
-	// The other file is still staged, not committed.
 	equal(t, git(t, repo, "diff", "--cached", "--name-only"), "other.txt")
 	equal(t, must(CommitFile(ctx, repo, file, "again", ampleLimit))(t), "")
 	isTrue(t, second(CommitFile(ctx, repo, "../outside", "x", ampleLimit)) != nil)

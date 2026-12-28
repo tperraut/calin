@@ -7,10 +7,8 @@ import (
 	"syscall"
 )
 
-// errSwapped is a path that was checked, then replaced by a link before it was used.
 var errSwapped = errors.New("a symlink took its place while it was opened")
 
-// useError is the error of using at, which the caller named path.
 func useError(path string, at resolved, err error) error {
 	if errors.Is(err, errSwapped) {
 		return &InvalidPathError{path, err.Error()}
@@ -18,9 +16,6 @@ func useError(path string, at resolved, err error) error {
 	return fsError(at.abs, err)
 }
 
-// parent opens the folder at is in, and gives the name of at in it. The folder is reached from
-// the root one component at a time and no link is followed: at.abs has none, so one that is met
-// appeared since the check.
 func (at resolved) parent() (*os.Root, string, error) {
 	parts, ok := below(at.root, at.abs)
 	if !ok || len(parts) == 0 {
@@ -31,7 +26,6 @@ func (at resolved) parent() (*os.Root, string, error) {
 	return dir, parts[last], err
 }
 
-// folder opens at itself, as [resolved.parent] opens the folder it is in.
 func (at resolved) folder() (*os.Root, error) {
 	parts, ok := below(at.root, at.abs)
 	if !ok {
@@ -40,7 +34,6 @@ func (at resolved) folder() (*os.Root, error) {
 	return descend(at.root, parts)
 }
 
-// open opens the regular file at. A final link is refused.
 func (at resolved) open() (*os.File, error) {
 	dir, name, err := at.parent()
 	if err != nil {
@@ -50,7 +43,6 @@ func (at resolved) open() (*os.File, error) {
 	return openRegular(dir, name)
 }
 
-// readlink is the target of the link at.
 func (at resolved) readlink() (string, error) {
 	dir, name, err := at.parent()
 	if err != nil {
@@ -101,14 +93,15 @@ func enter(dir *os.Root, name string) (*os.Root, error) {
 
 const noFollow = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 
-// errNotRegular is a directory, a pipe or a device where a file is wanted.
+const maxOpenAttempts = 16
+
 var errNotRegular = errors.New("is not a regular file")
 
 // openRegular opens the regular file name of dir, without blocking on a pipe that takes its
 // place. An [os.Root] follows a final link inside it whatever the flags, hence the comparison.
 func openRegular(dir *os.Root, name string) (*os.File, error) {
 	// An editor or an agent that saves by renaming changes the file between the two looks.
-	for range 16 {
+	for range maxOpenAttempts {
 		seen, err := dir.Lstat(name)
 		switch {
 		case err != nil:

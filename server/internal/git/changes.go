@@ -62,7 +62,7 @@ func Changes(ctx context.Context, dir, base string) ([]proto.ChangedFile, error)
 		}
 		if known, listed := tracked[path]; listed {
 			if known.file.Status == proto.ChangeStatusDeleted {
-				if err := tracked.settle(ctx, dir, known); err != nil {
+				if err := tracked.compareDropped(ctx, dir, known); err != nil {
 					return nil, err
 				}
 			}
@@ -113,7 +113,6 @@ func sortedFiles(files []proto.ChangedFile) []proto.ChangedFile {
 	return files
 }
 
-// trackedChanges are the tracked paths whose content differs from base.
 func trackedChanges(ctx context.Context, dir, base string) (changedPaths, error) {
 	// Base against the work tree, in one pass: `--raw` gives the status of each path and
 	// `--numstat` its line counts. The plumbing command, not `git diff`: that one rewrites the
@@ -131,8 +130,6 @@ func trackedChanges(ctx context.Context, dir, base string) (changedPaths, error)
 	return changed, changed.dropUnchanged(ctx, dir)
 }
 
-// dropUnchanged removes the entries that only look modified. This is the work `git diff` would do
-// by refreshing the index, done without writing anything.
 func (c changedPaths) dropUnchanged(ctx context.Context, dir string) error {
 	var suspects []*changedPath
 	for path, change := range c {
@@ -153,11 +150,11 @@ func (c changedPaths) dropUnchanged(ctx context.Context, dir string) error {
 	return err
 }
 
-// sameAsBlob gives the paths whose file on disk hashes to their blob at the base.
+const hashBatch = 64
+
 func sameAsBlob(ctx context.Context, dir string, suspects []*changedPath) ([]string, error) {
 	var same []string
-	// Batches keep the command line far below the system's limit.
-	for batch := range slices.Chunk(suspects, 64) {
+	for batch := range slices.Chunk(suspects, hashBatch) {
 		git := readGit(dir, "hash-object", "--")
 		for _, one := range batch {
 			git.arg(one.file.Path)
@@ -180,9 +177,7 @@ func sameAsBlob(ctx context.Context, dir string, suspects []*changedPath) ([]str
 	return same, nil
 }
 
-// settle compares with the base a file that is on disk but was dropped from the index (`git rm
-// --cached`). The diff calls it deleted; against the base it is modified, or not changed at all.
-func (c changedPaths) settle(ctx context.Context, dir string, dropped *changedPath) error {
+func (c changedPaths) compareDropped(ctx context.Context, dir string, dropped *changedPath) error {
 	path := dropped.file.Path
 	out, err := readGit(dir).literalPathspecs().arg(
 		// Keeps this porcelain command from refreshing, and so locking, the index.
@@ -225,8 +220,6 @@ func (c changedPaths) files() []proto.ChangedFile {
 	return files
 }
 
-// untrackedStats is the line count and binary flag of an untracked file; false for what is not a
-// file, or vanished since git listed it.
 func untrackedStats(root *os.Root, path string) (lines uint32, binary, ok bool) {
 	info, err := root.Lstat(path)
 	if err != nil {
@@ -245,7 +238,6 @@ func untrackedStats(root *os.Root, path string) (lines uint32, binary, ok bool) 
 	return lines, binary, err == nil
 }
 
-// countLines gives no count for binary content, and does not read it to the end.
 func countLines(reader io.Reader) (lines uint32, binary bool, err error) {
 	chunk := make([]byte, 64*1024)
 	last := byte('\n')
@@ -266,7 +258,6 @@ func countLines(reader io.Reader) (lines uint32, binary bool, err error) {
 			return 0, false, err
 		}
 	}
-	// A last line without a newline is still a line.
 	if last != '\n' {
 		lines++
 	}

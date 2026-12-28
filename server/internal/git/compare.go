@@ -20,8 +20,6 @@ func DefaultBranchTip(ctx context.Context, dir, remote string) (string, error) {
 	return targetCommit(ctx, dir, remote, branch)
 }
 
-// targetCommit is the commit of `refs/remotes/<remote>/<target>` when it exists (the freshest
-// copy), else of the local branch. Nothing here asks the network.
 func targetCommit(ctx context.Context, dir, remote, target string) (string, error) {
 	local, err := localRef(target)
 	if err != nil {
@@ -94,7 +92,6 @@ func TargetMergeBase(ctx context.Context, dir, remote, target string, tip Tip) (
 	if err != nil || ours == "" {
 		return "", err
 	}
-	// Both are full commit ids, which git cannot read as an option.
 	base, _, err := readGit(dir, "merge-base", commit, ours).probe(ctx)
 	return base, err
 }

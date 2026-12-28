@@ -31,7 +31,6 @@ func Lossy(b []byte) string {
 	return out.String()
 }
 
-// invalidPrefix is how many bytes of b, which starts with an invalid sequence, one U+FFFD stands for.
 func invalidPrefix(b []byte) int {
 	low, high, need := byte(0x80), byte(0xBF), 0
 	switch lead := b[0]; {
@@ -102,7 +101,6 @@ func OSError(err error) string {
 	return fmt.Sprintf("%s%s (os error %d)", strings.ToUpper(said[:1]), said[1:], int(errno))
 }
 
-// Errno is the error number err carries.
 func Errno(err error) (syscall.Errno, bool) {
 	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		return errno, true

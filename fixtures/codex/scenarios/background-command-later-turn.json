@@ -1,0 +1,9 @@
+{
+  "turns": [
+    "Start `sleep 14; echo finished` in the shell with a yield time of 1000 ms, so that it is left running in the background. Do not wait for it or poll it: end your turn at once with the word started.",
+    "Run `sleep 16; echo waited` in the shell with a yield time of 25000 ms, without touching the first command. Then answer with the word done."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 1
+}

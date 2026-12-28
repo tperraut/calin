@@ -7,9 +7,7 @@ import (
 	"path/filepath"
 )
 
-// WorktreeSummary is what a list shows of a worktree on disk.
 type WorktreeSummary struct {
-	// BranchExists is true when the session's branch is in the clone.
 	BranchExists bool
 
 	// Uncommitted counts the paths with staged, unstaged or untracked (not ignored) changes.
@@ -28,7 +26,6 @@ type WorktreeSummary struct {
 type WorktreeStatus struct {
 	WorktreeSummary
 
-	// Exists is true when the worktree is on disk.
 	Exists bool
 
 	// Stray counts the commits of the worktree's `HEAD` that no branch and no remote has (a
@@ -81,7 +78,6 @@ func summarize(ctx context.Context, clone, path, branch string, base *string, ex
 		return summary, err
 	}
 	tip := ""
-	// Empty, or an option: no such branch.
 	if branch != "" && branch[0] != '-' {
 		if tip, err = resolveCommit(ctx, clone, "refs/heads/"+branch); err != nil {
 			return summary, err
@@ -138,7 +134,6 @@ func stray(ctx context.Context, dir string) (uint32, error) {
 	return parseCount(out, list.shown)
 }
 
-// ignoredCount counts a folder once.
 func ignoredCount(ctx context.Context, dir string) (uint32, error) {
 	dir, err := workDir(dir)
 	if err != nil {
@@ -168,7 +163,6 @@ func HasUncommitted(ctx context.Context, dir, rel string) (bool, error) {
 	return n > 0, err
 }
 
-// statusCount counts the paths `git status` lists, a rename once.
 func statusCount(ctx context.Context, dir string, args ...string) (uint32, error) {
 	dir, err := workDir(dir)
 	if err != nil {

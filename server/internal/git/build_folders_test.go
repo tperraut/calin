@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// buildFolder passes every rule but the walk.
 func buildFolder(rel string) candidate {
 	return candidate{rel: rel, ignoredFolder: true, inside: true}
 }
@@ -95,32 +94,27 @@ func TestOnlyIgnoredBuildFoldersGoAndEveryFileAndOtherFolderStays(t *testing.T) 
 	repo := s.repo("api")
 	write(t, repo, ".gitignore", "/target/\nnode_modules/\n.env\n.worktrees/\n/keys/\nbuild/\n"+
 		"/ui/node_modules\n/weird/\n/deps/\n/config/\n.venv\n")
-	// A tracked `build/`: some of it ignored, so it is not wholly ignored.
 	write(t, repo, "build/keep.txt", "tracked\n")
 	git(t, repo, "add", "-f", "build/keep.txt")
 	commitAll(t, repo, "ignore")
 	write(t, repo, "build/out.o", "x")
-	// Freed: a tagged `target/`, a `node_modules/` at two depths, an unlisted tagged folder.
 	write(t, repo, "target/debug/app", "0123456789")
 	tag(t, repo, "target")
 	write(t, repo, "node_modules/left-pad/index.js", "x")
 	write(t, repo, "web/node_modules/a.js", "x")
 	write(t, repo, "weird/blob", "x")
 	tag(t, repo, "weird")
-	// Kept: files, a plain untracked folder, unlisted ignored folders, a secret in a `.venv`.
 	write(t, repo, ".env", "TOKEN=1\n")
 	write(t, repo, "keys/upload.jks", "x")
 	write(t, repo, "config/app.json", "{}")
 	write(t, repo, "deps/thing.ex", "x")
 	write(t, repo, "dist/bundle.js", "untracked, not ignored\n")
 	write(t, repo, ".venv/.env", "SECRET=1\n")
-	// A link named like a build folder, pointing outside, and one inside a folder that goes.
 	outside := s.dir("outside")
 	write(t, outside, "precious.txt", "x")
 	mkdir(t, repo+"/ui")
 	symlink(t, outside, repo, "ui/node_modules")
 	symlink(t, outside, repo, "node_modules/linked")
-	// A nested worktree of another session: ignored, with its own build folders.
 	nested := repo + "/.worktrees/other"
 	git(t, repo, "worktree", "add", "-q", "-b", "other", nested)
 	write(t, nested, "target/debug/app", "x")
@@ -143,7 +137,6 @@ func TestOnlyIgnoredBuildFoldersGoAndEveryFileAndOtherFolderStays(t *testing.T) 
 		isTrue(t, exists(repo, stays), stays, "should stay")
 	}
 	isTrue(t, slices.Contains(done.Kept, KeptFolder{".venv", "it holds .env, which looks like a secret"}), done.Kept)
-	// The commit and the index are untouched.
 	equal(t, git(t, repo, "status", "--porcelain", "--untracked-files=no"), "")
 }
 
@@ -156,13 +149,11 @@ func TestFolderWhoseParentBecameALinkAfterTheWalkIsNotDeleted(t *testing.T) {
 	check(t, err)
 	found.walked = &walked{inTime: true}
 	isTrue(t, unchanged(repo, "zz/target", found, at))
-	// Swapped for a link to a folder elsewhere with the same name inside.
 	elsewhere := s.dir("elsewhere")
 	write(t, elsewhere, "target/precious.txt", "x")
 	check(t, os.Rename(repo+"/zz", repo+"/zz.real"))
 	symlink(t, elsewhere, repo, "zz")
 	isTrue(t, !unchanged(repo, "zz/target", found, at))
-	// Even right before the deletion.
 	isTrue(t, at.removeAll() != nil)
 	isTrue(t, exists(elsewhere, "target/precious.txt"))
 }

@@ -347,6 +347,9 @@ pub(super) struct Driver {
     open: Vec<OpenRequest>,
     /// The running items of the current turn, by item id.
     turn_items: HashMap<String, TurnItem>,
+    /// The `item_started` event of each finished call of the running agent
+    /// that may still start a subagent, by item id.
+    task_calls: HashMap<String, String>,
     /// When the first tool call of the turn began.
     called_since: Option<i64>,
     /// The subagents the running agent has open: the runner's key for each
@@ -505,6 +508,7 @@ impl Driver {
             waited: HashMap::new(),
             open: Vec::new(),
             turn_items: HashMap::new(),
+            task_calls: HashMap::new(),
             called_since: None,
             subagents: HashMap::new(),
             question: None,
@@ -1029,6 +1033,7 @@ impl Driver {
             Some(RunnerOutput::SubagentStarted(start)) => self.subagent_started(start).await,
             Some(RunnerOutput::SubagentEnded { key, ok }) => self.subagent_ended(&key, ok).await,
             Some(RunnerOutput::PermissionRequest(ask)) => self.permission_requested(ask).await,
+            Some(RunnerOutput::PermissionVoid(request)) => self.permission_void(&request).await,
             Some(RunnerOutput::NativeSession { id, model }) => self.native_session(id, model).await,
             Some(RunnerOutput::Limits(windows)) => self.limits(windows).await,
             Some(RunnerOutput::LimitReached(hit)) => {
@@ -2113,6 +2118,11 @@ impl Driver {
         let system_prompt = self
             .start_prompt(&cwd, &artifacts, tool_endpoint.is_some(), runner.as_ref())
             .await;
+        let reported_tokens = self
+            .inner
+            .store
+            .reported_tokens(&self.session_id, &agent_id)
+            .await?;
         let params = StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
@@ -2127,6 +2137,7 @@ impl Driver {
                 .lead
                 .as_ref()
                 .and_then(|lead| lead.native_session_id.clone()),
+            reported_tokens,
             start_seq: self.head_seq,
             tool_endpoint,
             system_prompt: Some(system_prompt),
@@ -2493,6 +2504,7 @@ impl Driver {
         }
         self.handle = None;
         self.unheeded = None;
+        self.task_calls.clear();
         // What it was handed and never read goes to its next start, first.
         while let Some(unread) = self.sent.pop_back() {
             self.pending.push_front(unread);
@@ -3086,6 +3098,20 @@ impl Driver {
         Ok(())
     }
 
+    /// Closes a request that nobody waits for any more.
+    async fn permission_void(&mut self, request_id: &str) -> Result<()> {
+        let index = self
+            .open
+            .iter()
+            .position(|open| open.request_id == request_id);
+        let Some(index) = index else {
+            return Ok(());
+        };
+        let open = self.open.remove(index);
+        self.expire(open).await?;
+        self.resume_if_waiting().await
+    }
+
     async fn expire(&mut self, open: OpenRequest) -> Result<()> {
         let closed = as_agent(open.agent_id, expired(open.request_id)).parent(Some(open.event_id));
         self.append(closed).await?;
@@ -3259,7 +3285,12 @@ impl Driver {
         }
         self.file_changes(event, item).await?;
         self.created_links(event, item).await?;
-        let started_at = started.map_or(event.ts, |item| item.started_at);
+        let started_at = started.as_ref().map_or(event.ts, |item| item.started_at);
+        if let (Some(started), ItemContent::Tool { tool_kind, .. }) = (started, &item.content)
+            && *tool_kind == ToolKind::Task
+        {
+            self.task_calls.insert(item.id.clone(), started.event_id);
+        }
         self.manager().call_ended(item, started_at);
         Ok(())
     }
@@ -3299,6 +3330,13 @@ impl Driver {
         self.check_budget().await
     }
 
+    /// The `item_started` event of a call that starts a subagent: a call that
+    /// left it running in the background may have returned before it starts.
+    fn call_of(&self, item_id: &str) -> Option<String> {
+        let running = self.turn_items.get(item_id).map(|item| &item.event_id);
+        running.or_else(|| self.task_calls.get(item_id)).cloned()
+    }
+
     /// The agent started a subagent inside its process: it becomes an agent
     /// of the session, spawned by the tool call that started it (the
     /// "Subagents" semantics in `calin-proto/src/api.rs`).
@@ -3332,8 +3370,7 @@ impl Driver {
         let cause = start
             .item_id
             .as_ref()
-            .and_then(|item_id| self.turn_items.get(item_id))
-            .map(|item| item.event_id.clone())
+            .and_then(|item_id| self.call_of(item_id))
             .or_else(|| self.cause.clone());
         self.subagents.insert(start.key, agent.id.clone());
         let spawned = EventBody::AgentSpawned { agent };
@@ -3341,10 +3378,19 @@ impl Driver {
         Ok(())
     }
 
+    /// A subagent is over, and with it what it asked for.
     async fn subagent_ended(&mut self, key: &str, ok: bool) -> Result<()> {
         let Some(agent_id) = self.subagents.remove(key) else {
             return Ok(());
         };
+        let (void, open): (Vec<OpenRequest>, Vec<OpenRequest>) = std::mem::take(&mut self.open)
+            .into_iter()
+            .partition(|open| open.agent_id.as_ref() == Some(&agent_id));
+        self.open = open;
+        let expired = !void.is_empty();
+        for request in void {
+            self.expire(request).await?;
+        }
         let status = if ok {
             AgentStatus::Done
         } else {
@@ -3352,6 +3398,9 @@ impl Driver {
         };
         let ended = EventDraft::new(EventBody::AgentStatus { status }).agent(agent_id);
         self.append(ended.parent(self.cause.clone())).await?;
+        if expired {
+            self.resume_if_waiting().await?;
+        }
         Ok(())
     }
 

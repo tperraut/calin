@@ -27,7 +27,6 @@ var inherited = []string{
 	"GIT_PREFIX",
 }
 
-// workDir is the canonical form of a directory git is about to run in.
 func workDir(dir string) (string, error) {
 	real, err := canonicalize(dir)
 	if err != nil {
@@ -44,7 +43,6 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// command is one git invocation, run in dir.
 type command struct {
 	dir   string
 	args  []string
@@ -55,13 +53,10 @@ type command struct {
 	searchParents bool
 }
 
-// readGit is a command that only reads. It takes no optional locks, so it never makes an
-// agent's own git fail on `index.lock` in the same work tree. dir must be canonical.
 func readGit(dir string, args ...string) *command {
 	return writeGit(dir, args...).setEnv("GIT_OPTIONAL_LOCKS", "0")
 }
 
-// writeGit is a command that changes the repository. dir must be canonical.
 func writeGit(dir string, args ...string) *command {
 	c := &command{dir: dir, shown: "git"}
 	return c.arg(args...)
@@ -74,8 +69,6 @@ func (c *command) arg(args ...string) *command {
 	return c
 }
 
-// argShownAs adds an argument that errors and logs show as shown: the user's text is not a
-// command line to repeat.
 func (c *command) argShownAs(arg, shown string) *command {
 	c.args = append(c.args, arg)
 	c.shown += " " + shown
@@ -93,8 +86,6 @@ func (c *command) literalPathspecs() *command {
 	return c.setEnv("GIT_LITERAL_PATHSPECS", "1")
 }
 
-// discoverParents lets git look for the repository in parent directories too, so a subdirectory
-// of a work tree can be told apart from a non-repository.
 func (c *command) discoverParents() *command {
 	c.searchParents = true
 	return c
@@ -121,15 +112,10 @@ func (c *command) build() *exec.Cmd {
 	return cmd
 }
 
-// exec runs the command and reports how it ended, whatever the exit status. Only "this is not a
-// repository" is turned into an error here.
 func (c *command) exec(ctx context.Context) (*finished, error) {
 	return c.finish(process.Run(ctx, c.build(), process.Options{Stdin: c.input, LeaveRunning: true}))
 }
 
-// execWithin is exec for a command that may run hooks or wait on a remote: whatever it leaves
-// running is killed, and a ctx past its deadline is a [CommandError] that says so. limit is what
-// that error says the command was given.
 func (c *command) execWithin(ctx context.Context, limit time.Duration) (*finished, error) {
 	result, err := process.Run(ctx, c.build(), process.Options{})
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -149,7 +135,6 @@ func (c *command) finish(result process.Result, err error) (*finished, error) {
 	return &finished{result.Status, result.Stdout, stderr, c.shown}, nil
 }
 
-// run is the standard output of a command that must succeed.
 func (c *command) run(ctx context.Context) ([]byte, error) {
 	done, err := c.exec(ctx)
 	if err != nil {
@@ -158,13 +143,11 @@ func (c *command) run(ctx context.Context) ([]byte, error) {
 	return done.stdout, done.succeeded()
 }
 
-// text is run as text, without the trailing newline.
 func (c *command) text(ctx context.Context) (string, error) {
 	stdout, err := c.run(ctx)
 	return withoutNewline(stdout), err
 }
 
-// probe is for commands that answer "no" with exit status 1: ok is false in that case.
 func (c *command) probe(ctx context.Context) (answer string, ok bool, err error) {
 	done, err := c.exec(ctx)
 	if err != nil {
@@ -183,10 +166,7 @@ func withoutNewline(stdout []byte) string {
 	return strings.TrimSuffix(text.Lossy(stdout), "\n")
 }
 
-// noSSHPrompt makes a command that talks to a remote fail where ssh would ask for a passphrase or
-// a host key: a clone or a push nobody watches must not wait for an answer.
 func noSSHPrompt(c *command) *command {
-	// A user who configured their own ssh command knows what it may ask.
 	if _, set := os.LookupEnv("GIT_SSH_COMMAND"); set {
 		return c
 	}
@@ -200,7 +180,6 @@ type finished struct {
 	shown  string
 }
 
-// succeeded is nil when the command exited with status 0, else its error.
 func (f *finished) succeeded() error {
 	if f.status.Success() {
 		return nil
@@ -212,8 +191,6 @@ func (f *finished) failure() error {
 	return &CommandError{f.shown, failureWords(f.status, f.stderr)}
 }
 
-// failureWords is what an error says of a failed command: its standard error, or its exit status
-// when it wrote nothing there.
 func failureWords(status process.Status, stderr string) string {
 	if stderr == "" {
 		return status.String()
@@ -221,8 +198,6 @@ func failureWords(status process.Status, stderr string) string {
 	return stderr
 }
 
-// howLong is a limit as an error message says it: whole seconds, or milliseconds for the short
-// ones tests use.
 func howLong(limit time.Duration) string {
 	if limit >= time.Second && limit%time.Second < time.Millisecond {
 		return fmt.Sprintf("%d seconds", limit/time.Second)
@@ -230,14 +205,11 @@ func howLong(limit time.Duration) string {
 	return fmt.Sprintf("%d ms", limit.Milliseconds())
 }
 
-// resolveCommit is the commit id rev names, "" when it names no commit, which includes `HEAD` in
-// a repository without commits.
 func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
 	commit, _, err := readGit(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}").probe(ctx)
 	return commit, err
 }
 
-// requireCommit is the commit rev names, or a [NotFoundError].
 func requireCommit(ctx context.Context, dir, rev string) (string, error) {
 	commit, err := resolveCommit(ctx, dir, rev)
 	if err == nil && commit == "" {

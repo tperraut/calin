@@ -56,19 +56,32 @@ pub(super) fn of_tree(db: &Connection, root: &str) -> Result<HashMap<String, Age
             // Oldest first: the first one stays.
             activity.running.get_or_insert(tool);
         }
-        let turns = query_all(
-            db,
-            "SELECT agent_id, start_ts FROM spans \
-             WHERE session_id = ?1 AND kind = 'turn' AND end_ts IS NULL",
-            [session],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
-        )?;
-        for (agent, started_at) in turns {
+        let open_turns = "SELECT agent_id, start_ts FROM spans \
+             WHERE session_id = ?1 AND kind = 'turn' AND end_ts IS NULL";
+        for (agent, started_at) in moments(db, open_turns, session)? {
             all.entry(agent).or_default().turn_started_at = Some(started_at);
+        }
+        let ended_turns = "SELECT agent_id, MAX(end_ts) FROM spans \
+             WHERE session_id = ?1 AND id >= 'turn:' AND id < 'turn;' AND end_ts IS NOT NULL \
+             GROUP BY agent_id";
+        for (agent, ended_at) in moments(db, ended_turns, session)? {
+            all.entry(agent).or_default().last_turn_ended_at = Some(ended_at);
+        }
+        let failures = "SELECT agent_id, MAX(ts) FROM agent_states \
+             WHERE session_id = ?1 AND status = 'failed' AND agent_id IN \
+             (SELECT id FROM agents WHERE session_id = ?1 AND status = 'failed') \
+             GROUP BY agent_id";
+        for (agent, failed_at) in moments(db, failures, session)? {
+            all.entry(agent).or_default().failed_at = Some(failed_at);
         }
     }
     waiting_for(db, root, &mut all)?;
     Ok(all)
+}
+
+/// The agents of a session that `sql` selects, each with a moment.
+fn moments(db: &Connection, sql: &str, session: &str) -> Result<Vec<(String, i64)>> {
+    query_all(db, sql, [session], |row| Ok((row.get(0)?, row.get(1)?)))
 }
 
 /// A lead whose turn ended waits for the sessions it dispatched that still

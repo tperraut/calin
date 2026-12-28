@@ -13,7 +13,6 @@ import (
 	"calin/internal/proto"
 )
 
-// skippedFolders hold what a build, an install or a test run made.
 var skippedFolders = []string{
 	".worktrees",
 	"node_modules",
@@ -52,19 +51,13 @@ func isSkipped(folder, name string) bool {
 }
 
 const (
-	// archifyFolder is where the archify skill writes its pages by default, one folder per request.
 	archifyFolder = ".archify"
 
-	// maxPerGroup is how many files for the user are listed at most, and as many other files.
 	maxPerGroup = 200
 
-	// maxVisited is how many directory entries, files and folders alike, the walk looks at in each
-	// folder that can hold files for the user, and as many in all the rest, so a huge tree cannot
-	// make one listing run for long.
 	maxVisited = 50_000
 )
 
-// FoundArtifact is one artifact found in a work directory.
 type FoundArtifact struct {
 	// Path is relative to the directory, with `/` separators.
 	Path string
@@ -113,7 +106,6 @@ type artifactWalk struct {
 	since      int64
 	maxVisited int
 
-	// first are the folders that can hold files for the user, each walked on its own.
 	first []string
 	found []FoundArtifact
 }
@@ -156,8 +148,6 @@ func findArtifacts(ctx context.Context, dir string, userFolder *string, since in
 	}), nil
 }
 
-// walk looks through folders, last one first, until the visits run out. A walk from a folder for
-// the user, start, gives back the folders it leaves for the last walk.
 func (w *artifactWalk) walk(folders []string, start string) (later []string) {
 	visited := 0
 	for len(folders) > 0 {
@@ -177,8 +167,6 @@ func (w *artifactWalk) walk(folders []string, start string) (later []string) {
 	return later
 }
 
-// look takes the artifacts directly in folder and gives the folders in it to walk; more is false
-// once the visits ran out.
 func (w *artifactWalk) look(folder string, visited *int) (inner []string, more bool) {
 	open, ok := w.open(folder)
 	if !ok {
@@ -205,7 +193,6 @@ func (w *artifactWalk) look(folder string, visited *int) (inner []string, more b
 	return inner, true
 }
 
-// open is false for a folder that cannot be read, and for a nested repository.
 func (w *artifactWalk) open(folder string) (*os.File, bool) {
 	if folder == "" {
 		folder = "."

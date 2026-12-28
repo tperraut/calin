@@ -53,7 +53,6 @@ func TestOneFileIsToldUncommittedWhateverElseIs(t *testing.T) {
 	isTrue(t, second(HasUncommitted(t.Context(), repo, "../x")) != nil)
 }
 
-// pushedClone is a clone whose `main` is on a bare `origin`.
 func pushedClone(t *testing.T, s sandbox) string {
 	t.Helper()
 	clone := s.repo("api")
@@ -72,7 +71,6 @@ func TestWorktreeIsCountedUntilItIsGoneAndItsBranchStays(t *testing.T) {
 	equal(t, statusOf(t, clone, path, "calin/fix", nil), WorktreeStatus{WorktreeSummary: summary, Exists: true})
 	size, known := SizeWithin(t.Context(), path, ampleLimit)
 	isTrue(t, known && size > 0, size, known)
-	// A walk that may take no time at all says it does not know.
 	_, known = SizeWithin(t.Context(), path, 0)
 	isTrue(t, !known)
 
@@ -159,7 +157,6 @@ func TestCommitsOnlyTheWorktreesHeadHasAndIgnoredPathsAreCounted(t *testing.T) {
 	must(CreateWorktree(t.Context(), clone, path, "calin/fix", nil))(t)
 	fresh := statusOf(t, clone, path, "calin/fix", nil)
 	isTrue(t, fresh.Stray == 0 && fresh.Ignored == 0, fresh)
-	// An ignored file (a `.env`) and a build folder, and a commit on a detached HEAD.
 	write(t, path, ".gitignore", ".env\ntarget/\n")
 	commitAll(t, path, "ignore")
 	write(t, path, ".env", "SECRET=1\n")
@@ -169,7 +166,6 @@ func TestCommitsOnlyTheWorktreesHeadHasAndIgnoredPathsAreCounted(t *testing.T) {
 	commitAll(t, path, "on no branch")
 	status := statusOf(t, clone, path, "calin/fix", nil)
 	isTrue(t, status.Stray == 1 && status.Ignored == 2, status)
-	// On another branch of its own, its commits stay with that branch.
 	git(t, path, "switch", "-q", "-c", "tp-own")
 	equal(t, statusOf(t, clone, path, "calin/fix", nil).Stray, 0)
 }

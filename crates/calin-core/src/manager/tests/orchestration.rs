@@ -1225,6 +1225,133 @@ async fn subagents_still_running_end_with_their_process() {
     );
 }
 
+/// The label the graph gives the one subagent of the session.
+async fn subagent_label(store: &Store, id: &str) -> String {
+    let nodes = store.graph(id, None).await.unwrap().nodes;
+    let node = nodes.into_iter().find(|node| {
+        node.agent
+            .as_ref()
+            .is_some_and(|agent| agent.kind == AgentKind::Subagent)
+    });
+    node.expect("a subagent").label
+}
+
+#[tokio::test]
+async fn a_subagent_that_starts_after_its_call_returned_is_named_after_it() {
+    let tree = tree().await;
+    let (manager, id, io) = (&tree.manager, &tree.root.id, &tree.root.io);
+    let call = |status| tool("quick", ToolKind::Task, status, &[]);
+    let started = EventBody::ItemStarted {
+        item: call(ItemStatus::Running),
+    };
+    emit(io, RunnerOutput::Event(started)).await;
+    let completed = EventBody::ItemCompleted {
+        item: call(ItemStatus::Completed),
+    };
+    emit(io, RunnerOutput::Event(completed)).await;
+    emit(io, subagent("k1", None, "subagent", "quick")).await;
+    emit(io, RunnerOutput::TurnEnded).await;
+    let events = events_until(manager, id, 0, is_status(SessionStatus::Review)).await;
+
+    let spawn = events.iter().rfind(|event| {
+        matches!(&event.body, EventBody::AgentSpawned { agent } if agent.kind == AgentKind::Subagent)
+    });
+    assert_eq!(
+        spawn.unwrap().parent_id.as_ref(),
+        Some(&event_of_item(&events, "quick", true).id)
+    );
+    assert_eq!(subagent_label(manager.store(), id).await, "quick");
+    let (_copy, rebuilt) = reindexed(tree._dir.path()).await;
+    assert_eq!(subagent_label(&rebuilt, id).await, "quick");
+    rebuilt.close().await;
+}
+
+#[tokio::test]
+async fn a_request_the_runner_voids_closes_alone_and_can_no_longer_be_allowed() {
+    let mut tree = tree_in(PermissionMode::Ask).await;
+    let (manager, id) = (tree.manager.clone(), tree.root.id.clone());
+    let void = |request: &str| RunnerOutput::PermissionVoid(request.to_owned());
+    let io = &tree.root.io;
+    emit(io, ask("gone", None)).await;
+    emit(io, ask("kept", None)).await;
+    emit(io, void("gone")).await;
+    let closed = until_resolved(&manager, &id, 0).await;
+    assert_eq!(closed.last().unwrap().body, expired_body("gone"));
+    assert_eq!(status(&manager, &id).await, SessionStatus::Waiting);
+
+    let late = manager
+        .resolve_permission(&id, "gone", PermissionDecision::AllowSession, None)
+        .await;
+    assert!(late.is_err());
+    emit(&tree.root.io, void("kept")).await;
+    let seen = closed.len() as u64;
+    events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+
+    emit(&tree.root.io, ask("next", None)).await;
+    emit(&tree.root.io, void("next")).await;
+    let open = until_resolved(&manager, &id, seen + 2).await;
+    assert_eq!(open.last().unwrap().body, expired_body("next"));
+    assert!(tree.root.io.inputs.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_subagent_that_ends_takes_its_open_requests_with_it_and_no_others() {
+    let mut tree = tree_in(PermissionMode::Ask).await;
+    let (manager, id) = (tree.manager.clone(), tree.root.id.clone());
+    let io = &tree.root.io;
+    emit(io, subagent("s1", None, "subagent", "call")).await;
+    emit(io, ask("lead", None)).await;
+    emit(io, subagent_ask("p1")).await;
+    let ended = |key: &str| RunnerOutput::SubagentEnded {
+        key: key.to_owned(),
+        ok: false,
+    };
+    emit(io, ended("s1")).await;
+    let failed = |event: &Event| {
+        matches!(
+            event.body,
+            EventBody::AgentStatus {
+                status: AgentStatus::Failed
+            }
+        )
+    };
+    let events = events_until(&manager, &id, 0, failed).await;
+    assert_eq!(events[events.len() - 2].body, expired_body("p1"));
+    let subagent_id = events.last().unwrap().agent_id.clone();
+    assert_eq!(events[events.len() - 2].agent_id, subagent_id);
+    // The lead's own request still waits for the user.
+    assert_eq!(status(&manager, &id).await, SessionStatus::Waiting);
+
+    let seen = events.len() as u64;
+    let allow = PermissionDecision::Allow;
+    manager
+        .resolve_permission(&id, "lead", allow, None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        within(tree.root.io.inputs.recv()).await,
+        Some(RunnerInput::PermissionDecision { request_id, .. }) if request_id == "lead"
+    ));
+    let running = events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+
+    let io = &tree.root.io;
+    emit(io, subagent("s1", None, "subagent", "call")).await;
+    emit(io, subagent_ask("p2")).await;
+    emit(io, ended("s1")).await;
+    let seen = seen + running.len() as u64;
+    let rest = events_until(&manager, &id, seen, is_status(SessionStatus::Running)).await;
+    assert_eq!(
+        labels(&rest)[labels(&rest).len() - 3..],
+        [
+            "permission_resolved:deny:expired",
+            "agent_status:failed",
+            "session_status:running"
+        ]
+    );
+    let open = manager.store().open_permissions(Some(&id)).await.unwrap();
+    assert!(open.is_empty());
+}
+
 #[tokio::test]
 async fn what_an_agent_says_while_it_stops_is_kept_and_what_it_asks_then_expires() {
     let Fixture {

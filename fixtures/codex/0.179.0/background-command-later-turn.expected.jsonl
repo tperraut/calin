@@ -1,0 +1,50 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 14; echo finished'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 14; echo finished'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"running"},"type":"item_started"}}
+{"event":{"cache_read":10624,"cache_write":0,"cost_usd":0.0,"tokens_in":12678,"tokens_out":39,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12717}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"subagent_started":{"description":"/bin/bash -lc 'sleep 14; echo finished'","item_id":"codex-1-exec-uuid-0004","key":"codex-1-exec-uuid-0004","parent":null,"role":"shell"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0001","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"started"},"item_id":"codex-1-msg-0001","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"started"},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":23299,"cache_write":0,"cost_usd":0.0,"tokens_in":25468,"tokens_out":44,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12795}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 14; echo finished'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 14; echo finished'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0004","status":"completed"},"type":"item_completed"}}
+"turn_ended"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"I’ll "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"start"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" the "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"reque"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"sted "},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"shell"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" comm"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"and w"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ith t"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he 25"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"-seco"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nd yi"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"eld a"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nd le"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ave t"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he ea"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"rlier"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" comm"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"and a"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"lone."},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"I’ll start the requested shell command with the 25-second yield and leave the earlier command alone."},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 16; echo waited'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 16; echo waited'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0008","status":"running"},"type":"item_started"}}
+{"subagent_ended":{"key":"codex-1-exec-uuid-0004","ok":true}}
+{"event":{"delta":{"kind":"output","text":"waited\n"},"item_id":"codex-1-exec-uuid-0008","type":"item_delta"}}
+{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 16; echo waited'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"waited\n","title":"/bin/bash -lc 'sleep 16; echo waited'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0008","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":36070,"cache_write":0,"cost_usd":0.0,"tokens_in":40223,"tokens_out":110,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14821}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0003","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"done"},"item_id":"codex-1-msg-0003","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"done"},"id":"codex-1-msg-0003","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":50822,"cache_write":0,"cost_usd":0.0,"tokens_in":55124,"tokens_out":115,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14906}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+"turn_ended"

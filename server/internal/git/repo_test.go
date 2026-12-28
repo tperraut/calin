@@ -24,7 +24,6 @@ func TestAcceptsTheRootOfAClone(t *testing.T) {
 	t.Parallel()
 	repo := newSandbox(t).repo("repo")
 	head := git(t, repo, "rev-parse", "HEAD")
-	// No `origin`, so the checked-out branch stands in as the default one.
 	equal(t, must(InspectClone(t.Context(), repo))(t),
 		CloneInfo{Root: repo, Head: &head, Branch: new("main"), DefaultBranch: new("main")})
 	equal(t, must(HeadCommit(t.Context(), repo))(t), head)
@@ -55,7 +54,6 @@ func TestDefaultBranchComesFromOriginHead(t *testing.T) {
 	equal(t, info.DefaultBranch, new("main"))
 	equal(t, info.RemoteURL, &upstream)
 
-	// A remote whose HEAD was never fetched falls back to the current branch.
 	git(t, clone, "remote", "set-head", "origin", "--delete")
 	info = must(InspectClone(t.Context(), clone))(t)
 	equal(t, info.DefaultBranch, new("feature"))
@@ -86,7 +84,6 @@ func TestHeadCommitFollowsNewCommitsAndNeedsARoot(t *testing.T) {
 	write(t, repo, "src/a.txt", "a\n")
 	latest := commitAll(t, repo, "second")
 	equal(t, must(HeadCommit(t.Context(), repo))(t), latest)
-	// A subdirectory must not answer for the repository around it.
 	fails[*NotARepositoryError](t, second(HeadCommit(t.Context(), repo+"/src")))
 	fails[*NotFoundError](t, second(HeadCommit(t.Context(), repo+"/missing")))
 }

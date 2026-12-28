@@ -2,8 +2,6 @@ package git
 
 import "testing"
 
-// comparedSession is a clone on `main` with a session worktree, `origin/main` recorded where
-// `main` is, as after a fetch.
 type comparedSession struct {
 	t         *testing.T
 	sandbox   sandbox
@@ -20,7 +18,6 @@ func newComparedSession(t *testing.T) comparedSession {
 	return comparedSession{t, s, repo, wt.Path, wt.BaseRef}
 }
 
-// land makes a commit on `main` and on `origin/main`, as a merged pull request would.
 func (c comparedSession) land(file string) string {
 	c.t.Helper()
 	write(c.t, c.clone, file, "landed\n")
@@ -49,13 +46,11 @@ func TestCommitsThatLandedOnTheTargetAfterTheStartAreNotChanges(t *testing.T) {
 	write(t, c.wt, "mine.txt", "mine\n")
 	commitAll(t, c.wt, "mine")
 	c.land("theirs.txt")
-	// The new commits are on the session's side of the old base only once merged.
 	git(t, c.wt, "merge", "-q", "--no-edit", "main")
 
 	base := c.base("main")
 	isTrue(t, base != c.started)
 	equal(t, changedNames(t, c.wt, base), []string{"mine.txt"})
-	// Measured against the commit the session started from, the target's file shows too.
 	equal(t, changedNames(t, c.wt, c.started), []string{"mine.txt", "theirs.txt"})
 }
 
@@ -78,15 +73,12 @@ func TestUncommittedWorkIsStillThereAgainstTheMergeBase(t *testing.T) {
 	git(t, c.wt, "add", "staged.txt")
 	write(t, c.wt, "README.md", "# edited\n")
 	write(t, c.wt, "untracked.txt", "u\n")
-	// `theirs.txt` is not in the worktree (not merged), so it is not a change of the session only
-	// because the base is the merge base.
 	equal(t, changedNames(t, c.wt, c.base("main")), []string{"README.md", "staged.txt", "untracked.txt"})
 }
 
 func TestTheRemoteTrackingBranchWinsOverTheLocalOne(t *testing.T) {
 	t.Parallel()
 	c := newComparedSession(t)
-	// Only `origin/main` moved; local `main` was never updated.
 	ahead := c.land("theirs.txt")
 	git(t, c.clone, "reset", "-q", "--hard", c.started)
 	git(t, c.wt, "merge", "-q", "--no-edit", ahead)
@@ -129,13 +121,11 @@ func TestDeletedWorktreeIsReadFromItsBranch(t *testing.T) {
 func TestNothingToCompareWithIsNoBaseAndNotAnError(t *testing.T) {
 	t.Parallel()
 	c := newComparedSession(t)
-	// A branch that exists nowhere, then names git would read as an option or that cannot be one.
 	for _, target := range []string{"nope", "--output=/tmp/x", "-x", "", "a b", "a:b", "+main", "main\nx"} {
 		equal(t, c.base(target), "", target)
 	}
 	git(t, c.wt, "checkout", "-q", "--detach")
 	equal(t, c.base("main"), "")
-	// A branch that does not exist, for a deleted worktree.
 	equal(t, must(TargetMergeBase(t.Context(), c.clone, "origin", "main", BranchTip("calin/missing")))(t), "")
 }
 

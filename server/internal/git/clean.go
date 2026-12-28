@@ -9,7 +9,6 @@ import (
 	"calin/internal/text"
 )
 
-// CleanRun is a clean command that ran, however it ended.
 type CleanRun struct {
 	SetupRun
 
@@ -35,7 +34,6 @@ func RunClean(ctx context.Context, dir, command string, limit time.Duration) (Cl
 	if err != nil {
 		return CleanRun{}, err
 	}
-	// The command may have been cancelled; what it did is told all the same.
 	after, err := trackedStatus(context.WithoutCancel(ctx), root)
 	if err != nil {
 		return CleanRun{}, err
@@ -57,7 +55,6 @@ func RunClean(ctx context.Context, dir, command string, limit time.Duration) (Cl
 
 type statusEntry struct{ status, path string }
 
-// trackedStatus gives each tracked file with changes.
 func trackedStatus(ctx context.Context, root string) (map[statusEntry]bool, error) {
 	listing, err := readGit(root, "status", "--porcelain", "-z", "--untracked-files=no").run(ctx)
 	if err != nil {

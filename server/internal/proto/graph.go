@@ -103,6 +103,14 @@ type AgentActivity struct {
 	// When the turn that runs now began; absent between turns.
 	TurnStartedAt *int64 `json:"turn_started_at"`
 
+	// When the newest turn that is over ended, in Unix milliseconds; absent
+	// before a first turn ended, and from an old server.
+	LastTurnEndedAt *int64 `json:"last_turn_ended_at,omitzero"`
+
+	// When the agent failed, in Unix milliseconds; absent unless it has
+	// failed now, and from an old server.
+	FailedAt *int64 `json:"failed_at,omitzero"`
+
 	// For a session's lead whose own turn ended: the sessions it dispatched
 	// that are still active.
 	WaitingFor []WaitedOn `json:"waiting_for"`
@@ -130,6 +138,10 @@ type TeamMember struct {
 
 	// The session's own state (not its team's).
 	State Attention `json:"state"`
+
+	// When the session failed, in Unix milliseconds; absent unless it has
+	// failed now, and from an old server.
+	FailedAt *int64 `json:"failed_at,omitzero"`
 
 	// The messages its lead sent or received: briefs, notes, questions, reports.
 	MessageCount uint32 `json:"message_count"`

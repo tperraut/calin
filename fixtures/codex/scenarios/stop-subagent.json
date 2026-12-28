@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "I explicitly ask you to delegate to subagents. Spawn exactly one subagent whose task is: run `sleep 40; echo slow` in the shell with a yield time of 45000 ms and reply with its output. Then run `sleep 6` yourself in the shell with a yield time of 10000 ms. Then stop the subagent with your tool that closes or interrupts an agent, and answer with the word stopped."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 2
+}

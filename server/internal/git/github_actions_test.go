@@ -21,7 +21,6 @@ func TestEachActionIsTheOneGhCommandWithNothingMore(t *testing.T) {
 
 	check(t, f.MarkReady(ctx, f.work, 7))
 	equal(t, f.args("pr-ready"), []string{"pr", "ready", "7"})
-	// `--flag=value`: a login that starts with a hyphen stays a login.
 	check(t, f.RequestReview(ctx, f.work, 7, "-octocat"))
 	equal(t, f.args("pr-edit"), []string{"pr", "edit", "7", "--add-reviewer=-octocat"})
 	f.forget("pr-edit")

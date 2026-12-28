@@ -7,7 +7,6 @@ type collector struct {
 	bytes []byte
 }
 
-// collect keeps what file holds, up to limit bytes when limit is not zero.
 func collect(file *os.File, limit int) *collector {
 	c := &collector{}
 	c.Drain = NewDrain(file, func(chunk []byte) bool {
@@ -21,7 +20,6 @@ func collect(file *os.File, limit int) *collector {
 	return c
 }
 
-// taken is what was read, or nothing when the stream did not end.
 func (c *collector) taken() []byte {
 	select {
 	case <-c.done:

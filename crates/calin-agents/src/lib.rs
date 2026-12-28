@@ -25,5 +25,5 @@ pub use registry::{RegistryConfig, RunnerRegistry};
 pub use runner::{
     AgentHandle, AgentIo, DirGrant, Discovery, DiscoveryFuture, Exit, LimitReached, LimitsFuture,
     PermissionAsk, Retry, Runner, RunnerError, RunnerInput, RunnerOutput, StartParams,
-    SubagentStart, ToolAccess, cut_status,
+    SubagentStart, TokenTotals, ToolAccess, cut_status,
 };

@@ -22,7 +22,6 @@ func TestRepositoryThatIsNotOnGitHubIsRefusedWithoutRunningGh(t *testing.T) {
 		}
 		equal(t, len(f.log()), 0, remote)
 	}
-	// Not a directory at all.
 	f := newFakeClone(t)
 	fails[*NotFoundError](t, second(f.Issue(ctx, f.sandbox.path("gone"), 1)))
 }

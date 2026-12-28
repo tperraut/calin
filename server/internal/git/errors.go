@@ -43,7 +43,6 @@ func (e *NotARepositoryError) Error() string {
 // CommandError is a git or gh that ran and failed for a reason none of the errors above covers,
 // or that answered with something that makes no sense. 500.
 type CommandError struct {
-	// Command is the command line, for logs.
 	Command string
 
 	// Stderr is trimmed, or how the command ended when it printed nothing there.
@@ -66,7 +65,6 @@ func conflict(format string, args ...any) error {
 	return &ConflictError{fmt.Sprintf(format, args...)}
 }
 
-// fsError wraps a filesystem error on path; "no such file" becomes a [NotFoundError].
 func fsError(path string, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return &NotFoundError{path}

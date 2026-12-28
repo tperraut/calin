@@ -25,8 +25,6 @@ func PushBranch(ctx context.Context, worktree, remote, branch string, limit time
 	if _, err := requireCommit(ctx, dir, ref); err != nil {
 		return err
 	}
-	// Both sides spelled out: a refspec that cannot start with `+` (which would force) and
-	// cannot be read as an option or a tag.
 	return overNetwork(ctx, limit, writeGit(dir, "push", "--set-upstream", remote, ref+":"+ref))
 }
 
@@ -42,12 +40,9 @@ func FetchBranch(ctx context.Context, clone, remote, branch string, limit time.D
 	if tip, err := resolveCommit(ctx, dir, ref); err != nil || tip != "" {
 		return err
 	}
-	// Both sides spelled out, no `+`: a fetch that cannot force or be read as an option.
 	return overNetwork(ctx, limit, writeGit(dir, "fetch", "--no-tags", remote, ref+":"+ref))
 }
 
-// sessionBranch gives the canonical dir and the full ref of a branch a session may work on:
-// remote exists and branch is not the default one, of which never says what is never done.
 func sessionBranch(ctx context.Context, dir, remote, branch, never string) (string, string, error) {
 	dir, err := workDir(dir)
 	if err != nil {
@@ -87,7 +82,6 @@ func overNetwork(ctx context.Context, limit time.Duration, c *command) error {
 	return done.succeeded()
 }
 
-// HasRemote is true when dir has a remote called remote.
 func HasRemote(ctx context.Context, dir, remote string) (bool, error) {
 	dir, err := workDir(dir)
 	if err != nil {
@@ -188,7 +182,6 @@ func countCommits(ctx context.Context, dir, commits string) (uint32, error) {
 	return parseCount(out, "git rev-list --count "+commits)
 }
 
-// localRef is `refs/heads/<branch>`, for a name that can be one.
 func localRef(branch string) (string, error) {
 	if branch == "" || branch[0] == '-' || branch[0] == '+' || strings.ContainsAny(branch, "\n: ") {
 		return "", &CommandError{"git push", text.Quote(branch) + " is not a valid branch name"}

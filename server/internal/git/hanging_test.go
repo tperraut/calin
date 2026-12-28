@@ -11,7 +11,6 @@ import (
 	"calin/internal/testkit"
 )
 
-// hanging is a script that writes its pid to a file, then outlasts any limit.
 type hanging struct{ path, pidFile string }
 
 func newHanging(t *testing.T, path string) hanging {
@@ -24,7 +23,6 @@ func newHanging(t *testing.T, path string) hanging {
 	return h
 }
 
-// expectGone waits for the end of the process the script was.
 func (h hanging) expectGone(t *testing.T) {
 	t.Helper()
 	pid := must(strconv.Atoi(strings.TrimSpace(read(t, "", h.pidFile))))(t)
@@ -35,7 +33,6 @@ func (h hanging) expectGone(t *testing.T) {
 	}
 }
 
-// cancelOnce is a context that ends once the script runs.
 func cancelOnce(t *testing.T, h hanging) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() {

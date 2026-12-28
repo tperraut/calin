@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// originRemote is the remote whose host decides whether a repository is on GitHub.
 const originRemote = "origin"
 
 // OnGitHub is dir, canonical, when its `origin` is on GitHub, else a [ConflictError] with the
@@ -35,8 +34,6 @@ func GitHubOrigin(ctx context.Context, dir string) (canonical, repository string
 	return dir, repositoryOfRemote(url), nil
 }
 
-// repositoryOfRemote is `owner/name` of a remote URL in any of git's forms
-// (`https://host/owner/name.git`, `git@host:owner/name`, `ssh://git@host/owner/name`), else "".
 func repositoryOfRemote(url string) string {
 	url = strings.TrimRight(strings.TrimSpace(url), "/")
 	path := ""
@@ -53,8 +50,6 @@ func repositoryOfRemote(url string) string {
 	return path
 }
 
-// isGitHubURL is true for a remote URL on github.com or on a GitHub Enterprise host, in any of
-// git's URL forms.
 func isGitHubURL(url string) bool {
 	host := urlHost(strings.TrimSpace(url))
 	enterprise, named := strings.CutPrefix(host, "github.")
@@ -62,8 +57,6 @@ func isGitHubURL(url string) bool {
 		named && enterprise != "" && !strings.HasPrefix(enterprise, "com.")
 }
 
-// urlHost is the host of a remote URL, lowercase, "" for a local path and for a scheme that is not
-// one of git's network ones.
 func urlHost(url string) string {
 	scheme, rest, hasScheme := strings.Cut(url, "://")
 	if hasScheme {
@@ -83,8 +76,6 @@ func urlHost(url string) string {
 	return strings.ToLower(host)
 }
 
-// askInClone runs `gh args…`, which must be about a GitHub repository, in its clone dir, and reads
-// the JSON it prints.
 func askInClone[T any](ctx context.Context, g GitHub, dir string, args ...string) (T, error) {
 	var none T
 	dir, err := OnGitHub(ctx, dir)

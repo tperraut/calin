@@ -30,6 +30,11 @@ selected_model?: string, effort: Effort | null,
  */
 state: Attention, 
 /**
+ * When the session failed, in Unix milliseconds; absent unless it has
+ * failed now, and from an old server.
+ */
+failed_at?: number, 
+/**
  * The messages its lead sent or received: briefs, notes, questions, reports.
  */
 message_count: number, 

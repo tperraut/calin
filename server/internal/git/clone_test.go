@@ -29,15 +29,12 @@ func TestFailedCloneSaysWhyAndLeavesNothingBehind(t *testing.T) {
 	_, err := CloneRepo(t.Context(), s.path("no-such-repo"), dest)
 	contains(t, fails[*CommandError](t, err).Stderr, "does not exist")
 	isTrue(t, !exists(dest))
-	// The parent was created and stays: it may hold other clones.
 	isTrue(t, exists(s.path("clones")))
 
-	// A directory that is not a repository fails the same way.
 	_, err = CloneRepo(t.Context(), s.dir("plain"), dest)
 	fails[*CommandError](t, err)
 	isTrue(t, !exists(dest))
 
-	// A URL that looks like an option is not one.
 	_, err = CloneRepo(t.Context(), "--upload-pack=touch pwned", dest)
 	fails[*CommandError](t, err)
 	isTrue(t, !exists(s.path("clones/pwned")))

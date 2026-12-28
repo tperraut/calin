@@ -30,7 +30,6 @@ func mineNode(number int, repository string, items any) object {
 	}
 }
 
-// inProject is a project item in "Sprint 25" with a priority, among options.
 func inProject(priority any, options ...any) object {
 	return nodes(object{
 		"project": object{
@@ -61,7 +60,6 @@ func TestTheIssuesOfEveryRepoComeInOneCallWithTheirProjectFields(t *testing.T) {
 	high := inProject(object{"name": "High", "optionId": "a"}, object{"id": "a", "name": "High"})
 	f.answerMine(false, mineNode(1, "acme/api", high), mineNode(2, "acme/web", nodes()), object{}, nil)
 	mine := must(f.MyIssues(t.Context(), proto.IssueStateOpen, &acmeProject))(t)
-	// A node that is no issue is dropped; the second issue is not in the project.
 	issue := proto.Issue{
 		Number: 1, Title: "Issue 1", State: proto.IssueStateOpen, Labels: []string{"bug"}, Author: new("octocat"),
 		CreatedAt: new(int64(1_795_077_000_000)), Assignees: &[]string{"hubot"}, UpdatedAt: 1_795_163_400_000,
@@ -76,7 +74,6 @@ func TestTheIssuesOfEveryRepoComeInOneCallWithTheirProjectFields(t *testing.T) {
 		}},
 		{"acme/web", other, nil},
 	}})
-	// One call: the search for the viewer's open issues, with the project fields in its query.
 	equal(t, f.log(), []string{"api-graphql"})
 	isTrue(t, slices.Contains(f.args("api-graphql"),
 		"q=is:issue is:open assignee:@me archived:false sort:created-desc"), f.args("api-graphql"))
