@@ -225,6 +225,7 @@ func (d *driver) release() {
 	}
 	d.abortAttaching()
 	d.shipping.abort()
+	d.shipping.endPolling(noLongerActive())
 	d.workflow.abort()
 	if !d.retired {
 		// Given back while still on the map: a later driver of this session may hold a slot of its
@@ -287,8 +288,10 @@ func (d *driver) step() bool {
 		return d.goesOn(d.onGranted(), "could not start the session from the queue")
 	case <-d.unheededInterrupt():
 		return d.goesOn(d.restartUnheeding(), "could not restart an agent that ignored an interrupt")
-	case record := <-d.shipping.results():
-		return d.goesOn(record(d), "could not record a step of the ship")
+	case step, open := <-d.shipping.ship.out():
+		return d.goesOn(d.onShipped(step, open), "could not record a step of the ship")
+	case observed := <-d.shipping.poll.out():
+		return d.goesOn(d.onPolled(observed), "could not record the pull requests")
 	case record := <-d.workflow.results():
 		return d.goesOn(record(d), "could not record a step of the workflow")
 	}

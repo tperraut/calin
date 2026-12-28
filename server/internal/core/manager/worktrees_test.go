@@ -69,6 +69,13 @@ func TestWorktreesListNewestFirst(t *testing.T) {
 	for _, one := range f.worktrees() {
 		listed = append(listed, one.SessionID)
 	}
+	plan, err := f.m.CleanupPlan(f.ctx, nil)
+	check(t, err)
+	var planned []string
+	for _, item := range plan.Items {
+		planned = append(planned, item.SessionID)
+	}
+	equal(t, planned, ids)
 	slices.Reverse(ids)
 	equal(t, listed, ids)
 }

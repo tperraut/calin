@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"calin/internal/agents"
@@ -49,6 +50,9 @@ type Manager struct {
 	githubStatus githubStatus
 	// worktreeSlots holds one value per read of a session's worktrees.
 	worktreeSlots chan struct{}
+	terminalOpen  atomic.Pointer[func(string) bool]
+	homePull      homePullState
+	proposals     sync.Mutex
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has
@@ -103,6 +107,8 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 	}
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
+	m.startHomePull()
+	m.startShippingPoll()
 	slog.Warn("some features are not ported to the Go server yet", "missing", unported)
 	return m, nil
 }

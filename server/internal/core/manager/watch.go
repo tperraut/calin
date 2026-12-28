@@ -15,8 +15,6 @@ func refreshed(pull proto.PullRequest, _ []proto.WorkPullRequest) proto.PullRequ
 
 // knownPulls are the pull requests of a repo as GitHub last gave them, without asking again; false
 // when it never did.
-//
-//lint:ignore U1000 the port of `cleanup.rs` calls it
 func (m *Manager) knownPulls(context.Context, string) ([]proto.WorkPullRequest, bool) {
 	return nil, false
 }
