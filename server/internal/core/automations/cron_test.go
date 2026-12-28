@@ -58,6 +58,11 @@ func TestATimeInTheAutumnFoldFiresOnce(t *testing.T) {
 }
 
 func TestInvalidExpressionsSayWhatIsWrong(t *testing.T) {
+	for _, expr := range []string{"@daİly", "0 0 * * FRİ"} {
+		if _, err := Parse(expr); err == nil {
+			t.Errorf("accepted %q", expr)
+		}
+	}
 	for _, row := range [][2]string{
 		{"", "the expression is empty"},
 		{"   ", "the expression is empty"},

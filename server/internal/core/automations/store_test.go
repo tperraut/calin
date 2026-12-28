@@ -109,6 +109,16 @@ func TestAFileFromBeforeAutoArchiveAndOnceLoadsWithBothOff(t *testing.T) {
 }
 func TestACorruptFileMeansNoAutomationsAndIsKeptAside(t *testing.T) {
 	h := core.NewHome(t.TempDir())
+	for _, extra := range []string{"1e999", strings.Repeat("[", 130) + "0" + strings.Repeat("]", 130)} {
+		bad := `{"version":1,"automations":[],"unknown":` + extra + `}`
+		if err := os.WriteFile(h.AutomationsPath(), []byte(bad), 0600); err != nil {
+			t.Fatal(err)
+		}
+		Load(h)
+		if data, err := os.ReadFile(h.AutomationsPath() + ".corrupt"); err != nil || string(data) != bad {
+			t.Errorf("missing backup: %v", err)
+		}
+	}
 	for _, bad := range []string{"{ not json", "[]", `{"version":1,"automations":[{"id":3}]}`, `{"version":1,"automations":[{}]}`} {
 		if err := os.WriteFile(h.AutomationsPath(), []byte(bad), 0600); err != nil {
 			t.Fatal(err)

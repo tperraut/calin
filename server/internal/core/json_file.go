@@ -1,8 +1,10 @@
 package core
 
 import (
+	"calin/internal/proto"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -34,4 +36,24 @@ func WriteJSON(path string, value any) error {
 		_ = os.Remove(temp)
 	}
 	return Storage(err)
+}
+func CheckObject(data []byte, required []string, defaults ...string) error {
+	if _, err := proto.Canonical(data); err != nil {
+		return err
+	}
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for _, key := range required {
+		if fields[key] == nil {
+			return fmt.Errorf("missing field `%s`", key)
+		}
+	}
+	for _, key := range append(required, defaults...) {
+		if fields[key].Kind() == 'n' {
+			return fmt.Errorf("unexpected null in `%s`", key)
+		}
+	}
+	return nil
 }

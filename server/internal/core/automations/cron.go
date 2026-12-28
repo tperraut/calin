@@ -44,7 +44,7 @@ func Parse(expr string) (Cron, error) {
 		return Cron{}, errors.New("the expression is empty")
 	}
 	if len(words) == 1 && strings.HasPrefix(words[0], "@") {
-		expanded, ok := aliases[strings.ToLower(words[0])]
+		expanded, ok := aliases[core.LowerASCII(words[0])]
 		if !ok {
 			return Cron{}, fmt.Errorf("unknown alias `%s`; the supported aliases are @hourly, @daily, @weekly and @monthly", words[0])
 		}
@@ -140,7 +140,7 @@ func (s spec) span(base string, stepped bool) (int, int, error) {
 }
 
 func (s spec) value(word string) (int, error) {
-	if i := slices.Index(s.names, strings.ToLower(word)); i >= 0 {
+	if i := slices.Index(s.names, core.LowerASCII(word)); i >= 0 {
 		return i + s.min, nil
 	}
 	n, err := number(word)

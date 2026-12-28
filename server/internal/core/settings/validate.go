@@ -111,7 +111,7 @@ func paths(ctx context.Context, v *proto.Settings) error {
 		if !filepath.IsAbs(root) {
 			return core.Errorf(core.Invalid, "the path of a scan root must be absolute")
 		}
-		real, err := filepath.EvalSymlinks(root)
+		real, err := core.CanonicalPath(root)
 		if info, e := os.Stat(real); err != nil || e != nil || !info.IsDir() {
 			return core.Errorf(core.Invalid, "the scan root %s is not an existing directory", root)
 		}

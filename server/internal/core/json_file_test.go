@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"calin/internal/proto"
 	"calin/internal/testkit"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -28,6 +30,10 @@ func TestRustJSON(t *testing.T) {
 		}
 		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s: %v\n%s", file, err, got)
+		}
+		back := reflect.New(reflect.TypeOf(data))
+		if err := json.Unmarshal(want, back.Interface()); err != nil || !reflect.DeepEqual(back.Elem().Interface(), data) {
+			t.Errorf("%s: %v %v", file, err, back)
 		}
 	}
 }

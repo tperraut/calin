@@ -4,7 +4,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"reflect"
@@ -61,7 +60,7 @@ func Load(home core.Home) *Store {
 		return s
 	}
 	var f file
-	if err = checkObject(data, []string{"version", "automations"}); err == nil {
+	if err = core.CheckObject(data, []string{"version", "automations"}); err == nil {
 		err = json.Unmarshal(data, &f)
 	}
 	if err != nil {
@@ -75,26 +74,9 @@ func Load(home core.Home) *Store {
 	s.state = f.Automations
 	return s
 }
-func checkObject(data []byte, required []string, defaults ...string) error {
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
-	for _, key := range required {
-		if fields[key] == nil {
-			return fmt.Errorf("missing field `%s`", key)
-		}
-	}
-	for _, key := range append(required, defaults...) {
-		if fields[key].Kind() == 'n' {
-			return fmt.Errorf("unexpected null in `%s`", key)
-		}
-	}
-	return nil
-}
 
 func (s *Stored) UnmarshalJSON(data []byte) error {
-	if err := checkObject(data, []string{"id", "name", "enabled", "trigger", "session", "created_at"}, "auto_archive", "once", "seen", "needs_baseline", "runs"); err != nil {
+	if err := core.CheckObject(data, []string{"id", "name", "enabled", "trigger", "session", "created_at"}, "auto_archive", "once", "seen", "needs_baseline", "runs"); err != nil {
 		return err
 	}
 	type raw Stored
@@ -119,7 +101,7 @@ func (s *Stored) UnmarshalJSON(data []byte) error {
 	return err
 }
 func (r *StoredRun) UnmarshalJSON(data []byte) error {
-	if err := checkObject(data, []string{"id", "at", "cause", "outcome"}, "archived"); err != nil {
+	if err := core.CheckObject(data, []string{"id", "at", "cause", "outcome"}, "archived"); err != nil {
 		return err
 	}
 	type raw StoredRun

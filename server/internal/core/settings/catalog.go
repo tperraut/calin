@@ -33,11 +33,7 @@ func canonical(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return ""
-	}
-	real, err := filepath.EvalSymlinks(abs)
+	real, err := core.CanonicalPath(dir)
 	if err != nil {
 		return ""
 	}

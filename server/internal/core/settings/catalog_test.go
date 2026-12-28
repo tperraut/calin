@@ -54,6 +54,18 @@ func TestCatalog(t *testing.T) {
 		}
 	}
 }
+func TestRootWithLinkAndParent(t *testing.T) {
+	r := roots(t)
+	put(t, r.HomeRepo+"/nested/child/file", "")
+	put(t, r.HomeRepo+"/nested/commands/a.md", "a")
+	if err := os.Symlink(r.HomeRepo+"/nested/child", r.ClaudeDir+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	r.ClaudeDir += "/link/.."
+	if got := r.Read(); len(got) != 1 || got[0].Name != "a" {
+		t.Fatal(got)
+	}
+}
 func projectAgent(t *testing.T) Roots {
 	r := roots(t)
 	put(t, r.ClaudeDir+"/agents/coder.md", front("coder")+"User.\n")
