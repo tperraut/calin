@@ -22,6 +22,7 @@ import (
 	"calin/internal/proto"
 )
 
+const Version = "0.0.1"
 const apiRoot = "/api/v1"
 const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
@@ -387,7 +388,14 @@ func (r *request) health() response {
 		return jsonResponse(200, &proto.PublicHealth{Name: "calin", Auth: "required"})
 	}
 	h := proto.Health{Name: "calin"}
-	if r.app.health != nil {
+	if m := r.app.manager; m != nil {
+		registry := m.Registry()
+		h.Version, h.DryRun, h.Runners = Version, registry.DryRun(), registry.IDs()
+		h.AdvisorProblem = registry.AdvisorProblem()
+		if problem := m.GitHubProblem(r.Context()); problem != "" {
+			h.GithubProblem = &problem
+		}
+	} else if r.app.health != nil {
 		h = r.app.health(r.Context())
 	}
 	h.PrivateNetwork = r.app.privateStatus()
