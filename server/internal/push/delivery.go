@@ -105,19 +105,33 @@ func (s *Sender) deliver(ctx context.Context, who string, t target, p proto.Push
 	default:
 		d.Outcome = Failed
 		d.Failure = failure
-		slog.Warn("push not delivered", "subscription", t.id, "service", d.Service, "retryable", failure.IsRetryable(), "failure", failure.Kind, "status", status)
+		slog.Warn("push not delivered", "subscription", t.id, "service", d.Service, "retryable", failure.IsRetryable(), "failure", failure.Kind, "status", status, "error", failure.Error())
 	}
 	return d
+}
+
+func (e Endpoint) request(ctx context.Context, body []byte) (*http.Request, error) {
+	url := e.url.Reveal()
+	path := strings.TrimPrefix(url, e.Audience())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err == nil && req.URL.RequestURI() == path {
+		return req, nil
+	}
+	req, err = http.NewRequestWithContext(ctx, http.MethodPost, e.Audience(), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.URL.Opaque = path
+	if strings.HasPrefix(path, "//") {
+		req.URL.Opaque = strings.TrimPrefix(url, req.URL.Scheme+":")
+	}
+	return req, nil
 }
 
 func (s *Sender) post(ctx context.Context, t target, p proto.PushPayload, data []byte) (int, *Failure) {
 	url := t.endpoint.url.Reveal()
 	if _, err := ValidateEndpoint(url, s.config.EndpointPolicy); err != nil {
 		return 0, &Failure{Kind: BadEndpoint, Excerpt: err.Error()}
-	}
-	client := s.http
-	if strings.HasPrefix(url, "http:") {
-		client = s.loopback
 	}
 	body, err := encrypt(data, t.keys)
 	if err != nil {
@@ -127,7 +141,7 @@ func (s *Sender) post(ctx context.Context, t target, p proto.PushPayload, data [
 	if err != nil {
 		return 0, &Failure{Kind: Crypto, Excerpt: err.Error()}
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+	req, err := t.endpoint.request(ctx, body)
 	if err != nil {
 		return 0, &Failure{Kind: Transport, Excerpt: "invalid push request"}
 	}
@@ -144,13 +158,21 @@ func (s *Sender) post(ctx context.Context, t target, p proto.PushPayload, data [
 		hash := sha256.Sum256([]byte(*p.SessionID))
 		req.Header.Set("Topic", raw.EncodeToString(hash[:24]))
 	}
+	return s.sendRequest(t, req)
+}
+
+func (s *Sender) sendRequest(t target, req *http.Request) (int, *Failure) {
+	client := s.http
+	if req.URL.Scheme == "http" {
+		client = s.loopback
+	}
 	r, err := client.DoPrefix(req)
 	if err != nil {
 		kind := Transport
 		if _, ok := errors.AsType[outbound.Deadline](err); ok {
 			kind = Timeout
 		}
-		return 0, &Failure{Kind: kind, Excerpt: text.LogSafe(err.Error(), 200)}
+		return 0, &Failure{Kind: kind, Excerpt: safeExcerpt(t, req, []byte(err.Error()))}
 	}
 	switch r.Status {
 	case 201, 202, 404, 410:
@@ -163,7 +185,8 @@ func safeExcerpt(t target, req *http.Request, body []byte) string {
 	url := t.endpoint.url.Reveal()
 	token := req.Header.Get("Authorization")
 	excerpt := strings.TrimSpace(text.Lossy(body))
-	for _, v := range []string{token, strings.TrimPrefix(strings.SplitN(token, ",", 2)[0], "vapid t="), url, req.URL.RequestURI(), raw.EncodeToString([]byte(t.keys.auth.Reveal())), raw.EncodeToString(t.keys.public.Bytes())} {
+	jwt, key, _ := strings.Cut(strings.TrimPrefix(token, "vapid t="), ", k=")
+	for _, v := range []string{token, jwt, key, url, req.URL.RequestURI(), raw.EncodeToString([]byte(t.keys.auth.Reveal())), raw.EncodeToString(t.keys.public.Bytes())} {
 		if len(v) > 1 {
 			excerpt = strings.ReplaceAll(excerpt, v, "REDACTED")
 		}

@@ -16,6 +16,18 @@ var (
 )
 
 func ParseURL(raw string) (*url.URL, error) {
+	parsed, err := ParseWHATWG(raw)
+	if err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(parsed.String())
+	if err != nil {
+		return nil, errInvalidURL
+	}
+	return u, nil
+}
+
+func ParseWHATWG(raw string) (*whatwg.Url, error) {
 	parsed, err := whatwg.Parse(raw)
 	if err != nil || !validPunycode(parsed.Hostname()) {
 		return nil, errInvalidURL
@@ -23,11 +35,7 @@ func ParseURL(raw string) (*url.URL, error) {
 	if parsed.Username() != "" || parsed.Password() != "" {
 		return nil, ErrCredentials
 	}
-	u, err := url.Parse(parsed.String())
-	if err != nil {
-		return nil, errInvalidURL
-	}
-	return u, nil
+	return parsed, nil
 }
 
 func validPunycode(host string) bool {
