@@ -127,6 +127,21 @@ second is refused because the branch is checked out elsewhere, as before).
   "safe to delete". Attachments stay in the data directory (`sessions/<id>/attachments/`), and
   `sessions/<id>/work/` remains the working directory of a session with no repo.
 
+### Where a task starts (2026-12-28)
+
+A new worktree starts at the tip of the repo's **default branch**, whatever the clone has checked
+out. One function holds the rule (`calin_git::task_start_point`):
+
+- `origin/<default>` as last fetched. Nothing is fetched when a task starts: offline use and dry
+  run work the same.
+- The local default branch instead, when it holds that commit and has more: unpushed commits, common
+  in a home repo, are not left out. When the two diverged, `origin/<default>`.
+- The clone's `HEAD` when the default branch is unknown or has no commit. In a clone with no
+  `origin`, the default branch is the one checked out.
+
+This does not apply to a child session (it starts at its parent's commit), a session on a pull
+request's branch, a resumed session (its branch exists), or a repo attached `read` or `live`.
+
 ### The list
 
 `GET /worktrees` lists every worktree Calin created that is still on disk, across all sessions
@@ -566,6 +581,27 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
   never commit and are undone by deleting what they made, so they are `Paired`, not
   `Confirmed`: the page's own confirm step shows exactly what will be written.
 
+### A repo's default branch (2026-12-28)
+
+New tasks start from a repo's default branch, pull requests target it, and comparisons and clean-up
+measure against it. The clone's `refs/remotes/origin/HEAD` is the only record of it. Git writes that
+at the clone and does not follow a later change on GitHub, so Settings → Projects can correct it, for
+every repo that has a clone, declared in `repos.yaml` or not.
+
+- **Refresh.** `POST /repos/{id}/default-branch/refresh` asks `origin` for its default branch,
+  fetches that branch into its remote-tracking ref (the clone may never have seen it) and records
+  it, over a branch chosen by hand. Git asks nothing on a terminal and is stopped after two minutes.
+  Local branches and the checkout are not touched. In dry run nothing is asked.
+- **Choose.** `PUT /repos/{id}/default-branch {branch}` records one of `GET /repos/{id}/branches`:
+  the branches of `origin` the clone has fetched. Any other name is a 404. It asks no network and
+  changes the clone, never GitHub.
+- A clone with no `origin` remote answers 409 to all three.
+- **Only by hand.** No rescan, home pull or agent tool refreshes or sets it.
+- **What the list shows.** Both writes answer with the repo list. A repo registered by hand shows
+  what its clone says at the start, at each rescan and after each write; `repos.json` no longer
+  keeps a copy, and the one in an older file is ignored.
+- **Access.** Both writes are `Paired`, as they decide where agents start. Listing is `SignedIn`.
+
 ### Repo commands (2026-12-10)
 
 A repo's `setup`, `checks` and `clean` (design spec, section 3) are edited from Settings →
@@ -832,8 +868,8 @@ Terminal tool (the section "The panels" of the guide) with another owner.
 ## 8. What a session's changes are measured against (2026-12-08)
 
 `SessionRepo.base_ref` is the commit a session's worktree started from: the merge base of the
-session's branch and the start point (the repo's `HEAD` for a root session, the parent's commit at
-the dispatch for a child). It stays as recorded. Measured against it alone, a pull request's view
+session's branch and the start point (section 2, "Where a task starts": the default branch's tip for
+a root session, the parent's commit at the dispatch for a child). It stays as recorded. Measured against it alone, a pull request's view
 and Calin's view of the same session drift apart: commits that landed on the target after the
 session started show as the session's changes, and so does everything a rebase or a merge of the
 target brought in.
