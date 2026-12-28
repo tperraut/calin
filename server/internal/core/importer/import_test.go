@@ -238,8 +238,8 @@ func TestMergeAndRepeat(t *testing.T) {
 		t.Fatal("missing mappings")
 	}
 	snapshots := listing(t, dst.SessionDir(id))
-	if run(t, src, dst).Skipped != 1 {
-		t.Fatal("expected unchanged")
+	if again := run(t, src, dst); again.Unchanged != 1 || again.Skipped != 0 || strings.Contains(again.String(), id) {
+		t.Fatal("expected unchanged", again)
 	}
 	unchanged(t, dst.SessionDir(id), snapshots)
 	write(t, dst.SettingsPath(), `{"max_parallel":2}`)

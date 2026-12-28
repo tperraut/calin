@@ -226,7 +226,7 @@ func TestMissingConfigurationIsReported(t *testing.T) {
 	task(t, src)
 	r := run(t, src, dst)
 	for _, path := range []string{src.ReposPath(), src.AutomationsPath(), src.RepoProposalsPath()} {
-		if !strings.Contains(r.String(), "skipped "+filepath.Base(path)) {
+		if !strings.Contains(r.String(), "no "+filepath.Base(path)+" to import") {
 			t.Fatal(r)
 		}
 	}

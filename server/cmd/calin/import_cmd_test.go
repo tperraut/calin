@@ -26,7 +26,7 @@ func TestImportPrintsTheReportAndFailsWhenNothingCouldBeImported(t *testing.T) {
 	if got.code != 1 {
 		t.Errorf("%+v", got)
 	}
-	contains(t, got.stdout, "Sessions: 0 copied, 0 updated, 1 skipped\n", session+" skipped: ")
+	contains(t, got.stdout, "Sessions: 0 copied, 0 updated, 0 unchanged, 1 skipped\n", session+" skipped: ")
 	contains(t, got.stderr, "Error: nothing could be imported\n")
 	unchanged(t, source, before)
 	_, err := os.Stat(user + "/.calin-go/settings.json")
@@ -41,7 +41,9 @@ func TestImportOfAFolderWithNoTasksSucceeds(t *testing.T) {
 	if got.code != 0 {
 		t.Errorf("%+v", got)
 	}
-	contains(t, got.stdout, "Sessions: 0 copied, 0 updated, 0 skipped\n")
+	if got.stdout != "Sessions: 0 copied, 0 updated, 0 unchanged, 0 skipped\nno repos.json to import\nno repo_proposals.json to import\nno automations.json to import\nimported settings.json\n" {
+		t.Errorf("%q", got.stdout)
+	}
 }
 
 func TestImportRefusesAFolderThatHoldsNoData(t *testing.T) {

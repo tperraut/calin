@@ -127,6 +127,10 @@ func (j *job) configure(options Options) error {
 	for _, path := range []string{j.target.ReposPath(), j.target.RepoProposalsPath(), j.target.AutomationsPath(), j.target.SettingsPath()} {
 		name := filepath.Base(path)
 		value, err := j.config(path, options)
+		if errors.Is(err, os.ErrNotExist) {
+			j.report.note("no " + name + " to import")
+			continue
+		}
 		if j.skipConfig(path, err) {
 			j.report.note(fmt.Sprintf("skipped %s: %s", name, text.OSError(err)))
 			continue

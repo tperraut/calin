@@ -19,14 +19,14 @@ type Options struct {
 }
 
 type Report struct {
-	Copied, Updated, Skipped int
-	Links, Checkouts         int
-	Unreadable               int
-	Details                  []string
+	Copied, Updated, Unchanged, Skipped int
+	Links, Checkouts                    int
+	Unreadable                          int
+	Details                             []string
 }
 
 func (r Report) String() string {
-	summary := fmt.Sprintf("Sessions: %d copied, %d updated, %d skipped", r.Copied, r.Updated, r.Skipped)
+	summary := fmt.Sprintf("Sessions: %d copied, %d updated, %d unchanged, %d skipped", r.Copied, r.Updated, r.Unchanged, r.Skipped)
 	if r.Links+r.Checkouts > 0 {
 		summary += fmt.Sprintf("\nSkipped %d links and %d git checkout(s)", r.Links, r.Checkouts)
 	}
@@ -135,11 +135,12 @@ func (r *Report) record(id, reason string) {
 		r.Copied++
 	case "updated":
 		r.Updated++
+	case "unchanged":
+		r.Unchanged++
 	default:
 		r.Skipped++
-		reason = "skipped: " + reason
+		r.note(id + " skipped: " + reason)
 	}
-	r.note(id + " " + reason)
 }
 
 func (r *Report) unreadable(id string, n int) {
