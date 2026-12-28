@@ -23,12 +23,6 @@ func notPorted(what string) error {
 	return core.Errorf(core.Conflict, "%s is not ported to the Go server yet", what)
 }
 
-// ships is true while the session can be delivered: its agent is done for now, and nothing says
-// the work is over (the semantics in `calin-proto/src/api.rs`).
-func ships(status proto.SessionStatus) bool {
-	return status == proto.SessionStatusReview || status == proto.SessionStatusShipping
-}
-
 // isClosed is true once the session is over for good or until the user continues it.
 func isClosed(status proto.SessionStatus) bool {
 	return status == proto.SessionStatusDone || isCutShort(status)
@@ -62,10 +56,6 @@ func closedError(status proto.SessionStatus) error {
 
 func noTurn(status proto.SessionStatus) error {
 	return core.Errorf(core.Conflict, "there is no turn to interrupt: the session's status is %s", status)
-}
-
-func noShipping(status proto.SessionStatus) error {
-	return core.Errorf(core.Conflict, "a session can only be shipped while it is in review or shipping; it is %s", status)
 }
 
 func noAttaching(status proto.SessionStatus) error {
