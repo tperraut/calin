@@ -207,7 +207,6 @@ export function NewTaskPage() {
   };
   const views = createMemo(() => linked().links.map((found) => ({ found, view: viewOf(found) })));
 
-  // What was kept is checked against the settings and the tools before it is sent.
   const loaded = () =>
     (machine.settings() !== undefined && machine.runners() !== undefined) ||
     machine.problem() !== undefined;
@@ -226,7 +225,6 @@ export function NewTaskPage() {
     }
     setBusy(true);
     setFailure(undefined);
-    // The user may leave and write the next task before this one has started.
     draft.save();
     const sent = { text: ui.draft("new"), options: options(), files: staging.items() };
     try {
