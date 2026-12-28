@@ -13,7 +13,7 @@ const (
 // DefaultTitle is the title of a session that was not given one: the first line of its prompt.
 func DefaultTitle(prompt string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	return firstChars(strings.TrimSpace(line), titleChars)
+	return FirstChars(strings.TrimSpace(line), titleChars)
 }
 
 // Excerpt is the first line of text that says something, cut to 80 characters with an ellipsis
@@ -26,12 +26,13 @@ func Excerpt(text string) string {
 		if len(line) <= excerptChars || utf8.RuneCountInString(line) <= excerptChars {
 			return line
 		}
-		return firstChars(line, excerptChars-1) + "…"
+		return FirstChars(line, excerptChars-1) + "…"
 	}
 	return ""
 }
 
-func firstChars(s string, limit int) string {
+// FirstChars is s cut after limit characters.
+func FirstChars(s string, limit int) string {
 	count := 0
 	for i := range s {
 		if count == limit {

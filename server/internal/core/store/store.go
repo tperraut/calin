@@ -168,6 +168,37 @@ func (s *Store) Subscribe(ctx context.Context, sessionID string, afterSeq uint64
 	return subscription, nil
 }
 
+// Conversation is the session's events as a client needs them to show the conversation: every one
+// when full, or else the recent part and what older rows it depends on.
+func (s *Store) Conversation(ctx context.Context, sessionID string, full bool) (*proto.ConversationSnapshot, error) {
+	if full {
+		replay, err := s.Subscribe(ctx, sessionID, 0)
+		if err != nil {
+			return nil, err
+		}
+		replay.Live.Close()
+		return fullConversation(replay.HeadSeq, replay.Backlog), nil
+	}
+	found, err := call(ctx, s, func() (*selection, error) {
+		state, err := s.load(sessionID)
+		if err != nil {
+			return nil, err
+		}
+		return selectConversation(s.db, sessionID, state.headSeq)
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The selection says where each event is, so the log is read without a turn.
+	return found.read(s.home.LogPath(sessionID), sessionID)
+}
+
+// FoldLog gives apply the session's events in order, up to the one numbered through. It fails with
+// a [core.Corrupt] error when the log ends before.
+func (s *Store) FoldLog(sessionID string, through uint64, apply func(*proto.Event)) error {
+	return foldLog(s.home.LogPath(sessionID), sessionID, through, apply)
+}
+
 // SubscribeSessions gives every session, newest first, and the updates that follow: one when a
 // session is created, one each time its status changes or a repo is attached, and at most about one
 // a second while other events arrive; and the repos whose pull requests changed. The caller closes
@@ -228,6 +259,106 @@ func (s *Store) PermissionResolved(ctx context.Context, sessionID, requestID str
 // of one session, or of every session when sessionID is nil.
 func (s *Store) OpenPermissions(ctx context.Context, sessionID *string) ([]OpenPermission, error) {
 	return call(ctx, s, func() ([]OpenPermission, error) { return openPermissions(s.db, sessionID) })
+}
+
+// QuestionAnswered says whether a question was answered; found is false when the session never
+// asked one with this id.
+func (s *Store) QuestionAnswered(ctx context.Context, sessionID, questionID string) (answered, found bool, err error) {
+	answered, err = call(ctx, s, func() (answered bool, err error) {
+		answered, found, err = questionAnswered(s.db, sessionID, questionID)
+		return answered, err
+	})
+	return answered, found, err
+}
+
+// OpenQuestions lists the questions still waiting for an answer, oldest first: those of one
+// session, or of every session when sessionID is nil.
+func (s *Store) OpenQuestions(ctx context.Context, sessionID *string) ([]OpenQuestion, error) {
+	return call(ctx, s, func() ([]OpenQuestion, error) { return openQuestions(s.db, sessionID) })
+}
+
+// OpenCompactions gives the compaction each session still waits for, by session id.
+func (s *Store) OpenCompactions(ctx context.Context) (map[string]OpenCompaction, error) {
+	return call(ctx, s, func() (map[string]OpenCompaction, error) { return openCompactions(s.db) })
+}
+
+// AllowedTools lists the tools the user allowed for the whole session, by name.
+func (s *Store) AllowedTools(ctx context.Context, sessionID string) ([]string, error) {
+	return call(ctx, s, func() ([]string, error) { return allowedTools(s.db, sessionID) })
+}
+
+// Graph is the graph of the whole tree the session belongs to: as it was at a moment (Unix
+// milliseconds, clamped to the tree's time range), or as it is now when at is nil.
+func (s *Store) Graph(ctx context.Context, sessionID string, at *int64) (*proto.Graph, error) {
+	return call(ctx, s, func() (*proto.Graph, error) { return readGraph(s.db, sessionID, at) })
+}
+
+// Timeline is the timeline of the whole tree the session belongs to.
+func (s *Store) Timeline(ctx context.Context, sessionID string) (*proto.Timeline, error) {
+	return call(ctx, s, func() (*proto.Timeline, error) { return readTimeline(s.db, sessionID) })
+}
+
+// Team lists every session of the tree the session belongs to, each with its lead: the root
+// first, then by creation.
+func (s *Store) Team(ctx context.Context, sessionID string, cost TeamCost) ([]proto.TeamMember, error) {
+	return call(ctx, s, func() ([]proto.TeamMember, error) { return readTeam(s.db, sessionID, cost) })
+}
+
+// WorkflowRun is the session's workflow run as its `workflow_*` events left it, with what the
+// session tree has cost; nil for a session without a run.
+func (s *Store) WorkflowRun(ctx context.Context, sessionID string) (*proto.WorkflowRun, error) {
+	return call(ctx, s, func() (*proto.WorkflowRun, error) { return readWorkflowRun(s.db, sessionID) })
+}
+
+// TreeUsage is what every agent of the tree the session belongs to has used so far, from the
+// agents' own totals: cost, and tokens in plus out.
+func (s *Store) TreeUsage(ctx context.Context, sessionID string) (proto.SessionUsage, error) {
+	return call(ctx, s, func() (proto.SessionUsage, error) { return treeUsage(s.db, sessionID) })
+}
+
+// SetModelPrices replaces the prices of each provider the catalog has usable ones for. It fails
+// without OpenAI's, which the cost estimates need, so that the caller asks again soon.
+func (s *Store) SetModelPrices(ctx context.Context, catalog []byte) error {
+	prices, err := parsePrices(catalog)
+	if err != nil {
+		return err
+	}
+	_, err = call(ctx, s, func() (none struct{}, err error) { return none, replacePrices(s.db, prices) })
+	if err == nil && prices[codexRunner] == nil {
+		err = &core.Error{Kind: core.Invalid, Message: "no usable OpenAI prices in catalog"}
+	}
+	return err
+}
+
+// OutputPrices are the prices of a million output tokens, in dollars.
+func (s *Store) OutputPrices(ctx context.Context) (map[RunnerModel]float64, error) {
+	return call(ctx, s, func() (map[RunnerModel]float64, error) { return outputPrices(s.db) })
+}
+
+// Usage adds up what agents spent in a range, with a breakdown and a series.
+func (s *Store) Usage(ctx context.Context, query *UsageQuery) (*proto.Usage, error) {
+	return call(ctx, s, func() (*proto.Usage, error) { return readUsage(s.db, query) })
+}
+
+// SessionUsage is what one root session's agents spent in the range, by role.
+func (s *Store) SessionUsage(ctx context.Context, query *UsageQuery, rootID string) (*proto.UsageSession, error) {
+	return call(ctx, s, func() (*proto.UsageSession, error) { return readSessionUsage(s.db, query, rootID) })
+}
+
+// Links lists the links between sessions and GitHub issues and pull requests that the filter
+// admits, oldest first.
+func (s *Store) Links(ctx context.Context, filter LinkFilter) ([]proto.WorkLink, error) {
+	return call(ctx, s, func() ([]proto.WorkLink, error) { return readLinks(s.db, filter) })
+}
+
+// RecordedPullRequests lists every pull request any session recorded for the repo, newest first.
+func (s *Store) RecordedPullRequests(ctx context.Context, repoID string) ([]RecordedPullRequest, error) {
+	return call(ctx, s, func() ([]RecordedPullRequest, error) { return recordedPullRequests(s.db, repoID) })
+}
+
+// SessionsOnBranch lists the sessions whose worktree of the repo is on the branch.
+func (s *Store) SessionsOnBranch(ctx context.Context, repoID, branch string) ([]string, error) {
+	return call(ctx, s, func() ([]string, error) { return sessionsOnBranch(s.db, repoID, branch) })
 }
 
 // LastPullRequestNumber is the highest number among the pull requests recorded for a repo, in any

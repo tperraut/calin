@@ -232,6 +232,14 @@ func (r *row) optionalInteger(column int) *int64 {
 	return &n
 }
 
+func (r *row) optionalDouble(column int) *float64 {
+	if r.isNull(column) {
+		return nil
+	}
+	f := r.double(column)
+	return &f
+}
+
 func (r *row) boolean(column int) bool { return r.integer(column) != 0 }
 
 func (r *row) optionalBoolean(column int) *bool {
@@ -266,6 +274,14 @@ func (r *row) number(column int) uint32 {
 		return 0
 	}
 	return uint32(n)
+}
+
+func (r *row) optionalNumber(column int) *uint32 {
+	if r.isNull(column) {
+		return nil
+	}
+	n := r.number(column)
+	return &n
 }
 
 func optionalWireName[S ~string](r *row, column int) *S {

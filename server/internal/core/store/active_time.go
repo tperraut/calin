@@ -11,7 +11,7 @@ type scope string
 
 const (
 	ofEverySession scope = ""
-	ofTree         scope = "WHERE session_id IN (SELECT id FROM sessions WHERE root_session_id = ?1)"
+	ofTree         scope = "WHERE " + inTree
 	ofSession      scope = "WHERE session_id = ?1"
 )
 

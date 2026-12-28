@@ -7,21 +7,7 @@ import (
 )
 
 // at is a change of a session's status, at a time in milliseconds.
-type at struct {
-	ts     int64
-	status proto.SessionStatus
-}
-
-// writeLog fills the log of a new session of a closed store.
-func writeLog(t *testing.T, s *Store, sessionID string, changes ...at) {
-	t.Helper()
-	for i, change := range changes {
-		appendToLog(t, s, sessionID, wire(&proto.Event{
-			ID: sessionID + "-" + string(rune('a'+i)), SessionID: sessionID, Seq: uint64(i) + 1, TS: change.ts,
-			Body: status(change.status),
-		})+"\n")
-	}
-}
+func at(ts int64, to proto.SessionStatus) line { return line{ts, "", status(to)} }
 
 func working(spent, since int64) *proto.ActiveTime {
 	return &proto.ActiveTime{SpentMS: spent, RunningSince: &since}
@@ -42,17 +28,17 @@ func TestReplayCountsOverlappingWorkOncePerTaskAndSeparatelyPerMember(t *testing
 	first, sibling := child(root), child(root)
 	nested, other := child(first), create(s, "other")
 	check(t, s.Close())
-	writeLog(t, s, root.ID, at{1, proto.SessionStatusQueued}, at{10, proto.SessionStatusPreparing},
-		at{15, proto.SessionStatusRunning}, at{20, proto.SessionStatusRunning}, at{30, proto.SessionStatusWaiting},
-		at{50, proto.SessionStatusRunning}, at{60, proto.SessionStatusCancelled},
-		at{100, proto.SessionStatusRunning}, at{115, proto.SessionStatusReview})
-	writeLog(t, s, first.ID, at{20, proto.SessionStatusRunning}, at{40, proto.SessionStatusFailed},
-		at{90, proto.SessionStatusRunning}, at{110, proto.SessionStatusDone})
-	writeLog(t, s, sibling.ID, at{23, proto.SessionStatusRunning}, at{25, proto.SessionStatusShipping},
-		at{80, proto.SessionStatusRunning}, at{90, proto.SessionStatusDone})
-	writeLog(t, s, nested.ID, at{35, proto.SessionStatusRunning}, at{48, proto.SessionStatusWaiting},
-		at{105, proto.SessionStatusPreparing})
-	writeLog(t, s, other.ID, at{5, proto.SessionStatusRunning})
+	writeLog(t, s, root.ID, at(1, proto.SessionStatusQueued), at(10, proto.SessionStatusPreparing),
+		at(15, proto.SessionStatusRunning), at(20, proto.SessionStatusRunning), at(30, proto.SessionStatusWaiting),
+		at(50, proto.SessionStatusRunning), at(60, proto.SessionStatusCancelled),
+		at(100, proto.SessionStatusRunning), at(115, proto.SessionStatusReview))
+	writeLog(t, s, first.ID, at(20, proto.SessionStatusRunning), at(40, proto.SessionStatusFailed),
+		at(90, proto.SessionStatusRunning), at(110, proto.SessionStatusDone))
+	writeLog(t, s, sibling.ID, at(23, proto.SessionStatusRunning), at(25, proto.SessionStatusShipping),
+		at(80, proto.SessionStatusRunning), at(90, proto.SessionStatusDone))
+	writeLog(t, s, nested.ID, at(35, proto.SessionStatusRunning), at(48, proto.SessionStatusWaiting),
+		at(105, proto.SessionStatusPreparing))
+	writeLog(t, s, other.ID, at(5, proto.SessionStatusRunning))
 
 	s = open(t, s.home.Root())
 	listed := make(map[string]proto.Session)
@@ -103,9 +89,9 @@ func TestASiblingStartingAfterAClockResetPreservesTheEarlierWork(t *testing.T) {
 	task := create(s, "task")
 	first, second := must(s.CreateSession(ctx, newChild(task))), must(s.CreateSession(ctx, newChild(task)))
 	check(t, s.Close())
-	writeLog(t, s, first.ID, at{0, proto.SessionStatusRunning}, at{300, proto.SessionStatusReview},
-		at{60, proto.SessionStatusRunning}, at{100, proto.SessionStatusReview})
-	writeLog(t, s, second.ID, at{110, proto.SessionStatusRunning})
+	writeLog(t, s, first.ID, at(0, proto.SessionStatusRunning), at(300, proto.SessionStatusReview),
+		at(60, proto.SessionStatusRunning), at(100, proto.SessionStatusReview))
+	writeLog(t, s, second.ID, at(110, proto.SessionStatusRunning))
 
 	s = open(t, s.home.Root())
 	same(t, activeTime(s, task.ID), working(340, 110))
@@ -122,8 +108,8 @@ func TestResumingAfterAClockChangeKeepsCompletedWorkAndPinningPreservesTheStop(t
 	task := create(s, "task")
 	child := must(s.CreateSession(ctx, newChild(task)))
 	check(t, s.Close())
-	writeLog(t, s, child.ID, at{0, proto.SessionStatusRunning}, at{300, proto.SessionStatusReview},
-		at{180, proto.SessionStatusRunning})
+	writeLog(t, s, child.ID, at(0, proto.SessionStatusRunning), at(300, proto.SessionStatusReview),
+		at(180, proto.SessionStatusRunning))
 
 	s = open(t, s.home.Root())
 	same(t, activeTime(s, task.ID), working(300, 180))

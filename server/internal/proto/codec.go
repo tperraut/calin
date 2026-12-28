@@ -98,3 +98,16 @@ var (
 	_ json.MarshalerTo     = Event{}
 	_ json.UnmarshalerFrom = (*Event)(nil)
 )
+
+// Canonical reads any JSON value the way the Rust server reads one of no known type, and writes it
+// back with sorted, unique names and its numbers in their shortest form.
+func Canonical(data []byte) (jsontext.Value, error) {
+	d := newDecoder(data)
+	defer d.release()
+	value := d.canonical(nil)
+	d.end()
+	if d.err != nil {
+		return nil, d.err
+	}
+	return value, nil
+}

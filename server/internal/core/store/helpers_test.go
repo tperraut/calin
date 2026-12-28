@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -102,6 +103,18 @@ func add(s *Store, sessionID, agent string, body proto.EventBody) *proto.Event {
 	return must(s.Append(ctx, sessionID, draft))
 }
 
+// addAfter appends an event that another one caused.
+func addAfter(s *Store, sessionID, agent, cause string, body proto.EventBody) *proto.Event {
+	draft := EventDraft{ParentID: &cause, Body: body}
+	if agent != "" {
+		draft.AgentID = &agent
+	}
+	return must(s.Append(ctx, sessionID, draft))
+}
+
+// tick lets the clock move on, so that what follows is later than what came before.
+func tick() { time.Sleep(3 * time.Millisecond) }
+
 func detailOf(s *Store, sessionID string) *proto.SessionDetail {
 	return must(s.Session(ctx, sessionID))
 }
@@ -139,6 +152,35 @@ func subagent(id, sessionID string) proto.Agent {
 	a := agent(id, sessionID)
 	a.Kind = proto.AgentKindSubagent
 	return a
+}
+
+// helper is a subagent with a role of its own, under another agent.
+func helper(id, sessionID, parent, role string) proto.EventBody {
+	a := subagent(id, sessionID)
+	a.ParentAgentID, a.Role, a.Model = &parent, role, nil
+	return spawned(a)
+}
+
+func toolItem(id string, kind proto.ToolKind, title string, status proto.ItemStatus) proto.Item {
+	return proto.Item{ID: id, Status: status, Content: &proto.ContentTool{
+		Name: "Tool", ToolKind: kind, Title: title, Input: []byte("{}"),
+	}}
+}
+
+func started(id string, kind proto.ToolKind, title string) proto.EventBody {
+	return &proto.EventItemStarted{Item: toolItem(id, kind, title, proto.ItemStatusRunning)}
+}
+
+func completed(id string, kind proto.ToolKind, title string) proto.EventBody {
+	return &proto.EventItemCompleted{Item: toolItem(id, kind, title, proto.ItemStatusCompleted)}
+}
+
+func failed(id string, kind proto.ToolKind, title string) proto.EventBody {
+	return &proto.EventItemCompleted{Item: toolItem(id, kind, title, proto.ItemStatusFailed)}
+}
+
+func outputDelta(itemID, output string) proto.EventBody {
+	return &proto.EventItemDelta{ItemID: itemID, Delta: &proto.DeltaOutput{Text: output}}
 }
 
 func spawned(agent proto.Agent) proto.EventBody { return &proto.EventAgentSpawned{Agent: agent} }
@@ -222,6 +264,29 @@ func appendToLog(t *testing.T, s *Store, sessionID, text string) {
 	check(t, err)
 	_, err = file.WriteString(text)
 	check(t, errors.Join(err, file.Close()))
+}
+
+// line is an event of a log written by hand; agent is empty for nobody's.
+type line struct {
+	ts    int64
+	agent string
+	body  proto.EventBody
+}
+
+// writeLog fills the empty log of a session of a closed store.
+func writeLog(t *testing.T, s *Store, sessionID string, lines ...line) {
+	t.Helper()
+	var log strings.Builder
+	for i, line := range lines {
+		event := proto.Event{
+			ID: fmt.Sprintf("%s-%04d", sessionID, i), SessionID: sessionID, Seq: uint64(i) + 1, TS: line.ts, Body: line.body,
+		}
+		if line.agent != "" {
+			event.AgentID = &line.agent
+		}
+		log.WriteString(wire(&event) + "\n")
+	}
+	appendToLog(t, s, sessionID, log.String())
 }
 
 func next[T any](t *testing.T, live *Live[T]) T {

@@ -108,3 +108,28 @@ func readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*pr
 		events = append(events, event)
 	}
 }
+
+// foldLog gives apply the first events of a log, up to the one numbered through.
+func foldLog(path, sessionID string, through uint64, apply func(*proto.Event)) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return core.Storage(err)
+	}
+	defer file.Close()
+	lines := newLineReader(file)
+	for read := range through {
+		line, _, err := lines.next()
+		if err == io.EOF {
+			return core.CorruptLog(sessionID, fmt.Sprintf("it ends at event %d of %d", read, through))
+		}
+		if err != nil {
+			return err
+		}
+		event, err := parseLine(line, sessionID, read+1)
+		if err != nil {
+			return err
+		}
+		apply(event)
+	}
+	return nil
+}

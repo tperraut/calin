@@ -381,6 +381,55 @@ func permissionResolved(db *database, sessionID, requestID string) (resolved, fo
 	return resolved, found, err
 }
 
+// OpenQuestion is a question nobody answered yet.
+type OpenQuestion struct {
+	SessionID  string
+	QuestionID string
+	// AgentID is the agent that asked.
+	AgentID *string
+	// EventID is the `question_asked` event.
+	EventID string
+}
+
+func openQuestions(db *database, sessionID *string) ([]OpenQuestion, error) {
+	return queryAll(db, `SELECT session_id, question_id, agent_id, event_id FROM questions 
+         WHERE answered = 0 AND (?1 IS NULL OR session_id = ?1) ORDER BY event_id`,
+		func(r *row) OpenQuestion {
+			return OpenQuestion{r.text(0), r.text(1), r.optionalText(2), r.text(3)}
+		}, optionalText(sessionID))
+}
+
+func questionAnswered(db *database, sessionID, questionID string) (answered, found bool, err error) {
+	found, err = db.queryOne("SELECT answered FROM questions WHERE session_id = ?1 AND question_id = ?2",
+		func(r *row) { answered = r.boolean(0) }, text(sessionID), text(questionID))
+	return answered, found, err
+}
+
+// OpenCompaction is a compaction that was asked for and has not ended.
+type OpenCompaction struct {
+	// EventID is the `compaction` event that asked.
+	EventID string
+	AgentID *string
+}
+
+func openCompactions(db *database) (map[string]OpenCompaction, error) {
+	open := make(map[string]OpenCompaction)
+	err := db.query(`SELECT r.session_id, e.id, r.agent_id FROM usage_observations r 
+         JOIN events e ON e.session_id = r.session_id AND e.seq = r.seq 
+         WHERE r.kind = 'requested' AND NOT EXISTS (
+             SELECT 1 FROM usage_observations o WHERE o.session_id = r.session_id 
+             AND o.seq > r.seq AND o.kind IN ('completed', 'failed', 'requested'))`, func(r *row) bool {
+		open[r.text(0)] = OpenCompaction{r.text(1), r.optionalText(2)}
+		return true
+	})
+	return open, err
+}
+
+func allowedTools(db *database, sessionID string) ([]string, error) {
+	return queryAll(db, `SELECT DISTINCT tool_name FROM permissions WHERE session_id = ?1 
+         AND decision = 'allow_session' AND tool_name IS NOT NULL ORDER BY tool_name`, firstText, text(sessionID))
+}
+
 func repoInUse(db *database, repoID string) (bool, error) {
 	return db.queryOne(`SELECT 1 FROM session_repos r JOIN sessions s ON s.id = r.session_id 
          WHERE r.repo_id = ?1 AND s.status NOT IN ('done', 'failed', 'cancelled') LIMIT 1`,
