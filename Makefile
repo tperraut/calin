@@ -8,6 +8,11 @@ export PATH := $(HOME)/.cargo/bin:$(HOME)/.local/share/vite-plus/bin:$(HOME)/.vi
 # rustc is started from and whether or not rustup has a default toolchain.
 export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 
+# The Go server (docs/specs/2026-12-28-go-server.md).
+SERVER := server
+PROTO := $(SERVER)/internal/proto
+export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
+
 # The web app the binary serves (docs/design/redesign).
 APP := apps/app
 # The wire types and the API client the web app imports.
@@ -20,7 +25,7 @@ APP_DIST := $(APP)/dist/index.html
 APP_INPUTS := $(shell find $(APP)/src $(APP)/public $(CLIENT)/src -type f ! -name '*.test.*') \
   $(wildcard $(APP)/index.html $(APP)/vite.config.ts $(APP)/package.json $(APP)/bun.lock $(APP)/tsconfig*.json)
 
-.PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e readme-shots
+.PHONY: help setup check ci check-rust check-client check-app build-app gen gen-check fmt build dev-server dev-app install e2e readme-shots go-check go-fmt go-build go-gen go-samples
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -90,3 +95,30 @@ readme-shots: $(APP_DIST) ## retake the README pictures in docs/screenshots from
 	@for name in flow changes editor terminal; do \
 	  magick $(README_SHOTS)/desk-$$name.png -resize 1600x -colors 256 -dither None -strip docs/screenshots/$$name.png || exit 1; done
 	magick $(README_SHOTS)/phone-task.png -strip docs/screenshots/phone.png
+
+go-check: ## format, lint and test the Go server, and compare its TypeScript types with the committed ones
+	@files=$$(cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -l .); \
+	  if [ -n "$$files" ]; then echo "error: not formatted, run 'make go-fmt':"; echo "$$files"; exit 1; fi
+	cd $(SERVER) && go vet ./...
+	cd $(SERVER) && go tool staticcheck ./...
+	cd $(SERVER) && go tool exhaustive ./...
+	cd $(SERVER) && go tool go-check-sumtype -default-signifies-exhaustive=false ./...
+	cd $(SERVER) && go test -race -count=1 ./...
+	@types=$$(mktemp -d) && trap 'rm -rf "$$types"' EXIT && \
+	  (cd $(PROTO) && go run ./gen -ts "$$types") && diff -r "$$types" $(GEN) && \
+	  echo "the Go types give the $$(find "$$types" -type f | wc -l) files of $(GEN)"
+
+go-fmt: ## format the Go server
+	cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -w .
+
+go-build: ## build the Go server
+	cd $(SERVER) && go build ./...
+
+go-gen: ## regenerate the JSON codec of the Go wire types
+	cd $(PROTO) && go run ./gen
+
+go-samples: ## ask serde again what it makes of every wire type, for the Go tests to compare with
+	@mkdir -p $(PROTO)/testdata
+	cd $(PROTO) && go run ./gen -cases > testdata/cases.tmp
+	cargo run -q -p calin-proto --example wire_samples < $(PROTO)/testdata/cases.tmp > $(PROTO)/testdata/serde.tmp
+	mv $(PROTO)/testdata/serde.tmp $(PROTO)/testdata/serde.jsonl && rm $(PROTO)/testdata/cases.tmp
