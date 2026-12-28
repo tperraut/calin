@@ -60,6 +60,7 @@ type Manager struct {
 	terminalOpen  atomic.Pointer[func(string) bool]
 	homePull      homePullState
 	proposals     sync.Mutex
+	links         sync.Mutex
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has

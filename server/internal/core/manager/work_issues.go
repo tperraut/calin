@@ -132,11 +132,12 @@ func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issue
 	if m.budget.paused() {
 		return false, nil
 	}
-	wanted := map[string]*repoWork{}
+	wanted := map[string][]*repoWork{}
 	for _, a := range asked {
 		r := b.repo(a.repo.ID)
 		if _, ok := r.issues(key, project, m.keepFor()); fresh || !ok {
-			wanted[strings.ToLower(a.repository)] = r
+			name := strings.ToLower(a.repository)
+			wanted[name] = append(wanted[name], r)
 		}
 	}
 	if len(wanted) == 0 {
@@ -168,7 +169,7 @@ func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issue
 		name := strings.ToLower(found.Repository)
 		byRepo[name] = append(byRepo[name], found)
 	}
-	for name, r := range wanted {
+	for name, clones := range wanted {
 		found := byRepo[name]
 		slices.SortStableFunc(found, func(a, b git.MineIssue) int { return cmp.Compare(b.Issue.Number, a.Issue.Number) })
 		read := issueRead{project: project}
@@ -184,7 +185,9 @@ func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issue
 				read.fields[v.Issue.Number] = *v.Fields
 			}
 		}
-		r.storeIssues(key, read)
+		for _, r := range clones {
+			r.storeIssues(key, read)
+		}
 	}
 	return true, nil
 }

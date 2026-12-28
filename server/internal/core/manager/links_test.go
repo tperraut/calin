@@ -235,24 +235,17 @@ func TestBranchLink(t *testing.T) {
 	equal(t, len(gh.calls("")), 0)
 }
 
-func TestQueuedLinkOwnsItsArguments(t *testing.T) {
+func TestALinkNamesItsAgentAndCause(t *testing.T) {
 	f, repo, id := issueSession(t)
 	before := f.log(id)
-	agent, cause, branch := leadIn(t, before), before[len(before)-1].ID, "branch"
-	link := proto.WorkLink{SessionID: id, RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: 5, URL: listedPull(5, proto.PullRequestStateOpen).URL, Title: "title", Origin: proto.LinkOriginOpened, Branch: &branch, LinkedAt: nowMS()}
-	release := make(chan struct{})
-	check(t, f.m.notify(id, "hold driver", func(*driver) error { <-release; return nil }))
-	ctx, cancel := context.WithCancel(f.ctx)
-	cancel()
-	_, err := f.m.recordLink(ctx, link, &agent, &cause)
-	agent, cause, branch = "reused", "reused", "reused"
-	close(release)
-	equal(t, err, context.Canceled)
-	events := f.untilLabel(id, uint64(len(before)), "work_linked")
+	agent, cause := leadIn(t, before), before[len(before)-1].ID
+	link := proto.WorkLink{SessionID: id, RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: 5, URL: listedPull(5, proto.PullRequestStateOpen).URL, Title: "title", Origin: proto.LinkOriginOpened, LinkedAt: nowMS()}
+	_, err := f.m.recordLink(f.ctx, link, &agent, &cause)
+	check(t, err)
+	events := f.log(id)[len(before):]
 	wantLabels(t, events, "work_linked")
-	equal(t, *events[0].AgentID, leadIn(t, before))
-	equal(t, *events[0].ParentID, before[len(before)-1].ID)
-	equal(t, *events[0].Body.(*proto.EventWorkLinked).Link.Branch, "branch")
+	equal(t, *events[0].AgentID, agent)
+	equal(t, *events[0].ParentID, cause)
 }
 
 func TestImportedGitHubMethods(t *testing.T) {

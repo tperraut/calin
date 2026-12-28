@@ -112,16 +112,23 @@ func (m *Manager) linked(ctx context.Context, id string, item proto.WorkRef) (*p
 	return &links[0], nil
 }
 
+// recordLink never waits for the session's driver: a setup can hold that one for minutes.
 func (m *Manager) recordLink(ctx context.Context, link proto.WorkLink, agent, cause *string) (*proto.WorkLink, error) {
-	link.Branch, agent, cause = core.ClonePtr(link.Branch), core.ClonePtr(agent), core.ClonePtr(cause)
-	return ask(ctx, m, link.SessionID, func(d *driver) (*proto.WorkLink, error) { return d.recordLink(link, agent, cause) })
+	if err := m.refuseImported(link.SessionID); err != nil {
+		return nil, err
+	}
+	return m.linkOnce(ctx, link, func(body proto.EventBody) error {
+		_, err := m.store.Append(ctx, link.SessionID, byAgent(agent, body, cause))
+		return err
+	})
 }
 
-func (d *driver) recordLink(link proto.WorkLink, agent, cause *string) (*proto.WorkLink, error) {
-	item := proto.WorkRef{RepoID: link.RepoID, Kind: link.Kind, Number: link.Number}
-	before, err := d.m.linked(d.ctx, d.id, item)
+func (m *Manager) linkOnce(ctx context.Context, link proto.WorkLink, record func(proto.EventBody) error) (*proto.WorkLink, error) {
+	m.links.Lock()
+	defer m.links.Unlock()
+	before, err := m.linked(ctx, link.SessionID, proto.WorkRef{RepoID: link.RepoID, Kind: link.Kind, Number: link.Number})
 	if err == nil && before == nil {
-		_, err = d.append(byAgent(agent, &proto.EventWorkLinked{Link: link}, cause))
+		err = record(&proto.EventWorkLinked{Link: link})
 	}
 	return before, err
 }
@@ -130,20 +137,23 @@ func (m *Manager) Unlink(ctx context.Context, id string, item proto.WorkRef) err
 	if _, err := m.Get(ctx, id); err != nil {
 		return err
 	}
-	return m.tell(ctx, id, func(d *driver) error {
-		link, err := m.linked(d.ctx, id, item)
-		if err != nil {
-			return err
-		}
-		if link == nil {
-			return missing("the session is not linked to %s", itemWords(item))
-		}
-		if link.Origin != proto.LinkOriginUser && link.Origin != proto.LinkOriginBranch {
-			return conflict("%s is where the session comes from or what it delivered, and stays linked", itemWords(item))
-		}
-		_, err = d.append(byCalin(&proto.EventWorkUnlinked{Item: item}, nil))
+	if err := m.refuseImported(id); err != nil {
 		return err
-	})
+	}
+	m.links.Lock()
+	defer m.links.Unlock()
+	link, err := m.linked(ctx, id, item)
+	if err != nil {
+		return err
+	}
+	if link == nil {
+		return missing("the session is not linked to %s", itemWords(item))
+	}
+	if link.Origin != proto.LinkOriginUser && link.Origin != proto.LinkOriginBranch {
+		return conflict("%s is where the session comes from or what it delivered, and stays linked", itemWords(item))
+	}
+	_, err = m.store.Append(ctx, id, byCalin(&proto.EventWorkUnlinked{Item: item}, nil))
+	return err
 }
 
 func (m *Manager) linkByBranch(ctx context.Context, seen seenPullRequest) (int, error) {
@@ -198,7 +208,10 @@ func (d *driver) createdLinks(event *proto.Event, item *proto.Item) error {
 			title = *one.Title
 		}
 		link := proto.WorkLink{SessionID: d.id, RepoID: repoID, Kind: one.Kind, Number: one.Number, URL: one.URL, Title: title, Origin: proto.LinkOriginOpened, LinkedAt: nowMS()}
-		if _, err := d.recordLink(link, event.AgentID, &event.ID); err != nil {
+		if _, err := d.m.linkOnce(d.ctx, link, func(body proto.EventBody) error {
+			_, err := d.append(byAgent(event.AgentID, body, &event.ID))
+			return err
+		}); err != nil {
 			return err
 		}
 	}

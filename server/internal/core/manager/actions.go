@@ -6,7 +6,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"calin/internal/core"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
@@ -163,11 +162,9 @@ func (m *Manager) Merge(ctx context.Context, id string, n uint32, request proto.
 	if m.registry.DryRun() {
 		var head *string
 		if p.Branch != nil {
-			state, err := git.StateOfBranch(ctx, repo.Path, "origin", *p.Branch, nil, nil)
-			if err != nil {
-				return core.GitFailure(err)
+			if state, err := git.StateOfBranch(ctx, repo.Path, "origin", *p.Branch, nil, nil); err == nil {
+				head = state.LocalTip
 			}
-			head = state.LocalTip
 		}
 		m.overlay.change(proto.WorkRef{RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: n}, func(c *sampleChange) { c.state, c.head = proto.PullRequestStateMerged, head })
 	} else if err := m.onGitHub(ctx, repo, func(ctx context.Context, dir string) error { return m.github.Merge(ctx, dir, n, request.Method, sha) }); err != nil {

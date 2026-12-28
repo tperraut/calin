@@ -23,6 +23,13 @@ func TestGitHubAnswersWhileASessionIsBusy(t *testing.T) {
 			_, err := f.m.Link(f.ctx, id, itemRef(api, proto.WorkKindPullRequest, 5))
 			return err
 		},
+		"unlink": func(f *fixture, api proto.Repo, id string) error {
+			for _, n := range []uint32{5, 6} {
+				_, err := f.m.recordLink(f.ctx, proto.WorkLink{SessionID: id, RepoID: api.ID, Kind: proto.WorkKindPullRequest, Number: n, Origin: proto.LinkOriginUser}, nil, nil)
+				check(f.t, err)
+			}
+			return f.m.Unlink(f.ctx, id, itemRef(api, proto.WorkKindPullRequest, 6))
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gh := newWorkGH(t)

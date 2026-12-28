@@ -2,6 +2,8 @@ package manager
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -118,6 +120,15 @@ func TestMergeOnce(t *testing.T) {
 	check(t, finish(t, done))
 	equal(t, gh.calls("pr merge"), []string{"api|pr merge 5 --rebase --match-head-commit=" + sha})
 	equal(t, f.prDetail(id, 5).PullRequest.State, proto.PullRequestStateMerged)
+}
+
+func TestADryMergeNeedsNoReadableClone(t *testing.T) {
+	f := dryFixture(t)
+	repo := f.register(t.TempDir(), "api")
+	check(t, f.m.MarkReady(f.ctx, repo.ID, 6))
+	check(t, os.RemoveAll(filepath.Join(repo.Path, ".git")))
+	check(t, f.m.Merge(f.ctx, repo.ID, 6, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: 6, HeadSHA: f.prDetail(repo.ID, 6).HeadSHA}))
+	equal(t, f.prDetail(repo.ID, 6).PullRequest.State, proto.PullRequestStateMerged)
 }
 
 func TestFailingCI(t *testing.T) {

@@ -180,6 +180,20 @@ func TestMoreThanOnePage(t *testing.T) {
 	}
 }
 
+func TestMyIssuesAreFreshInEachCloneOfARepo(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	copied := gitRepo(t, t.TempDir(), "copy")
+	runGit(t, copied, "remote", "add", "origin", "git@github.com:acme/api.git")
+	_, err := f.m.RegisterRepo(f.ctx, proto.RegisterRepoRequest{Path: copied})
+	check(t, err)
+	gh.mine(false, "acme/api")
+	equal(t, len(f.openIssues(true, false).Items), 2)
+	gh.mine(false)
+	equal(t, len(f.openIssues(true, true).Items), 0)
+	equal(t, len(gh.calls("issue list")), 0)
+}
+
 func TestThirtyFiveRepos(t *testing.T) {
 	gh := newWorkGH(t)
 	var names []string
