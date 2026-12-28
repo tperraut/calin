@@ -594,8 +594,10 @@ every repo that has a clone, declared in `repos.yaml` or not.
 
 - **Refresh.** `POST /repos/{id}/default-branch/refresh` asks `origin` for its default branch,
   fetches that branch into its remote-tracking ref (the clone may never have seen it) and records
-  it, over a branch chosen by hand. Git asks nothing on a terminal and is stopped after two minutes.
-  Local branches and the checkout are not touched. In dry run nothing is asked.
+  it, over a branch chosen by hand. Git asks nothing on a terminal and is stopped after two minutes,
+  hooks included. Local branches, tags and the checkout are not touched, whatever
+  `remote.origin.fetch` says and even if the remote-tracking ref is a symbolic ref to a local
+  branch: that ref then becomes a plain one. In dry run nothing is asked.
 - **Choose.** `PUT /repos/{id}/default-branch {branch}` records one of `GET /repos/{id}/branches`:
   the branches of `origin` the clone has fetched. Any other name is a 404. It asks no network and
   changes the clone, never GitHub.
