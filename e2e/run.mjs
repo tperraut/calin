@@ -65,13 +65,13 @@ const agentLink = (page) => page.getByRole("link", { name: /Open its conversatio
 const openFlow = (view) => view.getByRole("tablist", { name: "Task tools" }).getByRole("tab", { name: "Flow" }).click();
 /**
  * Opens the lead's conversation from the graph. A task just started from the New task page gets
- * there by itself, so the link may be gone before it is clicked.
+ * there by itself, so the link may be gone before it is clicked. Each try is short: a click still
+ * waiting for its link would fire on the next graph the page shows.
  */
 const leadChat = async (page) => {
-  const there = () => page.waitForURL(/[?&]agent=/, { timeout: 30000 });
-  if (/[?&]agent=/.test(page.url())) return;
-  await Promise.race([agentLink(page).click(), there()]).catch(() => {});
-  await there();
+  for (let tries = 0; tries < 30 && !/[?&]agent=/.test(page.url()); tries++)
+    await agentLink(page).click({ timeout: 1000 }).catch(() => {});
+  await page.waitForURL(/[?&]agent=/, { timeout: 5000 });
 };
 /** A state icon, by the state's name (src/ui/states.ts). */
 const stateIcon = (scope, name) => scope.getByRole("img", { name, exact: true }).first();
