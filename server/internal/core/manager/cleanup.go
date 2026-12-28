@@ -89,18 +89,8 @@ func (batch cleanupBatch) check(asked proto.CleanupTarget, consent bool) (worksp
 	}
 	entry := batch[at]
 	item := entry.item
-	switch {
-	case !entry.archived:
-		return discard, "its task is not archived"
-	case entry.skip != "":
-		return discard, entry.skip
-	case !item.Worktree && item.Merged == nil:
-		return discard, "nothing is left to clean up"
-	case item.Branch != asked.Branch || item.Worktree != asked.Worktree || !samePtr(item.LocalTip, asked.LocalTip) || !samePtr(item.RemoteTip, asked.RemoteTip):
-		if asked.LocalTip != nil && item.BranchKept != nil {
-			return discard, "the branch stays: " + *item.BranchKept
-		}
-		return discard, "it changed since the dialog read it: look at it again"
+	if why := entry.changed(asked); why != "" {
+		return discard, why
 	}
 	unsaved := workspace.Unsaved{Uncommitted: item.Uncommitted, Commits: item.UnsavedCommits}
 	shown := workspace.Unsaved{Uncommitted: asked.Uncommitted, Commits: asked.UnsavedCommits}
@@ -114,6 +104,24 @@ func (batch cleanupBatch) check(asked proto.CleanupTarget, consent bool) (worksp
 		return discard, fmt.Sprintf("it holds %s: confirm again to discard them", lost)
 	}
 	return discard, ""
+}
+
+func (entry cleanupEntry) changed(asked proto.CleanupTarget) string {
+	item := entry.item
+	switch {
+	case !entry.archived:
+		return "its task is not archived"
+	case entry.skip != "":
+		return entry.skip
+	case !item.Worktree && item.Merged == nil:
+		return "nothing is left to clean up"
+	case item.Branch != asked.Branch || item.Worktree != asked.Worktree || !samePtr(item.LocalTip, asked.LocalTip) || !samePtr(item.RemoteTip, asked.RemoteTip):
+		if asked.LocalTip != nil && item.BranchKept != nil {
+			return "the branch stays: " + *item.BranchKept
+		}
+		return "it changed since the dialog read it: look at it again"
+	}
+	return ""
 }
 
 func (m *Manager) cleanOne(ctx context.Context, asked proto.CleanupTarget, discard workspace.Unsaved, outcome *proto.CleanupOutcome) string {

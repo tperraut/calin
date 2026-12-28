@@ -9,29 +9,35 @@ import (
 	"calin/internal/proto"
 )
 
-func deliveryOf(ctx context.Context, clone, branch string, recorded *proto.PullRequest, listed []proto.WorkPullRequest) (workspace.Delivery, error) {
-	var delivery workspace.Delivery
-	var merged, linked *proto.WorkPullRequest
-	consider := func(p *proto.WorkPullRequest) {
-		switch p.State {
-		case proto.PullRequestStateDraft, proto.PullRequestStateOpen:
-			if delivery.OpenPull == nil {
-				delivery.OpenPull = &p.Number
-			}
-		case proto.PullRequestStateMerged:
-			if merged == nil {
-				merged = p
-			}
-		case proto.PullRequestStateClosed:
-			if delivery.ClosedPull == nil {
-				delivery.ClosedPull = &p.Number
-			}
+type branchPulls struct {
+	open, closed *uint32
+	merged       *proto.WorkPullRequest
+}
+
+func (b *branchPulls) consider(p *proto.WorkPullRequest) {
+	switch p.State {
+	case proto.PullRequestStateDraft, proto.PullRequestStateOpen:
+		if b.open == nil {
+			b.open = &p.Number
+		}
+	case proto.PullRequestStateMerged:
+		if b.merged == nil {
+			b.merged = p
+		}
+	case proto.PullRequestStateClosed:
+		if b.closed == nil {
+			b.closed = &p.Number
 		}
 	}
+}
+
+func pullsOn(branch string, recorded *proto.PullRequest, listed []proto.WorkPullRequest) branchPulls {
+	var pulls branchPulls
+	var linked *proto.WorkPullRequest
 	for i := range listed {
 		p := &listed[i]
 		if orEmpty(p.Branch) == branch {
-			consider(p)
+			pulls.consider(p)
 		}
 		if recorded != nil && p.Number == recorded.Number {
 			linked = p
@@ -42,9 +48,16 @@ func deliveryOf(ctx context.Context, clone, branch string, recorded *proto.PullR
 			linked = &proto.WorkPullRequest{Number: recorded.Number, State: recorded.State}
 		}
 		if orEmpty(linked.Branch) != branch {
-			consider(linked)
+			pulls.consider(linked)
 		}
 	}
+	return pulls
+}
+
+func deliveryOf(ctx context.Context, clone, branch string, recorded *proto.PullRequest, listed []proto.WorkPullRequest) (workspace.Delivery, error) {
+	pulls := pullsOn(branch, recorded, listed)
+	delivery := workspace.Delivery{OpenPull: pulls.open, ClosedPull: pulls.closed}
+	merged := pulls.merged
 	if merged == nil {
 		return delivery, nil
 	}
@@ -90,23 +103,31 @@ func otherBranch(ctx context.Context, clone, path, branch string, listed []proto
 	delivery.Target, delivery.TargetMerged, delivery.InTarget = target, true, state.InTarget
 	merged, words := workspace.Delivered(delivery, false)
 	if merged != nil {
-		switch how := merged.(type) {
-		case *proto.CleanupMergedPullRequest:
-			words = fmt.Sprintf("merged by pull request #%d", how.Number)
-		case *proto.CleanupMergedTarget:
-			words = "merged into " + how.Target
-		case *proto.CleanupMergedParent:
-			words = "merged by its parent task"
-		case *proto.CleanupMergedEmpty:
-			words = "empty"
-		}
+		words = mergedWords(merged)
 	}
-	where := "only on this machine"
-	if state.RemoteTip != nil {
-		where = "on origin"
-		if state.RemoteAhead {
-			where += ", with commits this machine does not have"
-		}
+	return &proto.CleanupOtherBranch{Branch: other, Merged: merged != nil, State: words + "; " + branchLocation(state)}, nil
+}
+
+func mergedWords(merged proto.CleanupMerged) string {
+	switch how := merged.(type) {
+	case *proto.CleanupMergedPullRequest:
+		return fmt.Sprintf("merged by pull request #%d", how.Number)
+	case *proto.CleanupMergedTarget:
+		return "merged into " + how.Target
+	case *proto.CleanupMergedParent:
+		return "merged by its parent task"
+	case *proto.CleanupMergedEmpty:
+		return "empty"
 	}
-	return &proto.CleanupOtherBranch{Branch: other, Merged: merged != nil, State: words + "; " + where}, nil
+	panic("unknown merge evidence")
+}
+
+func branchLocation(state git.BranchState) string {
+	if state.RemoteTip == nil {
+		return "only on this machine"
+	}
+	if state.RemoteAhead {
+		return "on origin, with commits this machine does not have"
+	}
+	return "on origin"
 }

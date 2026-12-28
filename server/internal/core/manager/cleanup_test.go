@@ -309,6 +309,32 @@ func TestCleanupNeverDiscardsNewWork(t *testing.T) {
 	equal(t, s.clean(plan, true).WorktreeRemoved, true)
 }
 
+func TestCleanupConsentOnlyCoversTheConfirmedWorktreeAndTips(t *testing.T) {
+	item := proto.CleanupItem{SessionID: "task", SessionRepoID: "api", Branch: "topic", Worktree: true, LocalTip: new("local"), RemoteTip: new("origin"), Uncommitted: 1, UnsavedCommits: 1}
+	asked := cleanupTargets(proto.CleanupPlan{Items: []proto.CleanupItem{item}})[0]
+	fresh := cleanupBatch{{item: item, archived: true}}
+	discard, why := fresh.check(asked, true)
+	equal(t, why, "")
+	equal(t, discard, workspace.Unsaved{Uncommitted: 1, Commits: 1})
+	for name, change := range map[string]func(*proto.CleanupItem){
+		"branch":      func(i *proto.CleanupItem) { i.Branch = "other" },
+		"worktree":    func(i *proto.CleanupItem) { i.Worktree = false; i.Merged = &proto.CleanupMergedEmpty{} },
+		"local":       func(i *proto.CleanupItem) { i.LocalTip = new("later") },
+		"remote":      func(i *proto.CleanupItem) { i.RemoteTip = new("later") },
+		"uncommitted": func(i *proto.CleanupItem) { i.Uncommitted++ },
+		"unpushed":    func(i *proto.CleanupItem) { i.UnsavedCommits++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := item
+			change(&now)
+			fresh := cleanupBatch{{item: now, archived: true}}
+			discard, why := fresh.check(asked, true)
+			equal(t, discard, workspace.Unsaved{})
+			contains(t, why, "look at it again")
+		})
+	}
+}
+
 func TestCleanupNamesAndKeepsAgentBranch(t *testing.T) {
 	s := cleanupFixture(t)
 	runGit(t, s.repo.Path, "switch", "-qc", "tp-own-work")
@@ -409,7 +435,7 @@ func TestCleanupUncommittedNeedsConsent(t *testing.T) {
 }
 
 func TestCleanupProtectsSharedBranchAndFolder(t *testing.T) {
-	for _, kind := range []string{"active", "imported branch", "imported folder", "live folder"} {
+	for _, kind := range []string{"active", "imported branch", "imported folder", "live folder", "archived live folder"} {
 		t.Run(kind, func(t *testing.T) {
 			s := cleanupFixture(t)
 			commitFile(t, s.repo.Path, "fix.txt", "fix")
@@ -428,6 +454,9 @@ func TestCleanupProtectsSharedBranchAndFolder(t *testing.T) {
 				borrowed.Path = t.TempDir()
 			}
 			s.append(other, &proto.EventRepoAttached{Repo: borrowed})
+			if kind == "archived live folder" {
+				s.append(other, &proto.EventSessionArchived{Archived: true})
+			}
 			if strings.HasPrefix(kind, "imported") {
 				s.append(other, &proto.EventSessionArchived{Archived: true})
 				writeFile(t, s.m.store.Home().SessionDir(other), "imported.json", "{}")
