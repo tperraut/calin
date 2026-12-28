@@ -13,8 +13,8 @@ import (
 // never handed after that, `input_withdrawn` on record, the text as typed and its files given back;
 // refused once the agent has it.
 
-// messageID is the id of the user's message with that text in the session's log.
-func (f *fixture) messageID(id, text string) string {
+// userMessageID is the id of the user's message with that text in the session's log.
+func (f *fixture) userMessageID(id, text string) string {
 	f.t.Helper()
 	events := f.log(id)
 	at := slices.IndexFunc(events, isLabel("user_message:"+text))
@@ -42,7 +42,7 @@ func TestAHeldMessageTakenBackNeverReachesTheAgent(t *testing.T) {
 	f := newFixture(t)
 	id, agent := f.writingTurn()
 	f.send(id, "second")
-	second := f.messageID(id, "second")
+	second := f.userMessageID(id, "second")
 	f.takesBack(id, second, "second")
 	// Once only.
 	f.refusesWithdrawal(id, second, core.Conflict)
@@ -70,11 +70,11 @@ func TestAMessageTheAgentWasWrittenOrHasCannotBeTakenBack(t *testing.T) {
 	f := newFixture(t)
 	id, agent := f.callingTurn()
 	// The prompt started the turn: it never waited.
-	f.refusesWithdrawal(id, f.messageID(id, "first"), core.Conflict)
+	f.refusesWithdrawal(id, f.userMessageID(id, "first"), core.Conflict)
 	// Written while a tool call runs: it is the agent's to read.
 	f.send(id, "second")
 	agent.wantInput(t, agents.UserMessage("second"))
-	second := f.messageID(id, "second")
+	second := f.userMessageID(id, "second")
 	f.refusesWithdrawal(id, second, core.Conflict)
 	agent.emit(t, agents.InputTaken{})
 	f.events(id, 0, isLabel("input_handed"))
@@ -94,7 +94,7 @@ func TestOnlyAMessageOfTheUsersInTheSessionCanBeTakenBack(t *testing.T) {
 	f.refusesWithdrawal(id, started.ID, core.Missing)
 	// Nor is the user's message of another session.
 	f.send(id, "second")
-	second := f.messageID(id, "second")
+	second := f.userMessageID(id, "second")
 	f.refusesWithdrawal(f.session("other", ""), second, core.Missing)
 	f.refusesWithdrawal("no-such-session", second, core.NotFound)
 }
@@ -103,7 +103,7 @@ func TestAMessageWaitingForTheTurnToEndTakenBackLeavesTheSessionToRest(t *testin
 	f := newFixture(t)
 	id, agent := f.workingOn("puppet", textItem("i1"))
 	f.send(id, "second")
-	f.takesBack(id, f.messageID(id, "second"), "second")
+	f.takesBack(id, f.userMessageID(id, "second"), "second")
 	agent.emit(t, agents.TurnEnded{})
 
 	events := f.until(id, 0, proto.SessionStatusReview)
@@ -126,7 +126,7 @@ func TestAHeldMessageAStopDroppedIsNeverHandedAndCanBeTakenBack(t *testing.T) {
 	agent.obeyStop(t)
 	check(t, finish(t, stopping))
 
-	f.takesBack(id, f.messageID(id, "second"), "second")
+	f.takesBack(id, f.userMessageID(id, "second"), "second")
 	// The next message continues the session with itself alone.
 	f.send(id, "third")
 	equal(t, f.agent().params.Prompt, "third")
@@ -136,7 +136,7 @@ func TestAHeldMessageARestartDroppedIsNeverHandedAndCanBeTakenBack(t *testing.T)
 	f := newFixture(t)
 	id, _ := f.writingTurn()
 	f.send(id, "second")
-	second := f.messageID(id, "second")
+	second := f.userMessageID(id, "second")
 	f = f.restart(options{})
 
 	// Like every input that waited: the session failed with the restart, and nothing hands the
@@ -157,7 +157,7 @@ func TestAMessageTakenBackStaysTakenBackAcrossARestart(t *testing.T) {
 	f := newFixture(t)
 	id, _ := f.writingTurn()
 	f.send(id, "second")
-	second := f.messageID(id, "second")
+	second := f.userMessageID(id, "second")
 	f.takesBack(id, second, "second")
 	f = f.restart(options{})
 
