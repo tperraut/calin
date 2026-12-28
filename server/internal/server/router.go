@@ -11,12 +11,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
 
 	"calin/internal/auth"
+	"calin/internal/core/manager"
 	"calin/internal/proto"
 )
 
@@ -33,6 +35,7 @@ type Config struct {
 	Clock           auth.Clock
 	Assets          fs.FS
 	Health          func(context.Context) proto.Health
+	Manager         *manager.Manager
 }
 
 type App struct {
@@ -50,6 +53,7 @@ type App struct {
 	attempts        *auth.FailureLimiter
 	assets          fs.FS
 	health          func(context.Context) proto.Health
+	manager         *manager.Manager
 	memory          memoryCache
 	cookies         auth.Cookies
 	store           *auth.Store
@@ -74,8 +78,8 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health}
-	a.routes = routes
+	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, manager: c.Manager}
+	a.routes = allRoutes()
 	a.setToolEndpoint = c.SetToolEndpoint
 	if mode.Private != nil {
 		for _, addr := range mode.Private.ListenAddrs() {
@@ -166,6 +170,8 @@ var routes = []route{
 	{"GET", "/auth/callback", anyone, (*request).callback},
 	{"POST", "/auth/logout", anyone, (*request).logout},
 }
+
+func allRoutes() []route { return slices.Concat(routes, manageRoutes, liveRoutes) }
 
 type request struct {
 	*http.Request

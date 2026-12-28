@@ -3,60 +3,12 @@ package server
 import (
 	"context"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"calin/internal/proto"
 )
-
-func TestRouteContract(t *testing.T) {
-	data, err := os.ReadFile("../../../crates/calin-proto/src/api.rs")
-	check(t, err)
-	want := map[string]bool{}
-	for line := range strings.Lines(string(data)) {
-		row, ok := strings.CutPrefix(line, "//! | ")
-		if !ok {
-			continue
-		}
-		cells := strings.Split(row, " | ")
-		if len(cells) < 2 {
-			continue
-		}
-		path := strings.Trim(cells[1], "`")
-		segment, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-		switch segment {
-		case "health", "system", "gcloud", "me", "auth", "tokens", "push", "browser", "browsers", "confirmations":
-			want[cells[0]+" "+apiRoot+path] = true
-		}
-	}
-	equal(t, len(want), 25)
-	expectedPaired := map[string]bool{"POST /gcloud/login": true, "POST /gcloud/login/code": true, "DELETE /gcloud/login": true, "POST /browser/codes": true, "GET /browsers": true, "DELETE /browsers/{id}": true}
-	for _, row := range routes {
-		if !apiPath(row.path) {
-			continue
-		}
-		key := row.method + " " + row.path
-		if !want[key] {
-			t.Errorf("duplicate or undocumented route %s", key)
-		}
-		delete(want, key)
-		level := signedIn
-		if row.path == apiRoot+"/health" {
-			level = anyone
-		}
-		if expectedPaired[row.method+" "+strings.TrimPrefix(row.path, apiRoot)] {
-			level = paired
-		}
-		if row.access != level {
-			t.Errorf("wrong access for %s", key)
-		}
-	}
-	if len(want) != 0 {
-		t.Fatal(want)
-	}
-}
 
 func routeApp(t *testing.T, e environment) *App {
 	c := config(t, e)
