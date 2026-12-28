@@ -147,15 +147,34 @@ struct AttachPlan {
     folder: String,
     branch: String,
     primary: bool,
-    /// The commit a new branch starts at; the clone's `HEAD` when `None`.
-    /// Set for a child session: its parent's commit when it was dispatched.
-    start_point: Option<String>,
+    start: Start,
     /// How long the repo's setup command may run.
     setup_limit: Duration,
     /// Set when `branch` is another's (a pull request's head branch) and
     /// may have to come from `origin` first: how long that fetch may take.
     /// Never in dry run, which reaches no network.
     fetch_limit: Option<Duration>,
+}
+
+/// Where the branch of a new worktree starts (workspace spec, section 2,
+/// "Where a task starts").
+enum Start {
+    DefaultBranch,
+    /// The clone's `HEAD`: the branch is another's and has its own commits.
+    CloneHead,
+    /// A child session: its parent's commit when it was dispatched.
+    Commit(String),
+}
+
+impl Start {
+    /// Blocking. The commit in `clone`; `None` is its `HEAD`.
+    fn commit_in(self, clone: &Path) -> Result<Option<String>> {
+        match self {
+            Self::DefaultBranch => Ok(calin_git::task_start_point(clone, "origin")?),
+            Self::CloneHead => Ok(None),
+            Self::Commit(commit) => Ok(Some(commit)),
+        }
+    }
 }
 
 /// A step of making repos ready, reported to the driver, which is the one
@@ -1761,6 +1780,12 @@ impl Driver {
             .as_ref()
             .filter(|_| !self.inner.registry.dry_run())
             .map(|_| self.inner.config.push_timeout);
+        let dispatch = self.setup.dispatch.as_ref();
+        let start = match dispatch.and_then(|dispatch| dispatch.start_points.get(&repo_id)) {
+            Some(commit) => Start::Commit(commit.clone()),
+            None if given.is_some() => Start::CloneHead,
+            None => Start::DefaultBranch,
+        };
         AttachPlan {
             session_id: self.session_id.clone(),
             folder: calin_git::session_folder_name(&self.title, &self.session_id),
@@ -1770,11 +1795,7 @@ impl Driver {
                 .unwrap_or_else(|| calin_git::session_branch_name(&self.title, &self.session_id)),
             fetch_limit,
             primary,
-            start_point: self
-                .setup
-                .dispatch
-                .as_ref()
-                .and_then(|dispatch| dispatch.start_points.get(&repo_id).cloned()),
+            start,
             setup_limit: self.inner.config.setup_limit,
         }
     }
@@ -4774,11 +4795,12 @@ fn attach(plan: AttachPlan) -> Result<(SessionRepo, bool)> {
             if let Some(limit) = plan.fetch_limit {
                 calin_git::fetch_branch(&clone, "origin", &plan.branch, limit)?;
             }
-            let start = plan.start_point.as_deref();
+            let start = plan.start.commit_in(&clone)?;
             // Inside the repo, kept out of git (workspace spec, section 2).
             let target = calin_git::session_worktree_path(&clone, &plan.folder)?;
             calin_git::prepare_worktrees_dir(&clone)?;
-            let worktree = calin_git::create_worktree(&clone, &target, &plan.branch, start)?;
+            let worktree =
+                calin_git::create_worktree(&clone, &target, &plan.branch, start.as_deref())?;
             let path = utf8(&worktree.path)?;
             let fresh = worktree.outcome != calin_git::WorktreeOutcome::AlreadyPresent;
             (path, Some(worktree.branch), Some(worktree.base_ref), fresh)
