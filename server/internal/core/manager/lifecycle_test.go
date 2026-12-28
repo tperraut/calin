@@ -450,6 +450,10 @@ func TestInvalidInputAndUnknownSessionsAreRejected(t *testing.T) {
 	refused(t, f.m.Stop(f.ctx, unknownID), core.NotFound, "")
 	refused(t, f.m.Interrupt(f.ctx, unknownID), core.NotFound, "")
 	refused(t, f.m.ResolvePermission(f.ctx, unknownID, "p1", proto.PermissionDecisionAllow, nil), core.NotFound, "")
+	_, err = f.m.Files(f.ctx, unknownID)
+	refused(t, err, core.NotFound, "")
+	_, err = f.m.TerminalDir(f.ctx, unknownID, nil)
+	refused(t, err, core.NotFound, "")
 }
 
 func TestACommandQueuedForADriverThatCannotGoOnIsRefused(t *testing.T) {

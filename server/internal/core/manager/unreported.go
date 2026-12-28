@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 
+	"calin/internal/core/workspace"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
@@ -327,10 +328,10 @@ func changed(before, after changeKind) proto.FileOp {
 	}
 }
 
-// UserSave runs save, the user's write of a file of repo and its record, apart from the end of the
+// userSave runs save, the user's write of a file of repo and its record, apart from the end of the
 // agent's turn, then brings the snapshot of that file up to date: the agent is never credited with
-// the user's save. It is the `workspace.UserSave` of a session.
-func (m *Manager) UserSave(ctx context.Context, sessionID string) func(proto.SessionRepo, func() (proto.FileContent, error)) (proto.FileContent, error) {
+// the user's save.
+func (m *Manager) userSave(ctx context.Context, sessionID string) workspace.UserSave {
 	return func(repo proto.SessionRepo, save func() (proto.FileContent, error)) (proto.FileContent, error) {
 		if err := m.refuseImported(sessionID); err != nil {
 			return proto.FileContent{}, err
@@ -344,7 +345,7 @@ func (m *Manager) UserSave(ctx context.Context, sessionID string) func(proto.Ses
 		if err != nil {
 			return saved, err
 		}
-		if err := tracker.saved(context.WithoutCancel(ctx), &repo, saved.Path); err != nil {
+		if err := tracker.saved(ctx, &repo, saved.Path); err != nil {
 			slog.Warn("could not take the user's save into the snapshot", "session", sessionID, "repo", repo.Name, "err", err)
 		}
 		return saved, nil
