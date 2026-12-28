@@ -2,6 +2,7 @@ package files
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -43,16 +44,41 @@ func removeChild(parent *os.Root, name string) error {
 		return err
 	}
 	defer folder.Close()
-	entries, err := fs.ReadDir(folder.FS(), ".")
+	if err := emptyFolder(folder); err != nil {
+		return err
+	}
+	return removeEmpty(parent, name)
+}
+
+func emptyFolder(folder *os.Root) error {
+	dir, err := folder.Open(".")
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		if err := folder.RemoveAll(entry.Name()); err != nil {
+	defer dir.Close()
+	for {
+		// Rust stops at the first error in directory order. fs.ReadDir sorts.
+		names, err := dir.Readdirnames(128)
+		for _, name := range names {
+			info, err := folder.Lstat(name)
+			if err != nil {
+				return err
+			}
+			if info.IsDir() {
+				if err := removeChild(folder, name); err != nil {
+					return err
+				}
+			} else if err := unix.Unlinkat(int(dir.Fd()), name, 0); err != nil {
+				return &fs.PathError{Op: "unlink", Path: name, Err: err}
+			}
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 	}
-	return removeEmpty(parent, name)
 }
 
 // Root.Remove would also delete a file or link that replaced the empty folder.
@@ -69,7 +95,7 @@ func removeEmpty(parent *os.Root, name string) error {
 }
 
 func Enter(parent *os.Root, name string) (*os.Root, error) {
-	if name == "." || !fs.ValidPath(name) || strings.Contains(name, "/") {
+	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}
 	seen, err := parent.Lstat(name)
