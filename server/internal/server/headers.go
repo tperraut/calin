@@ -27,12 +27,16 @@ func (s sites) headers(h http.Header, host, path string) {
 	if socket != "" {
 		socket = " " + socket
 	}
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-		"img-src 'self' data: https://raw.githubusercontent.com https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; "+
-		"font-src 'self' data:; connect-src 'self'"+socket+"; manifest-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+	if h.Values("Content-Security-Policy") == nil {
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
+			"img-src 'self' data: https://raw.githubusercontent.com https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; "+
+			"font-src 'self' data:; connect-src 'self'"+socket+"; manifest-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "same-origin")
-	h.Set("X-Frame-Options", "DENY")
+	if h.Values("X-Frame-Options") == nil {
+		h.Set("X-Frame-Options", "DENY")
+	}
 	if s.public != nil {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}

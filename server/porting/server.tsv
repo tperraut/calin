@@ -172,7 +172,7 @@ tests::signin::confirm::a_paired_browser_lists_the_others_and_revokes_one_which_
 tests::signin::confirm::an_unreadable_file_of_paired_browsers_pairs_nobody	ported	server.TestLocked
 tests::signin::confirm::every_confirmed_route_refuses_no_token_and_a_token_for_anything_else	part 2	confirmed manager routes (shared guard and redemption covered by server.TestConfirm)
 tests::signin::confirm::in_local_mode_a_route_that_makes_an_agent_act_needs_both_halves_of_a_paired_browser	covered	server.TestPairedRoutes, server.TestPairing
-tests::signin::confirm::in_local_mode_only_a_paired_browser_gets_a_confirmation	covered	server.TestConfirm, server.TestPairing
+tests::signin::confirm::in_local_mode_only_a_paired_browser_gets_a_confirmation	covered	server.TestConfirm, server.TestPairing, server.TestPairedOrigin
 tests::signin::confirm::in_public_mode_a_browser_session_confirms_and_a_device_token_never_does	ported	server.TestConfirm
 tests::signin::confirm::in_public_mode_there_are_no_paired_browsers_to_list_or_revoke	ported	server.TestConfirm
 tests::signin::confirm::the_sockets_of_a_revoked_browser_close_and_do_not_open_again	part 2	WebSockets (revocation covered by server.TestCredentialLifetime)

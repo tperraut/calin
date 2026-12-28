@@ -1,14 +1,12 @@
 package server
 
 import (
-	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,6 +26,7 @@ func TestNext(t *testing.T) {
 }
 
 type provider struct {
+	idToken    atomic.Value
 	down       atomic.Bool
 	stranger   atomic.Bool
 	unverified atomic.Bool
@@ -71,7 +70,9 @@ func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		sig := make([]byte, 64)
 		x.FillBytes(sig[:32])
 		y.FillBytes(sig[32:])
-		fmt.Fprintf(w, `{"id_token":"%s.%s"}`, msg, b64(sig))
+		token := msg + "." + b64(sig)
+		p.idToken.Store(token)
+		fmt.Fprintf(w, `{"id_token":"%s"}`, token)
 	default:
 		w.WriteHeader(404)
 	}
@@ -85,6 +86,7 @@ func fakeLogin(t *testing.T) (*App, *provider, *auth.ManualClock) {
 	p.issuer = srv.URL
 	e := publicEnv()
 	e[auth.EnvIssuer] = srv.URL
+	e[auth.EnvClientSecret] = "private-client-secret"
 	e["CALIN_INSTANCE"] = "go"
 	c := config(t, e)
 	c.Dev = true
@@ -108,13 +110,11 @@ func start(t *testing.T, a *App, next string) (string, string) {
 	return strings.Split(cookie, ";")[0], "/auth/callback?state=" + q.Get("state") + "&code=" + q.Get("nonce")
 }
 func TestSignIn(t *testing.T) {
-	var logs bytes.Buffer
-	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	defer slog.SetDefault(before)
-	a, _, _ := fakeLogin(t)
+	logs := logged(t)
+	a, provider, _ := fakeLogin(t)
 	for next, want := range map[string]string{"/tasks/42?x=3": "/tasks/42?x=3", "https://evil.example/": "/", "//evil.example": "/", "/\\evil": "/"} {
 		pending, path := start(t, a, next)
+		status(t, call(a, "GET", path, "", "User-Agent", "private-user-agent", "Authorization", "Bearer private-auth-key"), 400)
 		w := call(a, "GET", path, "", "Cookie", pending)
 		status(t, w, 303)
 		equal(t, w.Header().Get("Location"), want)
@@ -133,7 +133,14 @@ func TestSignIn(t *testing.T) {
 		status(t, w, 204)
 		equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearSession())
 		status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
-		for _, secret := range []string{auth.SessionCookie, auth.PendingLoginCookie, strings.Split(cookie, "=")[1], strings.Split(pending, "=")[1], strings.Split(path, "=")[2], d.Token, "Bearer ", "/auth/callback?", "/auth/login?"} {
+		callback, err := url.Parse(path)
+		check(t, err)
+		for _, secret := range []string{
+			"private-client-secret", "private-user-agent", "private-auth-key", provider.idToken.Load().(string),
+			provider.issuer + "/login", callback.Query().Get("state"), callback.Query().Get("code"),
+			auth.SessionCookie, auth.PendingLoginCookie, strings.Split(cookie, "=")[1], strings.Split(pending, "=")[1],
+			d.Token, "Bearer ", "/auth/callback?", "/auth/login?",
+		} {
 			if strings.Contains(logs.String(), secret) {
 				t.Fatal("credential in log")
 			}
@@ -145,10 +152,12 @@ func TestSignIn(t *testing.T) {
 }
 
 func TestCallbackFailure(t *testing.T) {
+	logs := logged(t)
 	a, p, clock := fakeLogin(t)
 	p.down.Store(true)
 	w := call(a, "GET", "/auth/login", "")
 	status(t, w, 503)
+	requireLog(t, logs, "WARN", "sign-in cannot start", "reason=")
 	equal(t, strings.Contains(w.Body.String(), "Sign-in is temporarily unavailable"), true)
 	p.down.Store(false)
 	clock.Advance(2)
@@ -183,9 +192,11 @@ func TestCallbackFailure(t *testing.T) {
 	}
 	pending, path := start(t, a, "/")
 	status(t, call(a, "GET", path, "", "Cookie", pending, "X-Forwarded-For", "192.0.2.1"), 303)
+	requireLog(t, logs, "WARN", "sign-in failed", auth.ErrRateLimited.Error())
 }
 
 func TestRefusedLogin(t *testing.T) {
+	logs := logged(t)
 	a, p, _ := fakeLogin(t)
 	refuse := func(pending, path string) {
 		t.Helper()
@@ -203,7 +214,7 @@ func TestRefusedLogin(t *testing.T) {
 	refuse(pending, path)
 	refuse("", path)
 	refuse("", "/auth/callback")
-	for _, code := range []string{"code=invalid", "error=access_denied&error_description=MARKER", "code=wrong"} {
+	for _, code := range []string{"code=invalid", "error=access_denied&error_description=MARKER", "error=MARKER", "code=wrong"} {
 		pending, path = start(t, a, "/")
 		refuse(pending, strings.Split(path, "&")[0]+"&"+code)
 	}
@@ -216,4 +227,6 @@ func TestRefusedLogin(t *testing.T) {
 	id, err := auth.Email("alice@example.com")
 	check(t, err)
 	equal(t, len(a.store.ListSessions(id)), 0)
+	equal(t, strings.Contains(logs.String(), "MARKER"), false)
+	requireLog(t, logs, "WARN", "sign-in failed", "the code was not exchanged")
 }

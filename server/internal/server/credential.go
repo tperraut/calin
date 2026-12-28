@@ -32,21 +32,22 @@ func (v *revocations) subscribe() <-chan struct{} {
 	return v.changed
 }
 
+func (a *App) holds(who *auth.Authenticated, paired *auth.Holder) bool {
+	if who == nil {
+		return paired != nil && a.browsers.StillPaired(*paired)
+	}
+	if who.Device {
+		return slices.ContainsFunc(a.store.ListDeviceTokens(who.Identity), func(t auth.DeviceTokenInfo) bool { return t.ID == who.ID })
+	}
+	return slices.ContainsFunc(a.store.ListSessions(who.Identity), func(s auth.SessionInfo) bool { return s.ID == who.ID })
+}
+
 // The socket owns parent and cancels it when it closes.
 func (r *request) credentialContext(parent context.Context) context.Context {
 	a, who, paired := r.app, r.who, r.pairedBy
-	holds := func() bool {
-		if who == nil {
-			return paired != nil && a.browsers.StillPaired(*paired)
-		}
-		if who.Device {
-			return slices.ContainsFunc(a.store.ListDeviceTokens(who.Identity), func(t auth.DeviceTokenInfo) bool { return t.ID == who.ID })
-		}
-		return slices.ContainsFunc(a.store.ListSessions(who.Identity), func(s auth.SessionInfo) bool { return s.ID == who.ID })
-	}
 	ctx, cancel := context.WithCancel(parent)
 	changed := a.revoked.subscribe()
-	if !holds() {
+	if a.closing.Err() != nil || !a.holds(who, paired) {
 		cancel()
 		return ctx
 	}
@@ -56,11 +57,13 @@ func (r *request) credentialContext(parent context.Context) context.Context {
 			select {
 			case <-ctx.Done():
 				return
+			case <-a.closing.Done():
+				return
 			case <-changed:
 			case <-time.After(time.Minute):
 			}
 			changed = a.revoked.subscribe()
-			if !holds() {
+			if !a.holds(who, paired) {
 				return
 			}
 		}

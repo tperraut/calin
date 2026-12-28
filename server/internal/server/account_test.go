@@ -118,6 +118,7 @@ func TestTokenNames(t *testing.T) {
 	equal(t, w.Body.String(), `{"error":"this identity already has 100 device tokens"}`)
 }
 func TestRevokeDiskError(t *testing.T) {
+	logs := logged(t)
 	c := config(t, publicEnv())
 	a := open(t, c)
 	cookie := session(t, a, "alice@example.com")
@@ -134,6 +135,8 @@ func TestRevokeDiskError(t *testing.T) {
 	status(t, call(a, "GET", "/api/v1/me", "", "Authorization", "Bearer "+device.Token), 401)
 	out := call(a, "POST", "/auth/logout", "", "Cookie", cookie)
 	status(t, out, 500)
+	requireLog(t, logs, "ERROR", "a revocation is not on disk yet", "error=")
+	requireLog(t, logs, "ERROR", "a sign-out is not on disk yet", "error=")
 	equal(t, out.Header().Get("Set-Cookie"), a.cookies.ClearSession())
 	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
 	check(t, os.Rename(path, path+".failed"))

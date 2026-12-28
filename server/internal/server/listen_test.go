@@ -77,9 +77,17 @@ func TestPrivateListeners(t *testing.T) {
 	equal(t, len(before.Origins), 1)
 	equal(t, before.Origins[0], "http://"+private)
 	equal(t, before.Listeners[0], proto.PrivateListener{Address: private})
-	if _, err := Bind(free, a); err == nil || !strings.Contains(err.Error(), "private address") {
+	probe, err := net.Listen("tcp", free.String())
+	check(t, err)
+	mainAddr := probe.Addr().(*net.TCPAddr).AddrPort()
+	check(t, probe.Close())
+	if _, err := Bind(mainAddr, a); err == nil || !strings.Contains(err.Error(), "private address") {
 		t.Fatal("port conflict did not stop startup")
 	}
+	probe, err = net.Listen("tcp", mainAddr.String())
+	check(t, err)
+	check(t, probe.Close())
+	equal(t, status().Listeners[0].Listening, false)
 	check(t, ln.Close())
 	main, stop := startServer(t, a)
 	equal(t, endpoint, "http://"+main+apiRoot+"/mcp")
@@ -148,4 +156,22 @@ func TestShutdownFlush(t *testing.T) {
 	equal(t, last(), c.Clock.Now()-7)
 	stop()
 	equal(t, last(), c.Clock.Now())
+}
+
+func TestPublicMainAddress(t *testing.T) {
+	srv, err := Bind(netip.MustParseAddrPort("0.0.0.0:0"), open(t, config(t, nil)))
+	if srv != nil {
+		srv.main.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "loopback") {
+		t.Fatal("public main bind was not refused")
+	}
+}
+
+func TestUnavailableListenerStatus(t *testing.T) {
+	a := open(t, config(t, privateEnv()))
+	a.listeners[0].addr = netip.MustParseAddrPort("192.0.2.1:0")
+	_, stop := startServer(t, a)
+	defer stop()
+	equal(t, a.privateStatus().Listeners[0].Listening, false)
 }

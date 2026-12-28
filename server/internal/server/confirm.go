@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"strings"
 
 	"calin/internal/auth"
@@ -14,6 +15,7 @@ func refused(err error) response {
 	case auth.ErrExpired:
 		return failure(403, "the confirmation expired: click again")
 	case auth.ErrUnknown, auth.ErrOtherHolder, auth.ErrOtherAction:
+		slog.Warn("a confirmed action was refused", "refusal", err)
 		return failure(403, "this confirmation is not valid for this action")
 	case auth.ErrNotPaired:
 		return failure(403, "this browser is not paired with Calin: pair it in Settings, This browser")
@@ -32,6 +34,7 @@ func refused(err error) response {
 	case auth.ErrLocked:
 		return failure(409, "the file of paired browsers (browsers.json) could not be read: fix it, or delete it with the server stopped, then start the server")
 	}
+	slog.Error("a confirmation could not be made", "refusal", err)
 	return failure(500, "internal error")
 }
 
@@ -71,7 +74,7 @@ func (r *request) confirm() response {
 	}
 	data, err := proto.Marshal(action)
 	if err != nil {
-		return failure(500, "internal error")
+		return refused(err)
 	}
 	issued, err := r.app.confirmations.Issue(holder, string(data))
 	if err != nil {
@@ -87,7 +90,7 @@ func (r *request) redeem(action proto.ConfirmAction) response {
 	}
 	data, err := proto.Marshal(action)
 	if err != nil {
-		return failure(500, "internal error")
+		return refused(err)
 	}
 	token := r.Header.Get(proto.ConfirmHeader)
 	if len(r.Header.Values(proto.ConfirmHeader)) == 0 || headerASCII(token) != token {
@@ -134,11 +137,13 @@ func (r *request) pairBrowser() response {
 	if r.through == nil {
 		secret, err = a.browsers.Pair(body.Code, agent)
 	} else {
-		if !r.peer().IsValid() {
+		client := r.client()
+		if !client.IsValid() {
 			return failure(500, "internal error")
 		}
-		attempt, limited := a.attempts.Begin(r.client())
+		attempt, limited := a.attempts.Begin(client)
 		if limited != nil {
+			slog.Warn("pairing attempts from one address are over the limit")
 			return failure(429, "too many pairing attempts from this address: try again in a few minutes")
 		}
 		secret, err = a.browsers.PairWithCode(body.Code, agent)
@@ -150,6 +155,7 @@ func (r *request) pairBrowser() response {
 		return refused(err)
 	}
 	r.out.Add("Set-Cookie", a.cookies.SetBrowser(secret, r.through != nil && r.through.IsHTTPS()))
+	slog.Info("a browser was paired")
 	return jsonResponse(201, &proto.BrowserKey{Key: secret.Key.Reveal()})
 }
 
@@ -188,8 +194,10 @@ func (r *request) revokeBrowser() response {
 	itself, err := r.app.browsers.Revoke(r.PathValue("id"), r.pairedBy)
 	if err == nil || err == auth.ErrNotSaved {
 		r.app.revoked.signal()
+		slog.Info("a paired browser was revoked")
 	}
 	if err == auth.ErrNotSaved {
+		slog.Error("a revoked browser is not out of browsers.json yet")
 		return failure(500, "revoked, but browsers.json could not be written: a restart of the server could bring it back")
 	}
 	if err != nil {
