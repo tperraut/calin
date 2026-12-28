@@ -144,7 +144,8 @@ func TestMixedAccess(t *testing.T) {
 }
 func TestGitDirectory(t *testing.T) {
 	w := setup(t)
-	for _, p := range []string{"api/.git/config", "api/.git/hooks/pre-commit", "api/sub/.git/config", "api/.GIT/config"} {
+	w.link(t, ".git", "api/alias")
+	for _, p := range []string{"api/alias/config", "api/.git/config", "api/.git/hooks/pre-commit", "api/sub/.git/config", "api/.GIT/config"} {
 		w.check(t, Ask, edits, true, p)
 		w.check(t, Ask, ask, true, p)
 		w.check(t, Allow, auto, true, p)
@@ -185,7 +186,8 @@ func TestOtherTools(t *testing.T) {
 func TestNestedRoots(t *testing.T) {
 	w := setup(t)
 	w.repos = append(w.repos, proto.SessionRepo{Path: w.root + "/api/vendor/lib", Mode: proto.RepoModeRead}, proto.SessionRepo{Path: w.root + "/docs/examples/app", Mode: proto.RepoModeWrite})
-	for path, want := range map[string]Place{"api/vendor/lib/x.rs": 3, "api/vendor/other.rs": 0, "docs/examples/app/main.rs": 4, "docs/examples/readme.md": 2, "api-old/x": Outside, "api/src/../../outside/x": Outside, "outside/../web/x": 1} {
+	w.repos[0], w.repos[3] = w.repos[3], w.repos[0]
+	for path, want := range map[string]Place{"api/vendor/lib/x.rs": 0, "api/vendor/other.rs": 3, "docs/examples/app/main.rs": 4, "docs/examples/readme.md": 2, "api-old/x": Outside, "api/src/../../outside/x": Outside, "outside/../web/x": 1} {
 		if got := w.place(w.files(true, path)).Places[0]; got != want {
 			t.Error(path, got)
 		}

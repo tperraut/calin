@@ -4,6 +4,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/git"
 	"calin/internal/workflow"
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -214,5 +215,15 @@ func TestOutsideLink(t *testing.T) {
 	initAt(t, home)
 	if _, e := os.Stat(home + "/real-scripts/link-claude.sh"); e != nil {
 		t.Fatal(e)
+	}
+}
+func TestInitAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	dir := t.TempDir() + "/home"
+	r, err := Init(ctx, dir, nil)
+	must(t, err)
+	if !r.Initialized || !holdsGit(dir) || len(r.Created) != len(homeFiles) {
+		t.Fatal(r)
 	}
 }

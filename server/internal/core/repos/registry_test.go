@@ -466,3 +466,69 @@ func TestCloning(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestRegistrySaveRollback(t *testing.T) {
+	m := setup(t)
+	a := m.register(repo(t, m.code+"/a"), "")
+	b := repo(t, m.code+"/b")
+	must(t, os.Mkdir(m.path+".tmp", 0700))
+	write(t, m.path+".tmp/keep", "")
+	if _, err := m.Register(t.Context(), b, ""); !core.IsKind(err, core.IO) {
+		t.Fatal(err)
+	}
+	m.names("a")
+	if err := m.remove(a.ID); !core.IsKind(err, core.IO) {
+		t.Fatal(err)
+	}
+	m.names("a")
+}
+func TestHomeRegisteredFirst(t *testing.T) {
+	m := setup(t)
+	home := m.register(m.home, "")
+	m.declare("repos: {}")
+	must(t, m.remove(home.ID))
+	m.names("home")
+	m.Registry = Load(m.path)
+	if got := m.refresh()[0]; !got.Home || got.ID != home.ID {
+		t.Fatal(got)
+	}
+}
+func TestDoubleRelease(t *testing.T) {
+	m := setup(t)
+	id := m.register(repo(t, m.code+"/a"), "").ID
+	first, e := m.Reserve([]string{id})
+	must(t, e)
+	second, e := m.Reserve([]string{id})
+	must(t, e)
+	first()
+	first()
+	if err := m.remove(id); !core.IsKind(err, core.Conflict) {
+		t.Fatal(err)
+	}
+	second()
+	must(t, m.remove(id))
+}
+func TestCancelledRefresh(t *testing.T) {
+	m := setup(t)
+	before := m.declare("repos: {a: {}}")
+	data := read(t, m.path)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := m.Refresh(ctx, proto.Settings{}); err != context.Canceled || !reflect.DeepEqual(before, m.List()) || data != read(t, m.path) {
+		t.Fatal(err, m.List())
+	}
+}
+func TestRefreshForgetsCloneProblem(t *testing.T) {
+	m := setup(t)
+	src := "repos: {api: {url: " + m.dir + "/missing}}"
+	id := m.declare(src)[1].ID
+	must(t, m.StartClone(t.Context(), id, m.cfg))
+	m.Wait()
+	if m.Get(id).Problem == nil {
+		t.Fatal("missing clone problem")
+	}
+	m.declare("repos: {}")
+	if v := m.declare(src)[1]; v.Problem != nil {
+		t.Fatal(*v.Problem)
+	}
+}

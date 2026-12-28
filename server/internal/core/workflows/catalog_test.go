@@ -225,3 +225,18 @@ func TestNoTwoListedWorkflowsEverShareAnId(t *testing.T) {
 		t.Fatal(w, e)
 	}
 }
+
+func TestCatalogCopies(t *testing.T) {
+	c, _ := catalog(t, "sample.yaml")
+	w, err := c.Resolve(new("sample"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Nodes[0].ID = "changed"
+	*w.Description = "changed"
+	*c.List()[1].BudgetUSD = 9
+	got, err := c.Resolve(new("sample"))
+	if err != nil || got.Nodes[0].ID != "start" || *got.Description != "The usual round." || *got.BudgetUSD != 2.5 {
+		t.Fatal(got, err)
+	}
+}

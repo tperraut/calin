@@ -137,3 +137,10 @@ func TestVersionDirectiveAndMergeSignAreRead(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestCommentAfterMapping(t *testing.T) {
+	f, err := Parse("repos:\r\n  café: {}# c\r\n  web: {setup: 'echo {}#'}# text\r\n")
+	if err != nil || len(f.Repos) != 2 || *f.Repos[1].Setup != "echo {}#" {
+		t.Fatal(f, err)
+	}
+}

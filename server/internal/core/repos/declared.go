@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -62,26 +63,38 @@ func ReadHomeFile(home string) (HomeFile, error) {
 
 func Parse(src string) (HomeFile, error) {
 	var file HomeFile
-	loader, err := yaml.NewLoader(strings.NewReader(src))
-	if err == nil {
+	if rest, ok := strings.CutPrefix(src, "%YAML 1.2"); ok {
+		src = "%YAML 1.1" + rest
+	}
+	for {
+		loader, err := yaml.NewLoader(strings.NewReader(src))
+		if err != nil {
+			return HomeFile{}, yamlProblem(err)
+		}
 		var doc yaml.Node
 		err = loader.Load(&doc)
 		if err == io.EOF {
 			return file, nil
 		}
+		if e, ok := errors.AsType[*yaml.LoadError](err); ok && e.Message == "found a comment without preceding whitespace" {
+			runes := []rune(src)
+			i := e.Mark.Index
+			if i > 0 && i < len(runes) && runes[i-1] == '}' && runes[i] == '#' {
+				src = string(runes[:i]) + " " + string(runes[i:])
+				continue
+			}
+		}
 		if err == nil {
 			err = file.read(doc.Content[0])
 		}
-		if err == nil {
-			if e := loader.Load(&doc); e != io.EOF {
-				err = fmt.Errorf("deserializing from YAML containing more than one document is not supported")
-			}
+		if err != nil {
+			return HomeFile{}, yamlProblem(err)
 		}
+		if loader.Load(&doc) != io.EOF {
+			return HomeFile{}, fmt.Errorf("deserializing from YAML containing more than one document is not supported")
+		}
+		return file, nil
 	}
-	if err != nil {
-		return HomeFile{}, yamlProblem(err)
-	}
-	return file, nil
 }
 func deref(n *yaml.Node) *yaml.Node {
 	if n.Kind == yaml.AliasNode {
@@ -208,7 +221,7 @@ func checkString(n *yaml.Node) bool {
 		return false
 	}
 	switch n.Tag {
-	case "!!str", "!!timestamp":
+	case "!!str", "!!timestamp", "!!merge":
 		return true
 	case "!!int":
 		s := strings.TrimLeft(n.Value, "-+")

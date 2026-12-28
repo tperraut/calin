@@ -247,3 +247,19 @@ func TestPreferences(t *testing.T) {
 		t.Fatal(e, got)
 	}
 }
+
+func TestSettingsCopies(t *testing.T) {
+	s := Load(core.NewHome(t.TempDir()))
+	dir := t.TempDir()
+	input := proto.Settings{ScanRoots: []string{dir}}
+	saved, err := s.Replace(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.ScanRoots[0] = "input"
+	saved.ScanRoots[0] = "saved"
+	s.Get().ScanRoots[0] = "get"
+	if got := s.Get().ScanRoots[0]; got != dir {
+		t.Fatal(got)
+	}
+}
