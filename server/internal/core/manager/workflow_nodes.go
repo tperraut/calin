@@ -268,24 +268,39 @@ func (d *driver) beginCommit(node *workflow.Commit) error {
 	}
 	limit := d.m.config.CommitTimeout
 	d.workflow.run.waits = commitWait{node.Node}
-	d.workflow.run.work = startJob(d.m.background, func(stop context.Context, report func(worked) bool) {
+	var made []string
+	d.workflow.run.work = startJob(d.m.background, func(stop context.Context, _ func(worked) bool) error {
 		// Nothing stops halfway through a change of the user's repos.
 		kept := context.WithoutCancel(stop)
-		var made []string
 		for _, repo := range repos {
 			commit, err := git.CommitAll(kept, repo.Path, node.Message, limit)
 			if err != nil {
-				report(committed{failure: fmt.Sprintf("%s: %v", repo.Name, err)})
-				return
+				return commitFailure{repo.Name, err}
 			}
 			if commit != "" {
 				made = append(made, repo.Name)
 			}
 		}
-		report(committed{repos: made})
+		return nil
+	}, func(err error) worked {
+		if failed, ok := errors.AsType[commitFailure](err); ok {
+			return committed{failure: failed.Error()}
+		}
+		if err != nil {
+			return committed{failure: unexpectedEnd}
+		}
+		return committed{repos: made}
 	})
 	return nil
 }
+
+// commitFailure is a repo git could not commit in.
+type commitFailure struct {
+	repo string
+	err  error
+}
+
+func (f commitFailure) Error() string { return fmt.Sprintf("%s: %v", f.repo, f.err) }
 
 func (c committed) result(node string) *nodeDone {
 	switch {

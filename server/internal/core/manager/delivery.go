@@ -29,13 +29,13 @@ type delivered struct {
 	opened, changed bool
 }
 
-func (p shipPlan) run(stop context.Context, report func(shipStep) bool) {
+func (p shipPlan) run(stop context.Context, report func(shipStep) bool) error {
 	ctx := context.WithoutCancel(stop)
 	var sent []delivered
 	failed := false
 	for _, repo := range p.repos {
 		if stop.Err() != nil {
-			return
+			return nil
 		}
 		if repo.Mode != proto.RepoModeWrite || repo.Branch == nil || repo.BaseRef == nil {
 			continue
@@ -44,24 +44,25 @@ func (p shipPlan) run(stop context.Context, report func(shipStep) bool) {
 		if err != nil {
 			failed = true
 			if !report(shipFailure(repo.Name, err)) {
-				return
+				return nil
 			}
 			continue
 		}
 		if one == nil {
 			continue
 		}
-		if one.opened && !report(shipStep{&proto.EventPullRequestOpened{PullRequest: one.pull}}) {
-			return
+		if one.opened && !report(shipStep{body: &proto.EventPullRequestOpened{PullRequest: one.pull}}) {
+			return nil
 		}
 		p.known[repo.ID] = one.pull
 		sent = append(sent, *one)
 	}
 	if len(sent) == 0 && !failed {
-		report(shipStep{&proto.EventError{Message: "nothing to ship: no repository attached for writing differs from its base"}})
-		return
+		report(shipStep{body: &proto.EventError{Message: "nothing to ship: no repository attached for writing differs from its base"}})
+		return nil
 	}
 	p.linkAll(stop, sent, report)
+	return nil
 }
 
 func (p shipPlan) linkAll(stop context.Context, sent []delivered, report func(shipStep) bool) {
@@ -84,13 +85,13 @@ func (p shipPlan) describePull(ctx context.Context, one delivered, anyNew bool, 
 	}
 	if described || one.changed {
 		one.pull.UpdatedAt = nowMS()
-		return report(shipStep{&proto.EventPullRequestUpdated{PullRequest: one.pull}})
+		return report(shipStep{body: &proto.EventPullRequestUpdated{PullRequest: one.pull}})
 	}
 	return one.opened || report(shipStep{})
 }
 
 func shipFailure(repo string, err error) shipStep {
-	return shipStep{&proto.EventError{Message: fmt.Sprintf("could not ship %s: %v", repo, err)}}
+	return shipStep{body: &proto.EventError{Message: fmt.Sprintf("could not ship %s: %v", repo, err)}}
 }
 
 func (p shipPlan) link(ctx context.Context, one delivered, anyNew bool) (bool, error) {

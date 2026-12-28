@@ -26,6 +26,9 @@ type (
 	checksDone   struct{ done *nodeDone }
 )
 
+// unexpectedEnd is why a node fails whose work died.
+const unexpectedEnd = "the work ended unexpectedly"
+
 // committed names the repos a commit was made in, or says why one failed.
 type committed struct {
 	repos   []string
@@ -38,18 +41,8 @@ func (checksDone) worked()   {}
 func (committed) worked()    {}
 
 // onWorked records a step of the active node's background work.
-func (d *driver) onWorked(step worked, open bool) error {
+func (d *driver) onWorked(step worked) error {
 	run := d.workflow.run
-	if !open {
-		// It ended without its last word: it died, and its node fails.
-		run.work = nil
-		port := "failed"
-		if _, isCheck := run.waits.(checkWait); isCheck {
-			port = "fail"
-		}
-		run.done = nodeLeft(run.waits.nodeID(), port, "the work ended unexpectedly")
-		return nil
-	}
 	switch step := step.(type) {
 	case checkStarted, checkEnded:
 		return d.checkStep(step, run.nodeEvent)
@@ -90,8 +83,13 @@ func (d *driver) drainCheck(run *run) error {
 		if !found {
 			return nil
 		}
-		if err := d.checkStep(step, run.nodeEvent); err != nil {
-			return err
+		switch step.(type) {
+		case checksDone, committed:
+			return nil
+		case checkStarted, checkEnded:
+			if err := d.checkStep(step, run.nodeEvent); err != nil {
+				return err
+			}
 		}
 	}
 }
@@ -130,7 +128,7 @@ func (d *driver) beginCheck(node *workflow.RunCheck) error {
 		plan.session = d.m.store.Home().SessionDir(d.id)
 	}
 	run.waits = checkWait{node.Node}
-	run.work = startJob(d.m.background, plan.run)
+	run.work = startJob(d.m.background, plan.run, plan.ended)
 	return nil
 }
 
@@ -183,11 +181,21 @@ type checkPlan struct {
 	limit time.Duration
 	// session is the folder that keeps long outputs; empty when none does.
 	session string
+	// done is how the node ends, once the commands ran.
+	done *nodeDone
+}
+
+// ended is the last word of the work: without a result the node fails.
+func (p *checkPlan) ended(err error) worked {
+	if err != nil {
+		return checksDone{nodeLeft(p.node, "fail", unexpectedEnd)}
+	}
+	return checksDone{p.done}
 }
 
 // run runs the commands and reports each step. It ends at the first command that fails; the node's
 // `output` is the last command's (workflows spec, section 3).
-func (p *checkPlan) run(stop context.Context, report func(worked) bool) {
+func (p *checkPlan) run(stop context.Context, report func(worked) bool) error {
 	deadline := time.Now().Add(p.limit)
 	differs := map[string]bool{}
 	var last *checked
@@ -201,19 +209,20 @@ func (p *checkPlan) run(stop context.Context, report func(worked) bool) {
 				continue
 			}
 		}
-		if stop.Err() != nil {
-			return
+		if err := stop.Err(); err != nil {
+			return err
 		}
 		last = p.check(stop, &job, time.Until(deadline), report)
 		if last == nil {
-			return
+			return errUnfinished
 		}
 		ran++
 		if last.failure != "" {
 			break
 		}
 	}
-	report(checksDone{last.result(p.node, ran)})
+	p.done = last.result(p.node, ran)
+	return nil
 }
 
 // differs is true when the repo of the job differs from its base. One git cannot answer for is

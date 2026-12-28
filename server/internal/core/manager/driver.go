@@ -282,12 +282,12 @@ func (d *driver) step() bool {
 		return d.goesOn(d.onGranted(), "could not start the session from the queue")
 	case <-d.unheededInterrupt():
 		return d.goesOn(d.restartUnheeding(), "could not restart an agent that ignored an interrupt")
-	case step, open := <-d.shipping.ship.out():
-		return d.goesOn(d.onShipped(step, open), "could not record a step of the ship")
+	case step := <-d.shipping.ship.out():
+		return d.goesOn(d.onShipped(step), "could not record a step of the ship")
 	case observed := <-d.shipping.poll.out():
 		return d.goesOn(d.onPolled(observed), "could not record the pull requests")
-	case step, open := <-d.workflow.out():
-		return d.goesOn(d.onWorked(step, open), "could not record a step of the workflow")
+	case step := <-d.workflow.out():
+		return d.goesOn(d.onWorked(step), "could not record a step of the workflow")
 	}
 }
 

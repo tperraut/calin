@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"calin/internal/core"
@@ -78,7 +79,7 @@ func (d *driver) startShip(title, body *string, draft bool) {
 		plan.known[pull.SessionRepoID] = pull
 	}
 	d.shipping.delivered = false
-	d.shipping.ship = startJob(d.m.background, plan.run)
+	d.shipping.ship = startJob(d.m.background, plan.run, shipOver)
 }
 
 func (d *driver) stopShipping() error {
@@ -97,15 +98,15 @@ func (d *driver) stopShipping() error {
 		if !ok {
 			return nil
 		}
-		if err := d.recordShipped(step); err != nil {
+		if err := d.recordShipped(step); err != nil || step.over {
 			return err
 		}
 	}
 }
 
-func (d *driver) onShipped(step shipStep, open bool) error {
-	if open {
-		return d.recordShipped(step)
+func (d *driver) onShipped(step shipStep) error {
+	if err := d.recordShipped(step); err != nil || !step.over {
+		return err
 	}
 	d.shipping.ship.leave()
 	d.shipping.ship = nil
@@ -123,12 +124,21 @@ func (d *driver) onShipped(step shipStep, open bool) error {
 	return d.runPending()
 }
 
+// shipStep is what a ship did, over with its last one.
 type shipStep struct {
 	body proto.EventBody
+	over bool
+}
+
+func shipOver(err error) shipStep {
+	if err != nil {
+		return shipStep{&proto.EventError{Message: fmt.Sprintf("could not ship: %v", err)}, true}
+	}
+	return shipStep{over: true}
 }
 
 func (d *driver) recordShipped(step shipStep) error {
-	if _, failed := step.body.(*proto.EventError); !failed {
+	if _, failed := step.body.(*proto.EventError); !failed && !step.over {
 		d.shipping.delivered = true
 	}
 	if step.body == nil {

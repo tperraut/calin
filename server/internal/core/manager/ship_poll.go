@@ -92,11 +92,11 @@ func (d *driver) beginPoll() (*reply[struct{}], error) {
 	waiting := newReply[struct{}]()
 	s.waiting = waiting
 	github, id := d.m.github, d.id
-	s.poll = startJob(d.m.background, func(ctx context.Context, report func([]proto.PullRequest) bool) {
-		var observed []proto.PullRequest
+	var observed []proto.PullRequest
+	s.poll = startJob(d.m.background, func(ctx context.Context, _ func([]proto.PullRequest) bool) error {
 		for _, t := range targets {
-			if ctx.Err() != nil {
-				return
+			if err := ctx.Err(); err != nil {
+				return err
 			}
 			info, err := github.View(ctx, t.repo.Path, t.number)
 			if err != nil {
@@ -105,8 +105,8 @@ func (d *driver) beginPoll() (*reply[struct{}], error) {
 			}
 			observed = append(observed, onGitHub(t.repo.ID, info))
 		}
-		report(observed)
-	})
+		return nil
+	}, func(error) []proto.PullRequest { return observed })
 	return waiting, nil
 }
 
