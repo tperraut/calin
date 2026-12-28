@@ -24,7 +24,7 @@ func idlePolicy(configured *IdleHandoff, mode *proto.IdleMode) *IdleHandoff {
 	if *mode == proto.IdleModeOff {
 		return nil
 	}
-	policy := defaultIdleHandoff()
+	policy := DefaultIdleHandoff()
 	if configured != nil {
 		policy = *configured
 	}

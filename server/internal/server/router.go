@@ -59,7 +59,7 @@ type App struct {
 	routes        []route
 	confirmations *auth.Confirmations
 	attempts      *auth.FailureLimiter
-	assets        fs.FS
+	web           webApp
 	health        func(context.Context) proto.Health
 	version       string
 	manager       *manager.Manager
@@ -87,7 +87,7 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, version: c.Version, manager: c.Manager, shell: c.Shell}
+	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, version: c.Version, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
 	a.decided = func(decision) {}
 	if mode.Private != nil {
@@ -103,12 +103,18 @@ func New(c Config) (*App, error) {
 	a.attempts = auth.NewFailureLimiter(c.Clock)
 	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
 		a.cookies.Suffix = "_go"
+		a.web.name = goAppName
 	}
 	if a.public == nil {
 		var report auth.BrowsersLoaded
 		a.browsers, report = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
-		if report.File == auth.Corrupt {
+		switch report.File {
+		case auth.Corrupt:
 			slog.Warn("browsers.json could not be read: browser pairing is locked")
+		case auth.Missing:
+			slog.Info("no browser is paired yet: the first to open Calin pairs")
+		case auth.Loaded:
+			slog.Info("paired browsers read", "browsers", report.Browsers)
 		}
 	} else if err := a.openPublic(c); err != nil {
 		return nil, err
@@ -259,7 +265,7 @@ func (r *request) dispatch(path string, privateListener bool) response {
 		if r.out.Get("Allow") != "" {
 			return failure(405, "this route does not support that method")
 		}
-		return fallback(r.app.assets, r.out, r.Method, path)
+		return r.app.web.fallback(r.out, r.Method, path)
 	}
 	if refusal := r.authorize(row.access, privateListener); refusal.code != 0 {
 		return refusal

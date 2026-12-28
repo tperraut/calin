@@ -27,15 +27,17 @@ const (
 type instance struct {
 	bind string
 	home func(*string) (core.Home, error)
+	// besideRust: another server acts on the same home repo.
+	besideRust bool
 }
 
 // Spec docs/specs/2026-12-28-go-server.md, section 3.
 func instanceDefaults() (instance, error) {
 	switch value := os.Getenv(envInstance); value {
 	case "":
-		return instance{"127.0.0.1:4680", core.ResolveHome}, nil
+		return instance{bind: "127.0.0.1:4680", home: core.ResolveHome}, nil
 	case "go":
-		return instance{"127.0.0.1:4690", core.ResolveGoHome}, nil
+		return instance{bind: "127.0.0.1:4690", home: core.ResolveGoHome, besideRust: true}, nil
 	default:
 		return instance{}, fmt.Errorf("%s must be go or not set, not %q", envInstance, value)
 	}
@@ -69,6 +71,7 @@ type config struct {
 	ghBin       string // empty: gh
 	shortResume bool   // a dry run whose mock limit resets in milliseconds waits a second after it
 	gcloudBin   string // empty: gcloud
+	homePullOff bool   // unless the settings turn it on
 }
 
 type handoff struct {
@@ -76,7 +79,7 @@ type handoff struct {
 	atOnce      bool // after no idle time and from one token on
 }
 
-func serve(ctx context.Context, inv invocation, defaults instance, _ io.Writer) error {
+func serve(ctx context.Context, inv invocation, defaults instance, stdout io.Writer) error {
 	cfg, err := readSettings(inv, defaults)
 	if err != nil {
 		return err
@@ -84,7 +87,7 @@ func serve(ctx context.Context, inv invocation, defaults instance, _ io.Writer) 
 	announceMode(cfg)
 	ctx, stop := untilStopped(ctx)
 	defer stop()
-	return run(ctx, cfg)
+	return run(ctx, cfg, stdout)
 }
 
 func readSettings(inv invocation, defaults instance) (config, error) {
@@ -118,6 +121,7 @@ func readSettings(inv invocation, defaults instance) (config, error) {
 		ghBin:       os.Getenv("CALIN_GH_BIN"),
 		shortResume: os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
 		gcloudBin:   os.Getenv("CALIN_GCLOUD_BIN"),
+		homePullOff: defaults.besideRust,
 	}, nil
 }
 

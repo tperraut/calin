@@ -210,17 +210,6 @@ func TestTheIdleHandoff(t *testing.T) {
 	}
 }
 
-func TestServeStopsAtTheAssemblyAndCreatesNothing(t *testing.T) {
-	user := environment(t, "CALIN_INSTANCE=go", "CALIN_DRY_RUN=1")
-	before := tree(t, user)
-	got := binary(t, user, []string{"CALIN_INSTANCE=go", "CALIN_DRY_RUN=1"}, "serve", "--bind", "127.0.0.1:0")
-	if got.code != 1 || got.stdout != "" {
-		t.Errorf("%+v", got)
-	}
-	contains(t, got.stderr, "Error: the server is not assembled yet\n")
-	unchanged(t, user, before)
-}
-
 // The start-up checks of tests/startup.rs that need no listening server.
 func TestAConfigurationErrorPrintsEveryProblemAndNothingListens(t *testing.T) {
 	user := environment(t)

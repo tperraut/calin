@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"calin/internal/testkit"
 )
 
 const asBinary = "CALIN_TEST_AS_BINARY"
@@ -18,14 +20,14 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
-	os.Exit(m.Run())
+	testkit.Main(m)
 }
 
 // environment leaves the test with a fake home folder and only the CALIN_ variables it names.
 func environment(t *testing.T, vars ...string) (home string) {
 	t.Helper()
 	for _, pair := range os.Environ() {
-		if name, _, _ := strings.Cut(pair, "="); strings.HasPrefix(name, "CALIN_") {
+		if name, _, _ := strings.Cut(pair, "="); strings.HasPrefix(name, "CALIN_") && name != testkit.Marker {
 			t.Setenv(name, "")
 			os.Unsetenv(name)
 		}
@@ -51,17 +53,28 @@ func command(t *testing.T, args ...string) outcome {
 	return outcome{code, stdout.String(), stderr.String()}
 }
 
-// binary runs this test binary as `calin`, with the fake home and nothing else of the machine.
-func binary(t *testing.T, home string, vars []string, args ...string) outcome {
+// asCalin is this test binary as `calin`, with the fake home and nothing else of the machine.
+func asCalin(t *testing.T, home string, vars []string, args ...string) *exec.Cmd {
 	t.Helper()
 	self, err := os.Executable()
 	must(t, err)
 	cmd := exec.CommandContext(t.Context(), self, args...)
-	cmd.Env = append([]string{asBinary + "=1", "PATH=" + os.Getenv("PATH"), "HOME=" + home}, vars...)
+	cmd.Env = []string{asBinary + "=1", "HOME=" + home}
+	for _, name := range []string{"PATH", "TMPDIR", testkit.Marker} {
+		cmd.Env = append(cmd.Env, name+"="+os.Getenv(name))
+	}
+	cmd.Env = append(cmd.Env, vars...)
 	cmd.Dir = home
+	return cmd
+}
+
+// binary runs `calin` to its end.
+func binary(t *testing.T, home string, vars []string, args ...string) outcome {
+	t.Helper()
+	cmd := asCalin(t, home, vars, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
+	err := cmd.Run()
 	if _, exited := err.(*exec.ExitError); err != nil && !exited {
 		t.Fatal(err)
 	}

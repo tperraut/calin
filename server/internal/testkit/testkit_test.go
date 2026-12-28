@@ -54,7 +54,7 @@ func TestThisProcessIsAlive(t *testing.T) {
 func TestALeftGoroutineIsFound(t *testing.T) {
 	release := make(chan struct{})
 	go func() { <-release }()
-	left := strings.Join(leftAfter(0, os.Getenv(marker)), "\n")
+	left := strings.Join(leftAfter(0, os.Getenv(Marker)), "\n")
 	close(release)
 	if !strings.Contains(left, "TestALeftGoroutineIsFound") {
 		t.Errorf("not found in %q", left)
@@ -63,7 +63,7 @@ func TestALeftGoroutineIsFound(t *testing.T) {
 
 func TestALeftProcessIsFoundAlsoWhenItsParentIsGone(t *testing.T) {
 	child := start(t, "sleep", "30")
-	left := processes(os.Getenv(marker))
+	left := processes(os.Getenv(Marker))
 	stop(child)
 	if len(left) != 1 || !strings.Contains(left[0], "sleep") {
 		t.Errorf("a child: %q", left)
@@ -75,10 +75,10 @@ func TestALeftProcessIsFoundAlsoWhenItsParentIsGone(t *testing.T) {
 	if err := exec.Command("sh", "-c", "sleep 1 >/dev/null 2>&1 &").Run(); err != nil {
 		t.Fatal(err)
 	}
-	if left := processes(os.Getenv(marker)); len(left) != 1 || !strings.Contains(left[0], "sleep") {
+	if left := processes(os.Getenv(Marker)); len(left) != 1 || !strings.Contains(left[0], "sleep") {
 		t.Errorf("an orphan: %q", left)
 	}
-	for deadline := time.Now().Add(settle); len(processes(os.Getenv(marker))) > 0; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(settle); len(processes(os.Getenv(Marker))) > 0; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the orphan is still listed after it exited")
 		}
