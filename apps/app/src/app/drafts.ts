@@ -6,7 +6,8 @@ const SAVE_AFTER_MS = 300;
 
 /**
  * The text of an input that survives leaving and coming back (a draft, kept in the UI store
- * under `key`). Returns the text, its setter, and `clear` for once it was sent. When the key
+ * under `key`). Returns the text, its setter, `save` to store what was just typed without waiting,
+ * and `clear` for once it was sent. When the key
  * changes (another agent's box) the text becomes that key's draft. Never use it for a secret
  * or a one-line search or filter.
  */
@@ -38,6 +39,7 @@ export function createDraft(key: () => string) {
       clearTimeout(timer);
       timer = setTimeout(flush, SAVE_AFTER_MS);
     },
+    save: flush,
     clear: (): void => {
       setText("");
       clearTimeout(timer);
