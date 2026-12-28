@@ -37,7 +37,7 @@ import {
   sameLinks,
   type IssueLink,
 } from "./issueLink";
-import type { NewTaskOptions } from "./kept";
+import { chosenSince, type NewTaskOptions } from "./kept";
 import {
   currentPlanner,
   currentRole,
@@ -120,7 +120,6 @@ export function NewTaskPage() {
   const setText = draft.set;
   const options = () => ui.newTask().options;
   const choose = (patch: NewTaskOptions) => ui.setNewTaskOptions((now) => ({ ...now, ...patch }));
-  const resetOptions = () => ui.setNewTaskOptions(() => ({}));
   const autoResume = () => options().autoResume ?? true;
   const advisor = () => options().advisor ?? false;
   const [busy, setBusy] = createSignal(false);
@@ -138,7 +137,7 @@ export function NewTaskPage() {
     (filled) => {
       if (filled === undefined) return;
       setText(filled);
-      resetOptions();
+      ui.setNewTaskOptions(() => ({}));
       staging.discard();
       navigate(href({ view: "new" }), { replace: true });
     },
@@ -228,7 +227,7 @@ export function NewTaskPage() {
     setBusy(true);
     setFailure(undefined);
     // The user may leave and write the next task before this one has started.
-    ui.setDraft("new", text());
+    draft.save();
     const sent = { text: ui.draft("new"), options: options(), files: staging.items() };
     try {
       const detail = await api.createSession(
@@ -248,8 +247,9 @@ export function NewTaskPage() {
           advisor: advisor(),
         }),
       );
+      draft.save();
       if (ui.draft("new") === sent.text) draft.clear();
-      if (options() === sent.options) resetOptions();
+      ui.setNewTaskOptions((now) => chosenSince(sent.options, now));
       staging.clear(sent.files);
       // The Flow moves to the chat of the agent that is started as soon as it exists.
       markStarted(detail.session.id);

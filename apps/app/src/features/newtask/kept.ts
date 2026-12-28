@@ -22,6 +22,27 @@ export type NewTask = { options: NewTaskOptions; files: readonly KeptFile[] };
 
 export const EMPTY_NEW_TASK: NewTask = { options: {}, files: [] };
 
+const unlessSent = <T>(sent: T, now: T) => (now === sent ? undefined : now);
+
+/** What the user chose for the next task while the one started with `sent` was still starting. */
+export function chosenSince(sent: NewTaskOptions, now: NewTaskOptions): NewTaskOptions {
+  return {
+    role: unlessSent(sent.role, now.role),
+    planner: {
+      runner: unlessSent(sent.planner?.runner, now.planner?.runner),
+      model: unlessSent(sent.planner?.model, now.planner?.model),
+      effort: unlessSent(sent.planner?.effort, now.planner?.effort),
+    },
+    permission: unlessSent(sent.permission, now.permission),
+    autoResume: unlessSent(sent.autoResume, now.autoResume),
+    advisor: unlessSent(sent.advisor, now.advisor),
+    preferences: {
+      idle_handoff: unlessSent(sent.preferences?.idle_handoff, now.preferences?.idle_handoff),
+      check_output: unlessSent(sent.preferences?.check_output, now.preferences?.check_output),
+    },
+  };
+}
+
 const IDLE_MODES: readonly IdleMode[] = ["off", "observe", "ask", "fresh"];
 
 const recordOf = (value: unknown): Record<string, unknown> =>

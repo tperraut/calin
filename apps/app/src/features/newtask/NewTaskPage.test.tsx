@@ -297,6 +297,9 @@ describe("the new task page", () => {
         api: withRoles({ createSession, uploadAttachment: upload }),
       });
       await loaded(host);
+      pick(host, "Permissions", "Accept edits");
+      pick(host, "Model", "sonnet");
+      pick(host, "Idle conversations", "Observe");
       attach(host, "a.png");
       await until(() => host.textContent?.includes("2 KB") === true);
       type(box(host), "Task A");
@@ -305,15 +308,56 @@ describe("the new task page", () => {
       await go(host, "/new");
       await loaded(host);
       type(box(host), "Task B");
-      pick(host, "Permissions", "Ask");
+      pick(host, "Effort", "low");
+      pick(host, "Recoverable check output", "On");
+      tick(host, "Advisor for the main agent").click();
       attach(host, "b.png");
       await until(() => host.querySelector('[aria-label="Remove b.png"]') !== null);
       await settle();
       started();
       await settle();
       expect(data.ui.draft("new")).toBe("Task B");
-      expect(data.ui.newTask().options.permission).toBe("ask");
+      expect(data.ui.newTask().options).toEqual({
+        advisor: true,
+        planner: { effort: "low" },
+        preferences: { check_output: true },
+      });
       expect(data.ui.newTask().files.map((file) => file.attachment.name)).toEqual(["b.png"]);
+    });
+
+    it("keeps what is typed in the box while its task is starting", async () => {
+      let started!: () => void;
+      const createSession = () =>
+        new Promise<void>((resolve) => (started = resolve)).then(() =>
+          makeDetail(makeSession("s9", 1)),
+        );
+      const { host, data } = await mountApp("/new", { api: api({ createSession }) });
+      type(box(host), "Task A");
+      start(host).click();
+      type(box(host), "Task B");
+      started();
+      await until(() => window.location.pathname.startsWith("/tasks/"));
+      expect(data.ui.draft("new")).toBe("Task B");
+    });
+
+    it("sends what is picked after a kept tool is gone", async () => {
+      const first = await mountApp("/new", { api: withRoles() });
+      await loaded(first.host);
+      pick(first.host, "Tool", "Codex");
+      type(box(first.host), "Fix the build");
+      unmountAll();
+
+      const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("s9", 1))));
+      const listRunners = () => Promise.resolve([makeRunner("claude", ["opus", "sonnet"], true)]);
+      const back = await mountApp("/new", { api: withRoles({ listRunners, createSession }) });
+      await loaded(back.host);
+      pick(back.host, "Model", "sonnet");
+      pick(back.host, "Effort", "low");
+      start(back.host).click();
+      await until(() => createSession.mock.calls.length === 1);
+      expect(createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ runner: "claude", model: "sonnet", effort: "low" }),
+      );
     });
 
     it("does not send a file that expired while the page was open", async () => {

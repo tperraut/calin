@@ -103,13 +103,12 @@ export function currentPlanner(
   role: Role | undefined,
   chosen: PlannerChoice = {},
 ): Planner {
-  const { runner: id, model, effort } = chosen;
-  const gone = id !== undefined && !runners.some((one) => one.id === id);
-  if (gone) return firstPlanner(runners, settings, role);
+  const { model, effort } = chosen;
+  const kept = runners.find((one) => one.id === chosen.runner);
   const first =
-    id === undefined
+    kept === undefined
       ? firstPlanner(runners, settings, role)
-      : withRunner(runners, settings, id, role);
+      : withRunner(runners, settings, kept.id, role);
   const listed = runners.find((one) => one.id === first.runner)?.models ?? [];
   const known = model === TOOL_DEFAULT || listed.some((one) => one.id === model);
   return {
