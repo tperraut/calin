@@ -142,7 +142,9 @@ func (m *Manager) fireAlone(ctx context.Context, id string, why firing) (automat
 			run.SessionID = &created.Session.ID
 		}
 	}
-	return run, m.keepRun(id, run, why)
+	// As it was when it fired: an edit since then does not give it a second run.
+	usedUp := stored.Once && isSchedule(stored.Trigger) && !why.manual && run.Outcome == proto.AutomationOutcomeStarted
+	return run, m.keepRun(id, run, why.item, usedUp)
 }
 
 // activeSession is the automation's session that is still at work, if there is one. An imported one
@@ -200,13 +202,13 @@ func (m *Manager) startAutomated(ctx context.Context, stored *automations.Stored
 // keepRun keeps the run, and the item it fired for as seen. A `once` automation whose schedule
 // started a session is switched off, with no reason. Deleted meanwhile: its session still runs, and
 // nothing is kept.
-func (m *Manager) keepRun(id string, run automations.StoredRun, why firing) error {
+func (m *Manager) keepRun(id string, run automations.StoredRun, item *githubItem, usedUp bool) error {
 	err := m.changeAutomation(id, func(stored *automations.Stored) {
 		stored.Record(run)
-		if why.item != nil && run.Outcome != proto.AutomationOutcomeSkipped {
-			stored.Seen = append(stored.Seen, why.item.number)
+		if item != nil && run.Outcome != proto.AutomationOutcomeSkipped {
+			stored.Seen = append(stored.Seen, item.number)
 		}
-		if stored.Once && isSchedule(stored.Trigger) && !why.manual && run.Outcome == proto.AutomationOutcomeStarted {
+		if usedUp {
 			stored.Enabled = false
 		}
 	})

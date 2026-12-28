@@ -917,7 +917,7 @@ func TestASessionThatFailsBeforeItsRunIsKeptCounts(t *testing.T) {
 	for _, id := range failed {
 		check(t, a.m.keepRun(flaky.ID, automations.StoredRun{
 			ID: id, At: autoT0, Outcome: proto.AutomationOutcomeStarted, SessionID: &id,
-		}, firing{cause: causeSchedule}))
+		}, nil, false))
 	}
 	release()
 	eventually(t, "it is off", func() bool { return !a.automation(flaky.ID).Enabled })
@@ -1085,4 +1085,28 @@ func TestAnAutomationDoesNotFireOnceTheServerEnds(t *testing.T) {
 	_, err := a.runNow(daily.ID, 0)
 	equal(t, errors.Is(err, context.Canceled), true)
 	a.wantRuns(daily.ID)
+}
+
+func TestAOnceAutomationEditedWhileItFiresFiredForGood(t *testing.T) {
+	a := newAutomated(t)
+	wanted := automation(schedule("* * * * *"), "Tidy up", true)
+	wanted.Once = true
+	id := a.save(wanted).ID
+	a.m.drivers.mu.Lock()
+	tick := async(func() error {
+		a.clock.Set(autoT0 + minuteMS)
+		a.m.automationsTick(a.ctx)
+		return nil
+	})
+	func() {
+		defer a.m.drivers.mu.Unlock()
+		eventually(t, "its session", func() bool {
+			sessions, err := a.m.store.Sessions(a.ctx)
+			return err == nil && len(sessions) == 1
+		})
+		wanted.Once = false
+		a.change(id, wanted)
+	}()
+	check(t, finish(t, tick))
+	equal(t, a.automation(id).Enabled, false)
 }

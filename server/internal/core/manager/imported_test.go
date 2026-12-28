@@ -353,3 +353,25 @@ func TestTheChangesOfAnImportedTaskAreThoseOfItsBranchAndNeverItsUncommittedWork
 	check(t, f.m.RemoveRepo(f.ctx, api.ID))
 	wantCommitted()
 }
+
+func TestAnAgentIsRefusedEditsInTheWorktreeOfAnImportedTask(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	for _, mode := range []proto.PermissionMode{proto.PermissionModeAcceptEdits, proto.PermissionModeAutonomous} {
+		wanted := requestIn(mode, "mine", "puppet")
+		wanted.Repos = []proto.AttachRepoRequest{attachIn(api, proto.RepoModeLive)}
+		f.create(wanted)
+		agent := f.agent()
+		edit := func(path string) agents.Decision {
+			ask := askFor("ask "+path, "")
+			ask.Request.ItemID = nil
+			ask.Access = agents.ToolAccess{Kind: agents.Files, Paths: []string{path}, Write: true}
+			agent.emit(t, ask)
+			return agent.input(t).(agents.Decision)
+		}
+		equal(t, edit(filepath.Join(api.Path, "README.md")).Decision, proto.PermissionDecisionAllow)
+		path := filepath.Join(held.Path, "README.md")
+		no := edit(path)
+		equal(t, no.Decision, proto.PermissionDecisionDeny)
+		equal(t, *no.Message, path+" is in the worktree of a task imported from the Rust server")
+	}
+}
