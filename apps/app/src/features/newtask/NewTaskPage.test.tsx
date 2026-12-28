@@ -1,4 +1,4 @@
-import { claude, claudeLabels } from "../../test/runners";
+import { claude, claudeFolded, claudeShown } from "../../test/runners";
 import type { Api } from "@calin/client/api/http";
 import { HttpError } from "@calin/client/api/http";
 import type { IssueDetail } from "@calin/client/gen/IssueDetail";
@@ -277,28 +277,42 @@ describe("the new task page", () => {
     const withCatalog = (patch: Partial<Api> = {}) =>
       api({ listRunners: () => Promise.resolve([claude]), ...patch });
     const models = (host: HTMLElement) =>
-      [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("button")].map(
+      [...find(host, '[role="group"][aria-label="Model"]').querySelectorAll("[aria-pressed]")].map(
         (button) => button.textContent,
       );
-    it("shows Default followed by every model in catalog order", async () => {
+    const fold = (host: HTMLElement) =>
+      [...host.querySelectorAll("button")].find((button) =>
+        button.textContent?.endsWith(" more"),
+      ) as HTMLButtonElement;
+
+    it("shows the newest model of each family and folds the rest behind a button", async () => {
       const { host } = await mountApp("/new", { api: withCatalog() });
       await until(() => choice(host, "Model", "Opus 5.6") !== undefined);
-      expect(models(host)).toEqual(["Default", ...claudeLabels]);
+      expect(models(host)).toEqual(["Default", ...claudeShown]);
+      expect(fold(host).textContent).toBe("2 more");
+      expect(fold(host).getAttribute("aria-expanded")).toBe("false");
+      fold(host).click();
+      flush();
+      expect(models(host)).toEqual(["Default", ...claudeShown, ...claudeFolded]);
+      expect(fold(host).getAttribute("aria-expanded")).toBe("true");
     });
 
-    it("selects the saved model without moving it", async () => {
+    it("keeps the saved model in view when it is a folded one", async () => {
       const getSettings = () =>
         Promise.resolve(makeSettings({ default_models: { claude: "claude-opus-4-8" } }));
       const { host } = await mountApp("/new", { api: withCatalog({ getSettings }) });
       await until(() => choice(host, "Model", "Opus 4.8") !== undefined);
-      expect(models(host)).toEqual(["Default", ...claudeLabels]);
+      expect(models(host)).toEqual(["Default", ...claudeShown, "Opus 4.8"]);
       expect(choice(host, "Model", "Opus 4.8").getAttribute("aria-pressed")).toBe("true");
+      expect(fold(host).textContent).toBe("1 more");
     });
 
-    it("starts the task on the pinned model", async () => {
+    it("starts the task on a model picked from the fold", async () => {
       const createSession = vi.fn(() => Promise.resolve(makeDetail(makeSession("new1", 1))));
       const { host } = await mountApp("/new", { api: withCatalog({ createSession }) });
-      await until(() => choice(host, "Model", "claude-opus-5-6") !== undefined);
+      await until(() => fold(host) !== undefined);
+      fold(host).click();
+      flush();
       choice(host, "Model", "claude-opus-5-6").click();
       flush();
       type(box(host), "Fix the build");

@@ -2,8 +2,10 @@
 // a titled bar, a field with its name on the left, and a row of choices as buttons. Phone first:
 // a field stacks its name above its control; from the desk it puts them side by side.
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
+import { ariaBool } from "./aria";
 import { Button } from "./Button";
+import { FoldArrow } from "./Section";
 
 /** A page that fills the whole centre, at any window size: its title (the phone's top bar names the page, so only the desk shows it) and a line under it. */
 export function Page(props: {
@@ -60,7 +62,13 @@ export function Field(props: { label: string; hint?: string; children: JSX.Eleme
   );
 }
 
-type ChoiceOption<T extends string> = { value: T; label: string; disabled?: boolean };
+type ChoiceOption<T extends string> = {
+  value: T;
+  label: string;
+  disabled?: boolean;
+  /** Waits behind an "N more" button, unless it is the chosen one. */
+  folded?: boolean;
+};
 
 export function Choice<T extends string>(props: {
   label: string;
@@ -72,26 +80,47 @@ export function Choice<T extends string>(props: {
   wrap?: boolean;
   size?: "normal" | "small";
 }) {
+  const inView = () => props.options.filter((option) => option.folded !== true);
+  const folded = () => props.options.filter((option) => option.folded === true);
+  const hideable = () => folded().filter((option) => option.value !== props.value);
+  const [opened, setOpened] = createSignal<string>();
+  const foldKey = () => JSON.stringify(folded().map((option) => option.value));
+  const open = () => opened() === foldKey();
+  const buttons = (options: () => readonly ChoiceOption<T>[]) => (
+    <For each={options()} keyed={(option) => option.value}>
+      {(option) => (
+        <Button
+          radio={props.radio}
+          wrap={props.wrap}
+          size={props.size}
+          selected={props.value === option().value}
+          disabled={option().disabled}
+          onClick={() => props.onChange(option().value)}
+        >
+          {option().label}
+        </Button>
+      )}
+    </For>
+  );
   return (
     <div
       role={props.radio === true ? "radiogroup" : "group"}
       aria-label={props.label}
       class="flex flex-wrap gap-2"
     >
-      <For each={props.options} keyed={(option) => option.value}>
-        {(option) => (
-          <Button
-            radio={props.radio}
-            wrap={props.wrap}
-            size={props.size}
-            selected={props.value === option().value}
-            disabled={option().disabled}
-            onClick={() => props.onChange(option().value)}
-          >
-            {option().label}
-          </Button>
-        )}
-      </For>
+      {buttons(inView)}
+      <Show when={hideable().length > 0}>
+        <button
+          type="button"
+          aria-expanded={ariaBool(open())}
+          onClick={() => setOpened(open() ? undefined : foldKey())}
+          class="inline-flex min-h-11 items-center gap-1 px-2 text-small text-muted hover:text-text desk:min-h-0"
+        >
+          {`${hideable().length} more`}
+          <FoldArrow open={open()} />
+        </button>
+      </Show>
+      {buttons(() => folded().filter((option) => open() || option.value === props.value))}
     </div>
   );
 }

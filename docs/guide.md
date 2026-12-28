@@ -391,10 +391,18 @@ CI session and a session started through the API without a mode get it too; an a
 the mode saved with it, and a child session the mode of its parent.
 
 **Runner** offers the runners whose CLI is installed and not signed out. **Model** offers
-"Default" for the runner's own choice, followed by every model in the runner's catalog order.
-If the runner lists both an alias and a specific version, you can choose either. The chat
-model menu and the lists in Settings follow the same order. Calin asks each CLI at most once
-a minute and keeps the last list if the request fails.
+"Default" for the runner's own choice, then the newest model of each family, strongest family
+first. Calin holds no list of models: the family and the version come from the name the runner
+gives ("Opus 5.6" is version 5.6 of Opus), and the strongest family is the one whose newest version
+has the highest output price in the public catalog (see [Usage and plan limits](#usage-and-plan-limits)).
+So a new version takes its family's place at once, and a new family takes its own place once the
+catalog has its price; until then it follows the priced families, in the runner's order, as every
+family does when there is no price at all. Models with no version in their name come last. An
+"N more" button shows the rest: the older versions, and the exact ID of a version already in view
+(`claude-opus-5-6` beside Opus 5.6). A chosen model always stays in view. The choices in Settings, in a scheduled task and when resuming
+on another runner work the same way; the chat model menu and the fallback agents to add list
+everything in that order. Calin asks each CLI at most once a minute and keeps the last list if the
+request fails.
 
 With a home repo set, the new-session form starts with the home repo selected, first, in `live`
 mode, so a session starts where you would start Claude by hand. Pick a different mode or primary
@@ -1274,8 +1282,9 @@ input, cached tokens and output. This shows what the tokens would cost at those 
 Your subscription and special pricing tiers may differ. Historical estimates can change as
 rates change. Other runners supply their own costs.
 
-When Codex is installed, the server fetches the public catalog at startup and daily, except in
-dry run. It sends no task data. A failed refresh keeps the last rates in memory until restart.
+When Codex or Claude Code is installed, the server fetches the public catalog at startup and
+daily, except in dry run. The prices of Claude models only order the model choices. The request
+sends no task data. A failed refresh keeps the last rates in memory until restart.
 When a price is missing, Flow shows tokens and Usage marks the cost unknown.
 
 Limits are not kept on disk: the server asks each

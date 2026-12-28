@@ -67,6 +67,74 @@ describe("Choice", () => {
     expect(opus?.getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(opus);
   });
+
+  describe("with folded options", () => {
+    const option = (value: string, folded = false) => ({ value, label: value, folded });
+    const labels = (host: HTMLElement) =>
+      [...find(host, '[role="group"]').querySelectorAll("button")].map((one) => one.textContent);
+    const button = (host: HTMLElement, name: string) => {
+      const found = [...host.querySelectorAll("button")].find((one) => one.textContent === name);
+      if (found === undefined) throw new Error(`no button ${name}`);
+      return found;
+    };
+    const press = (host: HTMLElement, name: string) => {
+      button(host, name).focus();
+      button(host, name).click();
+      flush();
+    };
+
+    it("reveals them right after the fold button, where Tab goes next", () => {
+      const host = mount(() => (
+        <Choice
+          label="Model"
+          value="opus"
+          onChange={() => {}}
+          options={[option("opus"), option("old", true), option("older", true)]}
+        />
+      ));
+      expect(labels(host)).toEqual(["opus", "2 more"]);
+      press(host, "2 more");
+      expect(labels(host)).toEqual(["opus", "2 more", "old", "older"]);
+      expect(document.activeElement).toBe(button(host, "2 more"));
+      expect(button(host, "2 more").getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("offers the fold only while it hides something, and keeps the focus on the pick", () => {
+      const [value, setValue] = createSignal("opus");
+      const host = mount(() => (
+        <Choice
+          label="Model"
+          value={value()}
+          onChange={setValue}
+          options={[option("opus"), option("old", true)]}
+        />
+      ));
+      press(host, "1 more");
+      const old = button(host, "old");
+      press(host, "old");
+      expect(labels(host)).toEqual(["opus", "old"]);
+      expect(document.activeElement).toBe(old);
+      press(host, "opus");
+      expect(labels(host)).toEqual(["opus", "1 more", "old"]);
+    });
+
+    it("starts folded again when other options take their place", () => {
+      const [family, setFamily] = createSignal("sol");
+      const host = mount(() => (
+        <Choice
+          label="Model"
+          value=""
+          onChange={() => {}}
+          options={[option(`${family()} 2`), option(`${family()} 1`, true)]}
+        />
+      ));
+      press(host, "1 more");
+      expect(labels(host)).toEqual(["sol 2", "1 more", "sol 1"]);
+      setFamily("luna");
+      flush();
+      expect(labels(host)).toEqual(["luna 2", "1 more"]);
+    });
+  });
 });
 
 describe("Choice as radios", () => {

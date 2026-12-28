@@ -18,6 +18,7 @@ import { CatalogFileDialog } from "./CatalogFileDialog";
 import { entryParam, parseEntryParam, SOURCES, type EntryId } from "./catalogEntry";
 import {
   effortChoicesWithDefault,
+  modelChoices,
   modelChoicesWithDefault,
   runnerChoices,
   runnerLabel,
@@ -109,7 +110,7 @@ function Fallback(props: { store: SettingsStore; runners: readonly RunnerInfo[] 
     props.runners
       .flatMap((runner) => [
         { runner: runner.id, model: null },
-        ...runner.models.map((one) => ({ runner: runner.id, model: one.id })),
+        ...modelChoices(runner).map((one) => ({ runner: runner.id, model: one.value })),
       ])
       .filter((pair) => !fallback().order.some((known) => samePair(known, pair)));
   return (
