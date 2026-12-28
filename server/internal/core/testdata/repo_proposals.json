@@ -1,0 +1,16 @@
+{
+  "proposals": [
+    {
+      "id": "a",
+      "repo_id": "r1",
+      "repo_name": "api",
+      "key": "checks",
+      "value": [
+        "make test && make build"
+      ],
+      "reason": "é",
+      "session_id": "s",
+      "proposed_at": 123
+    }
+  ]
+}
