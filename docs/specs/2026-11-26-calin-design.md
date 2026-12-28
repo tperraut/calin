@@ -302,6 +302,10 @@ interrupted turn included. It ends with the `item/completed` of its item, which 
 the process ends, in a later turn or between turns. The order of these notifications is in the
 0.179.0 fixtures. A command Codex asked about that was not allowed never ran, so it does not count.
 
+A thread that closes or is unloaded (`thread/closed`, `thread/status/changed` to `notLoaded`) ends
+its subagent and the commands it left. The lead's thread ends every subagent and command. No
+recording has either for the lead's thread.
+
 Each runner also says what its CLI offers: whether it is signed in (`claude auth status`,
 `codex login status`) and its models (Claude's `list_models` control request in headless mode
 with `--safe-mode`; Codex's `model/list` on an app-server). `GET /runners` serves that list,

@@ -322,6 +322,8 @@ Known gaps:
   with 0.179.0; whether older versions say it too was not observed.
 - An interrupt ends the lead's turn only: Codex goes on with its subagents and with the command
   the turn was waiting for, and Calin shows them until they end.
+- When the lead's Codex thread closes, its subagents and commands end in Calin. A turn it was in
+  does not: it needs an interrupt. No recording has that notification for the lead's thread.
 - A denial's message does not reach a Codex agent; it only sees the call declined.
 - `item/tool/requestUserInput` (Codex asking the user directly) is refused; agents ask through
   `ask_user` instead.

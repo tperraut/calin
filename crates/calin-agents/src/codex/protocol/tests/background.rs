@@ -604,3 +604,53 @@ fn a_command_that_was_not_allowed_is_not_left_in_the_background() {
         }
     }
 }
+
+#[test]
+fn everything_still_open_is_over_when_the_leads_thread_goes_away() {
+    for (method, params) in [
+        ("thread/closed", json!({ "threadId": "t1" })),
+        (
+            "thread/status/changed",
+            json!({ "threadId": "t1", "status": { "type": "notLoaded" } }),
+        ),
+    ] {
+        let mut codex = started(PermissionMode::Ask);
+        spawn_child(&mut codex);
+        say(&mut codex, "turn/started", child_turn_started());
+        child_command(&mut codex, "t1", "a", false);
+        say(
+            &mut codex,
+            "turn/completed",
+            turn_over("t1", "u1", "completed"),
+        );
+        child_command(&mut codex, "child", "b", true);
+        let gone = say(&mut codex, method, params);
+        assert_eq!(
+            gone.writes,
+            [json!({ "id": 7, "result": { "decision": "decline" } })]
+        );
+        let ended: Vec<_> = gone
+            .outputs
+            .iter()
+            .filter_map(|output| match output {
+                RunnerOutput::SubagentEnded { key, ok: false } => Some(key.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended, ["c1", "codex-1-a"], "{method}");
+        assert_eq!(codex.finish(), [], "{method}");
+    }
+}
+
+#[test]
+fn a_change_of_the_leads_thread_that_keeps_it_loaded_ends_nothing() {
+    let mut codex = started(PermissionMode::Ask);
+    child_command(&mut codex, "t1", "a", false);
+    say(
+        &mut codex,
+        "turn/completed",
+        turn_over("t1", "u1", "completed"),
+    );
+    let idle = json!({ "threadId": "t1", "status": { "type": "idle" } });
+    assert_eq!(say(&mut codex, "thread/status/changed", idle).outputs, []);
+}
