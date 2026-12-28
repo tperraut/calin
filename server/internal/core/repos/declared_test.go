@@ -65,6 +65,36 @@ func TestInvalid(t *testing.T) {
 		}
 	}
 }
+func TestDeclarationErrorsMatchRust(t *testing.T) {
+	for src, want := range map[string]string{
+		"repos: [api, web]":                "repos: invalid type: sequence, expected a mapping of names at line 1 column 8",
+		"repos:\n  api: just a string\n":   `repos.api: invalid type: string "just a string", expected struct RawRepo at line 2 column 8`,
+		"repos:\n  api: { url: [1, 2] }\n": "repos.api.url: invalid type: sequence, expected a string at line 2 column 15",
+		"repos: {api: {url: x}":            "did not find expected ',' or '}' at line 2 column 1, while parsing a flow mapping at line 1 column 8",
+		"- a\n- b\n":                       "invalid type: sequence, expected struct RawFile",
+		"sets:\n  pair: { a: 1 }\n":        "sets.pair: invalid type: map, expected a sequence at line 2 column 9",
+		"\tnot yaml: [":                    "found character that cannot start any token, while scanning for the next token",
+		"repos: {}\n---\nsets: {}":         "deserializing from YAML containing more than one document is not supported",
+		"repos: {a: {setup: a, setup: b}}": "repos.a: duplicate field `setup` at line 1 column 12",
+		"repos: {}\nrepos: {}":             "duplicate field `repos`",
+		"sets: {a: [x,{}]}":                "sets.a[1]: invalid type: map, expected a string at line 1 column 14",
+	} {
+		if _, err := Parse(src); err == nil || err.Error() != want {
+			t.Errorf("%q gave %v, want %s", src, err, want)
+		}
+	}
+}
+
+func TestChecksRequireStrings(t *testing.T) {
+	for _, v := range []string{"[1]", "false", "[null]", "[test, true]", "[[1]]", "{}"} {
+		if _, err := Parse("repos: {a: {checks: " + v + "}}"); err == nil || err.Error() != "repos.a: data did not match any variant of untagged enum Checks at line 1 column 12" {
+			t.Errorf("%q gave %v", v, err)
+		}
+	}
+	if got := parse(t, "repos: {a: {checks: [yes, 2026-01-03, '1', 010, 1_000]}}").Repos[0].Checks; !reflect.DeepEqual(got, []string{"yes", "2026-01-03", "1", "010", "1_000"}) {
+		t.Fatal(got)
+	}
+}
 func TestRemote(t *testing.T) {
 	for _, s := range []string{"git@github.com:you/api.git", "git@github.com:you/api", "ssh://git@github.com/you/api", "ssh://git@github.com/you/api.git", "ssh://git@github.com:22/you/api.git", "https://github.com/you/api", "https://github.com/you/api.git", "https://github.com/you/api/", "https://github.com/you/api.git/", "https://GitHub.COM/you/api", "https://user:token@github.com/you/api.git", "http://github.com/you/api", "git://github.com/you/api.git", "github.com:you/api.git", "  https://github.com/you/api.git\n"} {
 		if URLKey(s) != "github.com/you/api" {

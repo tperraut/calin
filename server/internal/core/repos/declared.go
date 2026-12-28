@@ -74,12 +74,12 @@ func Parse(src string) (HomeFile, error) {
 		}
 		if err == nil {
 			if e := loader.Load(&doc); e != io.EOF {
-				err = fmt.Errorf("multiple YAML documents detected; use from_str_multiple or from_str_multiple_with_options")
+				err = fmt.Errorf("deserializing from YAML containing more than one document is not supported")
 			}
 		}
 	}
 	if err != nil {
-		return HomeFile{}, fmt.Errorf("%s", strings.Join(strings.Fields(err.Error()), " "))
+		return HomeFile{}, yamlProblem(err)
 	}
 	return file, nil
 }
@@ -89,18 +89,18 @@ func deref(n *yaml.Node) *yaml.Node {
 	}
 	return n
 }
-func mapping(n *yaml.Node, visit func(string, *yaml.Node) error) error {
+func mapping(n *yaml.Node, path, kind string, visit func(string, *yaml.Node) error) error {
 	n = deref(n)
 	if n.Tag == "!!null" {
 		return nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return fmt.Errorf("expected a mapping of names at line %d column %d", n.Line, n.Column)
+		return expected(path, n, kind)
 	}
 	for i := 0; i < len(n.Content); i += 2 {
 		k := deref(n.Content[i])
 		if k.Kind != yaml.ScalarNode {
-			return fmt.Errorf("expected a name at line %d column %d", k.Line, k.Column)
+			return expected(path, k, "a string")
 		}
 		if err := visit(k.Value, deref(n.Content[i+1])); err != nil {
 			return err
@@ -110,18 +110,18 @@ func mapping(n *yaml.Node, visit func(string, *yaml.Node) error) error {
 }
 func (f *HomeFile) read(root *yaml.Node) error {
 	seen := map[string]bool{}
-	return mapping(root, func(k string, n *yaml.Node) error {
+	return mapping(root, "", "struct RawFile", func(k string, n *yaml.Node) error {
 		if k != "repos" && k != "sets" {
 			return nil
 		}
 		if seen[k] {
-			return fmt.Errorf("duplicate field %s", text.Quote(k))
+			return at("", root, "duplicate field `"+k+"`")
 		}
 		seen[k] = true
 		names := map[string]bool{}
-		return mapping(n, func(name string, v *yaml.Node) error {
+		return mapping(n, k, "a mapping of names", func(name string, v *yaml.Node) error {
 			if k == "sets" {
-				members, e := sequence(v)
+				members, e := sequence("sets."+name, v)
 				if e != nil {
 					return e
 				}
@@ -146,18 +146,18 @@ func (f *HomeFile) read(root *yaml.Node) error {
 		})
 	})
 }
-func sequence(n *yaml.Node) ([]string, error) {
+func sequence(path string, n *yaml.Node) ([]string, error) {
 	if n.Tag == "!!null" {
 		return nil, nil
 	}
 	if n.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("expected a sequence at line %d column %d", n.Line, n.Column)
+		return nil, expected(path, n, "a sequence")
 	}
 	var out []string
-	for _, item := range n.Content {
+	for i, item := range n.Content {
 		v := deref(item)
 		if v.Kind != yaml.ScalarNode {
-			return nil, fmt.Errorf("expected a string at line %d column %d", v.Line, v.Column)
+			return nil, expected(fmt.Sprintf("%s[%d]", path, i), v, "a string")
 		}
 		out = append(out, v.Value)
 	}
@@ -166,13 +166,14 @@ func sequence(n *yaml.Node) ([]string, error) {
 func (d *Declared) read(n *yaml.Node) error {
 	seen := map[string]bool{}
 	fields := map[string]**string{"url": &d.URL, "setup": &d.Setup, "clean": &d.Clean}
-	return mapping(n, func(key string, value *yaml.Node) error {
+	path := "repos." + d.Name
+	return mapping(n, path, "struct RawRepo", func(key string, value *yaml.Node) error {
 		dest := fields[key]
 		if dest == nil && key != "checks" {
 			return nil
 		}
 		if seen[key] {
-			return fmt.Errorf("duplicate field %s", text.Quote(key))
+			return at(path, n, "duplicate field `"+key+"`")
 		}
 		seen[key] = true
 		if value.Tag == "!!null" {
@@ -180,26 +181,38 @@ func (d *Declared) read(n *yaml.Node) error {
 		}
 		if dest != nil {
 			if value.Kind != yaml.ScalarNode {
-				return fmt.Errorf("expected a string at line %d column %d", value.Line, value.Column)
+				return expected(path+"."+key, value, "a string")
 			}
 			*dest = settings.Filled(&value.Value)
 			return nil
 		}
-		checks := []string{value.Value}
-		if value.Kind != yaml.ScalarNode {
-			var err error
-			checks, err = sequence(value)
-			if err != nil {
-				return err
-			}
-		} else if value.Tag != "!!str" {
-			return fmt.Errorf("expected a check or list of checks")
+		checks := []*yaml.Node{value}
+		if value.Kind == yaml.SequenceNode {
+			checks = value.Content
 		}
 		for _, check := range checks {
-			if s := settings.Filled(&check); s != nil {
+			check = deref(check)
+			if !checkString(check) {
+				return at(path, n, "data did not match any variant of untagged enum Checks")
+			}
+			if s := settings.Filled(&check.Value); s != nil {
 				d.Checks = append(d.Checks, *s)
 			}
 		}
 		return nil
 	})
+}
+
+func checkString(n *yaml.Node) bool {
+	if n.Kind != yaml.ScalarNode {
+		return false
+	}
+	switch n.Tag {
+	case "!!str", "!!timestamp":
+		return true
+	case "!!int":
+		s := strings.TrimLeft(n.Value, "-+")
+		return n.Style&yaml.TaggedStyle == 0 && (strings.Contains(s, "_") || len(s) > 1 && s[0] == '0' && s[1] >= '0' && s[1] <= '9')
+	}
+	return false
 }
