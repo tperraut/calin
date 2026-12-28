@@ -654,3 +654,46 @@ fn a_change_of_the_leads_thread_that_keeps_it_loaded_ends_nothing() {
     let idle = json!({ "threadId": "t1", "status": { "type": "idle" } });
     assert_eq!(say(&mut codex, "thread/status/changed", idle).outputs, []);
 }
+
+#[test]
+fn a_resumed_threads_total_goes_on_from_what_the_agent_reported() {
+    let usage = |input: u64, cached: u64, output: u64| {
+        json!({
+            "inputTokens": input, "cachedInputTokens": cached,
+            "cacheWriteInputTokens": 0, "outputTokens": output,
+        })
+    };
+    for (cached_before, cached_after) in [(Some(850), [850, 1150]), (None, [0, 300])] {
+        let reported_tokens = TokenTotals {
+            input: 1900,
+            output: 190,
+            cache_read: cached_before,
+            cache_write: cached_before.map(|_| 0),
+        };
+        let opening = Opening {
+            reported_tokens,
+            ..opening(PermissionMode::Ask)
+        };
+        let mut codex = Codex::new(opening, PREFIX.into());
+        let mut reading = |turn: &str, total: Value, last: Value| {
+            let params = json!({
+                "threadId": "t1", "turnId": turn,
+                "tokenUsage": { "total": total, "last": last },
+            });
+            say(&mut codex, "thread/tokenUsage/updated", params).outputs
+        };
+        let repeated = reading("u0", usage(1000, 400, 100), usage(300, 100, 20));
+        let answered = reading("u0", usage(1500, 700, 150), usage(500, 300, 50));
+        for (outputs, total, cached) in [
+            (repeated, (1900, 190), cached_after[0]),
+            (answered, (2400, 240), cached_after[1]),
+        ] {
+            assert_eq!(tokens(&outputs), [total]);
+            assert!(matches!(
+                outputs[0],
+                RunnerOutput::Event(EventBody::Usage { cache_read: Some(read), cache_write: Some(0), .. })
+                    if read == cached
+            ));
+        }
+    }
+}

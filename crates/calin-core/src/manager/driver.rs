@@ -2117,6 +2117,11 @@ impl Driver {
         let system_prompt = self
             .start_prompt(&cwd, &artifacts, tool_endpoint.is_some(), runner.as_ref())
             .await;
+        let reported_tokens = self
+            .inner
+            .store
+            .reported_tokens(&self.session_id, &agent_id)
+            .await?;
         let params = StartParams {
             session_id: self.session_id.clone(),
             agent_id: agent_id.clone(),
@@ -2131,6 +2136,7 @@ impl Driver {
                 .lead
                 .as_ref()
                 .and_then(|lead| lead.native_session_id.clone()),
+            reported_tokens,
             start_seq: self.head_seq,
             tool_endpoint,
             system_prompt: Some(system_prompt),

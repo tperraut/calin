@@ -293,8 +293,10 @@ nobody can answer it any more, and the session stops waiting for it. The call ha
 before the subagent starts: it stays the cause of the subagent's `agent_spawned`, which gives the
 subagent its name.
 
-The tokens of every thread add up to the lead's total, counted from the start of the
-process: a resumed thread's earlier tokens are not reported again.
+The tokens of every thread add up to the lead's total, which goes on over restarts: Calin hands the
+runner the totals the agent last reported, and the runner adds what the threads spend from then on.
+A resumed thread first repeats what it spent before, which is not added again. So the total never
+falls, whether the log has its subagents' tokens or, from before they counted, the lead's alone.
 
 A command counts as left in the background once the model went on without its result (it began
 another message, or finished another answer), or once its turn ended before the command did, an
