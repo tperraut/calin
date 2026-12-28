@@ -513,3 +513,94 @@ fn a_resumed_threads_earlier_tokens_are_not_counted_again() {
         ]
     );
 }
+
+/// The child's shell call `id` starts; with `asks`, it waits for an answer.
+fn child_command(codex: &mut Codex, thread: &str, id: &str, asks: bool) {
+    say(
+        codex,
+        "item/started",
+        json!({ "threadId": thread, "item": {
+            "type": "commandExecution", "id": id, "command": "touch x",
+            "processId": null, "status": "inProgress",
+        } }),
+    );
+    if asks {
+        codex.line(
+            &json!({
+                "id": 7, "method": "item/commandExecution/requestApproval",
+                "params": { "threadId": thread, "itemId": id, "command": "touch x" },
+            })
+            .to_string(),
+        );
+    }
+}
+
+fn turn_over(thread: &str, turn: &str, status: &str) -> Value {
+    json!({ "threadId": thread, "turn": { "id": turn, "status": status } })
+}
+
+#[test]
+fn a_subagent_that_ends_with_a_request_open_has_it_declined_once() {
+    for (method, params) in [
+        ("turn/completed", turn_over("child", "c1", "interrupted")),
+        ("thread/closed", json!({ "threadId": "child" })),
+    ] {
+        let mut codex = started(PermissionMode::Ask);
+        spawn_child(&mut codex);
+        say(&mut codex, "turn/started", child_turn_started());
+        child_command(&mut codex, "child", "i", true);
+        let ended = say(&mut codex, method, params);
+        assert_eq!(
+            ended.writes,
+            [json!({ "id": 7, "result": { "decision": "decline" } })],
+            "{method}"
+        );
+        assert_eq!(
+            codex.decide("codex-1-request-7", PermissionDecision::Allow, None, &[]),
+            None
+        );
+        let lead = say(
+            &mut codex,
+            "turn/completed",
+            turn_over("t1", "u1", "completed"),
+        );
+        assert_eq!(lead.writes, [] as [Value; 0], "{method}");
+    }
+}
+
+#[test]
+fn a_command_that_was_not_allowed_is_not_left_in_the_background() {
+    for (thread, turn) in [("child", "c1"), ("t1", "u1")] {
+        for (answer, status, left) in [
+            (None, "interrupted", false),
+            (None, "completed", false),
+            (Some(PermissionDecision::Deny), "interrupted", false),
+            (Some(PermissionDecision::Allow), "interrupted", true),
+        ] {
+            let mut codex = started(PermissionMode::Ask);
+            spawn_child(&mut codex);
+            say(&mut codex, "turn/started", child_turn_started());
+            child_command(&mut codex, thread, "i", true);
+            if let Some(answer) = answer {
+                codex.decide("codex-1-request-7", answer, None, &[]);
+            }
+            let outputs = say(
+                &mut codex,
+                "turn/completed",
+                turn_over(thread, turn, status),
+            )
+            .outputs;
+            let case = format!("{thread} {answer:?} {status}");
+            let shells = outputs
+                .iter()
+                .filter(|o| matches!(o, RunnerOutput::SubagentStarted(_)))
+                .count();
+            assert_eq!(shells, usize::from(left), "{case}");
+            assert_eq!(
+                completed_tools(&outputs),
+                [(thread == "child", "touch x".into(), ItemStatus::Failed)],
+                "{case}"
+            );
+        }
+    }
+}

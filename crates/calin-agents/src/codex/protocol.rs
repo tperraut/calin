@@ -110,6 +110,8 @@ struct Pending {
     kind: Approval,
     /// The thread that asks, when it is not the agent's own.
     thread: Option<String>,
+    /// Codex's id of the item it is about.
+    item: Option<String>,
 }
 
 #[derive(Debug)]
@@ -132,6 +134,8 @@ struct OpenItem {
     owner: Option<String>,
     /// How many model answers ended since it started, its own included.
     answers: u32,
+    /// Whether it was allowed to run; `None` when Codex did not ask.
+    allowed: Option<bool>,
 }
 
 /// A command left running in the background, reported as a subagent.
@@ -143,14 +147,14 @@ struct LeftCommand {
 }
 
 impl OpenItem {
-    /// The command line, for a shell call.
-    fn command(&self) -> Option<&str> {
+    /// The command line, for a shell call that was not kept from running.
+    fn running_command(&self) -> Option<&str> {
         match &self.item.content {
             ItemContent::Tool {
                 tool_kind: ToolKind::Execute,
                 title,
                 ..
-            } => Some(title),
+            } if self.allowed != Some(false) => Some(title),
             _ => None,
         }
     }
@@ -404,10 +408,10 @@ impl Codex {
     }
 
     fn notification(&mut self, method: &str, params: &Value, reply: &mut Reply) {
-        let out = &mut reply.outputs;
         if self.foreign(params) {
-            return self.subagent_notification(method, params, out);
+            return self.subagent_notification(method, params, reply);
         }
+        let out = &mut reply.outputs;
         if method == "thread/tokenUsage/updated" {
             self.answered_once_more(&None, out);
             out.push(event(self.tokens.reading(params)));
@@ -423,7 +427,8 @@ impl Codex {
                 out.push(RunnerOutput::observed_compaction());
             }
             "turn/completed" => {
-                reply.writes.extend(self.decline_subagents());
+                reply.writes.extend(self.decline(|_| true));
+                self.pending.clear();
                 self.turn_completed(&params["turn"], out);
             }
             _ if self.item_event(method, params, &None, out) => {}
@@ -433,7 +438,8 @@ impl Codex {
 
     /// What another thread says. A thread that runs no known subagent is
     /// heard only on what it spends and on the commands it left running.
-    fn subagent_notification(&mut self, method: &str, params: &Value, out: &mut Vec<RunnerOutput>) {
+    fn subagent_notification(&mut self, method: &str, params: &Value, reply: &mut Reply) {
+        let out = &mut reply.outputs;
         let thread = params["threadId"].as_str().unwrap_or_default();
         let owner = self.subagents.key_of(thread).map(str::to_owned);
         match method {
@@ -443,10 +449,10 @@ impl Codex {
                     self.subagents.turn_started(thread, turn, out);
                 }
             }
-            "turn/completed" => self.subagent_over(thread, &params["turn"], out),
-            "thread/closed" => self.thread_gone(thread, out),
+            "turn/completed" => self.subagent_over(thread, &params["turn"], reply),
+            "thread/closed" => self.thread_gone(thread, reply),
             "thread/status/changed" if params["status"]["type"] == "notLoaded" => {
-                self.thread_gone(thread, out);
+                self.thread_gone(thread, reply);
             }
             "thread/tokenUsage/updated" => {
                 if owner.is_some() {
@@ -508,9 +514,9 @@ impl Codex {
         self.open = open;
     }
 
-    /// Reports `open` as left running, once, when it is a command.
+    /// Reports `open` as left running, once, when it is a command that runs.
     fn leave(&mut self, open: &OpenItem, out: &mut Vec<RunnerOutput>) {
-        let Some(command) = open.command() else {
+        let Some(command) = open.running_command() else {
             return;
         };
         if self.has_left(&open.codex_id) {
@@ -556,21 +562,23 @@ impl Codex {
     }
 
     /// Nothing more comes from a subagent's thread.
-    fn thread_gone(&mut self, thread: &str, out: &mut Vec<RunnerOutput>) {
-        self.subagent_over(thread, &Value::Null, out);
+    fn thread_gone(&mut self, thread: &str, reply: &mut Reply) {
+        self.subagent_over(thread, &Value::Null, reply);
         let gone = self
             .commands
             .extract_if(.., |command| command.thread == thread);
-        out.extend(gone.map(|command| RunnerOutput::SubagentEnded {
-            key: command.key,
-            ok: false,
-        }));
+        reply
+            .outputs
+            .extend(gone.map(|command| RunnerOutput::SubagentEnded {
+                key: command.key,
+                ok: false,
+            }));
     }
 
     /// The turn a subagent ran is over.
-    fn subagent_over(&mut self, thread: &str, turn: &Value, out: &mut Vec<RunnerOutput>) {
-        self.pending
-            .retain(|_, pending| pending.thread.as_deref() != Some(thread));
+    fn subagent_over(&mut self, thread: &str, turn: &Value, reply: &mut Reply) {
+        reply.writes.extend(self.decline(|asker| asker == thread));
+        let out = &mut reply.outputs;
         let Some(key) = self.subagents.turn_over(thread) else {
             return;
         };
@@ -583,13 +591,12 @@ impl Codex {
         out.push(RunnerOutput::SubagentEnded { key, ok });
     }
 
-    /// Answers the requests subagents wait on when the turn ends, which
-    /// voids them: a subagent that never got an answer would wait forever.
-    fn decline_subagents(&mut self) -> Vec<Value> {
+    /// Answers the requests of the subagents whose thread is one of `threads`
+    /// when they are void: a subagent that got no answer would wait forever.
+    fn decline(&mut self, threads: impl Fn(&str) -> bool) -> Vec<Value> {
         let mut waiting: Vec<_> = self
             .pending
-            .drain()
-            .filter(|(_, pending)| pending.thread.is_some())
+            .extract_if(|_, pending| pending.thread.as_deref().is_some_and(&threads))
             .collect();
         waiting.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
         waiting
@@ -675,6 +682,7 @@ impl Codex {
             thread: str_of(params, "threadId"),
             owner: owner.clone(),
             answers: 0,
+            allowed: None,
         });
     }
 
@@ -818,7 +826,8 @@ impl Codex {
             .partition(|open| open.owner == *owner);
         self.open = others;
         for open in own {
-            let returned = open.command().is_some() && (finished || self.has_left(&open.codex_id));
+            let returned =
+                open.running_command().is_some() && (finished || self.has_left(&open.codex_id));
             self.leave(&open, out);
             let mut item = open.item;
             item.status = if returned {
@@ -896,12 +905,17 @@ impl Codex {
             .as_deref()
             .and_then(|thread| self.subagents.key_of(thread))
             .map(str::to_owned);
+        let item = params["itemId"].as_str().map(str::to_owned);
+        if let Some(open) = self.open_item(item.as_deref()) {
+            open.allowed.get_or_insert(false);
+        }
         self.pending.insert(
             request_id,
             Pending {
                 rpc_id,
                 kind,
                 thread,
+                item,
             },
         );
         reply
@@ -911,6 +925,12 @@ impl Codex {
                 access,
                 subagent,
             }));
+    }
+
+    fn open_item(&mut self, codex_id: Option<&str>) -> Option<&mut OpenItem> {
+        self.open
+            .iter_mut()
+            .find(|open| Some(open.codex_id.as_str()) == codex_id)
     }
 
     /// A patch's request names the files its item touches.
@@ -999,6 +1019,9 @@ impl Protocol for Codex {
         let pending = self.pending.remove(request_id)?;
         let allow = decision.allows();
         if allow {
+            if let Some(open) = self.open_item(pending.item.as_deref()) {
+                open.allowed = Some(true);
+            }
             self.granted
                 .extend(grants.iter().filter(|g| g.write).map(|g| g.dir.clone()));
         }

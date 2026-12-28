@@ -288,15 +288,17 @@ Codex runs each of its own subagents as another thread on the same connection. C
 subagent per turn of such a thread, from its `turn/started` to its `turn/completed`, so a subagent
 given a second task shows as a second one. The call that gave the task names it
 (`collabAgentToolCall` or `subAgentActivity`, depending on the model), and its approvals carry its
-key. One still waiting for an answer when the lead's turn ends is declined, since nobody can answer
-it any more. The tokens of every thread add up to the lead's total, counted from the start of the
+key. One still waiting for an answer when the subagent or the lead's turn ends is declined, since
+nobody can answer it any more, and the session stops waiting for it.
+
+The tokens of every thread add up to the lead's total, counted from the start of the
 process: a resumed thread's earlier tokens are not reported again.
 
 A command counts as left in the background once the model went on without its result (it began
 another message, or finished another answer), or once its turn ended before the command did, an
 interrupted turn included. It ends with the `item/completed` of its item, which Codex sends when
 the process ends, in a later turn or between turns. The order of these notifications is in the
-0.179.0 fixtures.
+0.179.0 fixtures. A command Codex asked about that was not allowed never ran, so it does not count.
 
 Each runner also says what its CLI offers: whether it is signed in (`claude auth status`,
 `codex login status`) and its models (Claude's `list_models` control request in headless mode
