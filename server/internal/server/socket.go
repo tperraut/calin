@@ -134,17 +134,29 @@ func (s *socket) frames() iter.Seq2[ws.MessageType, []byte] {
 	}
 }
 
-func (s *socket) send(kind ws.MessageType, data []byte) bool {
+// send writes the frames together.
+func (s *socket) send(kind ws.MessageType, frames ...[]byte) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), socketSendTimeout)
 	defer cancel()
-	return s.conn.Write(ctx, kind, data) == nil
+	defer s.raw.more.Store(false)
+	for i, frame := range frames {
+		s.raw.more.Store(i < len(frames)-1)
+		if s.conn.Write(ctx, kind, frame) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *socket) sendJSON(m proto.Message) bool {
+	data, encoded := encodeFrame(m)
+	return encoded && s.send(ws.MessageText, data)
+}
+
+func encodeFrame(m proto.Message) (data []byte, encoded bool) {
 	data, err := proto.Marshal(m)
 	if err != nil {
 		slog.Error("could not encode a websocket frame", "error", err)
-		return false
 	}
-	return s.send(ws.MessageText, data)
+	return data, err == nil
 }

@@ -1,9 +1,11 @@
 package proto
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"sync"
 )
 
 // Message is any wire type: a pointer to a struct, an enum or a variant of a union.
@@ -17,8 +19,17 @@ type decodable interface {
 
 // Marshal returns the JSON of m, byte for byte what serde_json writes for the Rust type.
 func Marshal(m Message) ([]byte, error) {
-	return Append(nil, m)
+	scratch := scratches.Get().(*[]byte)
+	data, err := Append((*scratch)[:0], m)
+	if cap(data) > maxKept {
+		return data, err
+	}
+	*scratch = data
+	defer scratches.Put(scratch)
+	return bytes.Clone(data), err
 }
+
+var scratches = sync.Pool{New: func() any { return new([]byte) }}
 
 // Append appends the JSON of m to b.
 func Append(b []byte, m Message) ([]byte, error) {

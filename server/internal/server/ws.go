@@ -28,7 +28,7 @@ func (r *request) events() response {
 		r.serveSocket(w, eventFrameSize, func(s *socket) {
 			c := &eventClient{
 				socket: s, store: r.app.manager.Store(), viewers: &r.app.viewers,
-				out: make(chan proto.ServerMsg, eventQueue), topics: map[string]*topic{},
+				out: make(chan [][]byte, eventQueue), topics: map[string]*topic{},
 			}
 			if r.who != nil {
 				c.identity = r.who.Identity.String()
@@ -44,8 +44,9 @@ type eventClient struct {
 	store    *store.Store
 	viewers  *viewers
 	identity string
-	out      chan proto.ServerMsg
-	topics   map[string]*topic
+	// out holds encoded frames, grouped when they were ready together.
+	out    chan [][]byte
+	topics map[string]*topic
 }
 
 type topic struct {
@@ -55,14 +56,12 @@ type topic struct {
 }
 
 func (c *eventClient) write() {
-	defer c.raw.more.Store(false)
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
-		case message := <-c.out:
-			c.raw.more.Store(len(c.out) > 0)
-			if !c.sendJSON(message) {
+		case frames := <-c.out:
+			if !c.send(ws.MessageText, frames...) {
 				return
 			}
 		}
@@ -81,8 +80,12 @@ func (c *eventClient) read() {
 		if reply == nil {
 			continue
 		}
+		frame, encoded := encodeFrame(reply)
+		if !encoded {
+			return
+		}
 		select {
-		case c.out <- reply:
+		case c.out <- [][]byte{frame}:
 		default:
 			return
 		}
@@ -164,16 +167,19 @@ func (c *eventClient) followSession(ctx context.Context, topic, sessionID string
 	}
 	defer subscription.Live.Close()
 	frame := func(e *proto.Event) proto.ServerMsg { return &proto.ServerEvent{Topic: topic, Event: *e} }
+	backlog := frameBatch{client: c}
 	for event, err := range subscription.Backlog {
 		if err != nil {
-			c.refuse(ctx, topic, err)
+			if backlog.flush(ctx) {
+				c.refuse(ctx, topic, err)
+			}
 			return
 		}
-		if !c.queue(ctx, frame(event)) {
+		if !backlog.add(ctx, frame(event)) {
 			return
 		}
 	}
-	follow(ctx, c, &proto.ServerSubscribed{Topic: topic, HeadSeq: subscription.HeadSeq}, subscription.Live, frame)
+	follow(ctx, &backlog, &proto.ServerSubscribed{Topic: topic, HeadSeq: subscription.HeadSeq}, subscription.Live, frame)
 }
 
 func (c *eventClient) followSessions(ctx context.Context) {
@@ -183,12 +189,13 @@ func (c *eventClient) followSessions(ctx context.Context) {
 		return
 	}
 	defer live.Close()
+	backlog := frameBatch{client: c}
 	for i := range sessions {
-		if !c.queue(ctx, &proto.ServerSessionUpserted{Session: sessions[i]}) {
+		if !backlog.add(ctx, &proto.ServerSessionUpserted{Session: sessions[i]}) {
 			return
 		}
 	}
-	follow(ctx, c, &proto.ServerSubscribed{Topic: proto.TopicSessions}, live, func(f store.Feed) proto.ServerMsg {
+	follow(ctx, &backlog, &proto.ServerSubscribed{Topic: proto.TopicSessions}, live, func(f store.Feed) proto.ServerMsg {
 		if f.WorkChanged != nil {
 			return &proto.ServerWorkChanged{RepoID: *f.WorkChanged}
 		}
@@ -196,8 +203,9 @@ func (c *eventClient) followSessions(ctx context.Context) {
 	})
 }
 
-func follow[T any](ctx context.Context, c *eventClient, subscribed proto.ServerMsg, live *store.Live[T], frame func(T) proto.ServerMsg) {
-	if !c.queue(ctx, subscribed) {
+func follow[T any](ctx context.Context, backlog *frameBatch, subscribed proto.ServerMsg, live *store.Live[T], frame func(T) proto.ServerMsg) {
+	c := backlog.client
+	if !backlog.add(ctx, subscribed) || !backlog.flush(ctx) {
 		return
 	}
 	for {
@@ -217,8 +225,38 @@ func follow[T any](ctx context.Context, c *eventClient, subscribed proto.ServerM
 }
 
 func (c *eventClient) queue(ctx context.Context, message proto.ServerMsg) bool {
+	one := frameBatch{client: c}
+	return one.add(ctx, message) && one.flush(ctx)
+}
+
+// frameBatch queues frames together, up to the size of one write.
+type frameBatch struct {
+	client *eventClient
+	frames [][]byte
+	size   int
+}
+
+func (b *frameBatch) add(ctx context.Context, message proto.ServerMsg) bool {
+	frame, encoded := encodeFrame(message)
+	if !encoded {
+		b.client.end()
+		return false
+	}
+	if b.size+len(frame) > socketBatchSize && !b.flush(ctx) {
+		return false
+	}
+	b.frames = append(b.frames, frame)
+	b.size += len(frame)
+	return true
+}
+
+func (b *frameBatch) flush(ctx context.Context) bool {
+	if len(b.frames) == 0 {
+		return true
+	}
 	select {
-	case c.out <- message:
+	case b.client.out <- b.frames:
+		b.frames, b.size = nil, 0
 		return true
 	case <-ctx.Done():
 		return false

@@ -242,9 +242,9 @@ func TestShutdownWithSilentClient(t *testing.T) {
 }
 
 func TestASubscriptionThatFailsInsideDoesNotSayWhy(t *testing.T) {
-	c := eventClient{out: make(chan proto.ServerMsg, 1)}
+	c := eventClient{out: make(chan [][]byte, 1)}
 	c.refuse(t.Context(), "session:example", &core.Error{Kind: core.Closed, Message: "store closed"})
-	equal(t, (<-c.out).(*proto.ServerError).Message, "could not subscribe to session:example")
+	equal(t, string((<-c.out)[0]), `{"op":"error","message":"could not subscribe to session:example","topic":"session:example"}`)
 }
 
 type writes struct {
@@ -270,13 +270,4 @@ func TestFramesThatFollowEachOtherShareAWrite(t *testing.T) {
 		check(t, err)
 	}
 	same(t, sent.all, []string{"alone", "abc", "d" + big, "e"})
-}
-
-func TestTheCloseFrameNeverWaits(t *testing.T) {
-	ctx, end := context.WithCancel(t.Context())
-	end()
-	c := &eventClient{socket: &socket{ctx: ctx, raw: &batchedConn{}}}
-	c.raw.more.Store(true)
-	c.write()
-	equal(t, c.raw.more.Load(), false)
 }
