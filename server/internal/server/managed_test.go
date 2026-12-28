@@ -25,6 +25,7 @@ type managedOptions struct {
 	home     string
 	live     bool
 	registry agents.RegistryConfig
+	runners  []agents.Runner
 	config   func(*manager.Config)
 	app      func(*Config)
 }
@@ -55,10 +56,14 @@ func startManaged(t *testing.T, with managedOptions) *managed {
 	if with.config != nil {
 		with.config(&settings)
 	}
-	c.Manager, err = manager.Start(context.Background(), s, agents.NewRegistry(t.Context(), with.registry), settings)
+	registry := agents.NewRegistry(t.Context(), with.registry)
+	for _, runner := range with.runners {
+		registry.Register(runner)
+	}
+	c.Manager, err = manager.Start(context.Background(), s, registry, settings)
 	check(t, err)
 	t.Cleanup(c.Manager.Shutdown)
-	c.GcloudBin = "/nonexistent/calin/gcloud"
+	c.GcloudBin, c.Shell = "/nonexistent/calin/gcloud", []string{"/bin/sh"}
 	if with.app != nil {
 		with.app(&c)
 	}

@@ -28,15 +28,15 @@ const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
 
 type Config struct {
-	SetToolEndpoint func(string)
-	GcloudBin       string
-	Home            string
-	Lookup          func(string) (string, bool)
-	Dev             bool
-	Clock           auth.Clock
-	Assets          fs.FS
-	Health          func(context.Context) proto.Health
-	Manager         *manager.Manager
+	GcloudBin string
+	Home      string
+	Lookup    func(string) (string, bool)
+	Dev       bool
+	Clock     auth.Clock
+	Assets    fs.FS
+	Health    func(context.Context) proto.Health
+	Manager   *manager.Manager
+	Shell     []string
 }
 
 type App struct {
@@ -44,22 +44,26 @@ type App struct {
 	shutdown context.CancelFunc
 	uploads  chan struct{}
 	sites
-	revoked         revocations
-	setToolEndpoint func(string)
-	listeners       []*privateListener
-	cloud           gcloud
-	push            *notifications
-	routes          []route
-	confirmations   *auth.Confirmations
-	attempts        *auth.FailureLimiter
-	assets          fs.FS
-	health          func(context.Context) proto.Health
-	manager         *manager.Manager
-	memory          memoryCache
-	cookies         auth.Cookies
-	store           *auth.Store
-	oidc            *auth.OIDCClient
-	browsers        *auth.PairedBrowsers
+	revoked       revocations
+	listeners     []*privateListener
+	cloud         gcloud
+	push          *notifications
+	onDecision    func(decision)
+	viewers       viewers
+	terminals     terminals
+	shell         []string
+	sockets       sync.WaitGroup
+	routes        []route
+	confirmations *auth.Confirmations
+	attempts      *auth.FailureLimiter
+	web           webApp
+	health        func(context.Context) proto.Health
+	manager       *manager.Manager
+	memory        memoryCache
+	cookies       auth.Cookies
+	store         *auth.Store
+	oidc          *auth.OIDCClient
+	browsers      *auth.PairedBrowsers
 }
 
 func New(c Config) (*App, error) {
@@ -79,9 +83,9 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, assets: c.Assets, health: c.Health, manager: c.Manager}
+	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, manager: c.Manager, shell: c.Shell}
 	a.routes = allRoutes()
-	a.setToolEndpoint = c.SetToolEndpoint
+	a.onDecision = func(decision) {}
 	if mode.Private != nil {
 		for _, addr := range mode.Private.ListenAddrs() {
 			a.listeners = append(a.listeners, &privateListener{addr: addr})
@@ -95,18 +99,27 @@ func New(c Config) (*App, error) {
 	a.attempts = auth.NewFailureLimiter(c.Clock)
 	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
 		a.cookies.Suffix = "_go"
+		a.web.name = goAppName
 	}
 	if a.public == nil {
 		var report auth.BrowsersLoaded
 		a.browsers, report = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
-		if report.File == auth.Corrupt {
+		switch report.File {
+		case auth.Corrupt:
 			slog.Warn("browsers.json could not be read: browser pairing is locked")
+		case auth.Missing:
+			slog.Info("no browser is paired yet: the first to open Calin pairs")
+		case auth.Loaded:
+			slog.Info("paired browsers read", "browsers", report.Browsers)
 		}
 	} else if err := a.openPublic(c); err != nil {
 		return nil, err
 	}
 	a.closing, a.shutdown = context.WithCancel(context.Background())
 	a.uploads = make(chan struct{}, 4)
+	if a.manager != nil {
+		a.manager.SetTerminalCheck(a.terminals.sessionHasOpen)
+	}
 	return a, nil
 }
 
@@ -248,7 +261,7 @@ func (r *request) dispatch(path string, privateListener bool) response {
 		if r.out.Get("Allow") != "" {
 			return failure(405, "this route does not support that method")
 		}
-		return fallback(r.app.assets, r.out, r.Method, path)
+		return r.app.web.fallback(r.out, r.Method, path)
 	}
 	if refusal := r.authorize(row.access, privateListener); refusal.code != 0 {
 		return refusal
@@ -335,7 +348,7 @@ func (r *request) route(path string) *route {
 func (r *request) authorize(level access, privateListener bool) response {
 	if level == tool {
 		if !r.directLoopback(privateListener) {
-			return failure(404, "unknown tool endpoint")
+			return noToolEndpoint()
 		}
 		return response{}
 	}

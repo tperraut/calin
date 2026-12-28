@@ -9,6 +9,7 @@ tool (
 )
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/creack/pty v1.1.24
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/nationallibraryofnorway/whatwg-url v0.9.2

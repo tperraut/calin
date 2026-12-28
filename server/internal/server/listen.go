@@ -65,8 +65,8 @@ func Bind(addr netip.AddrPort, a *App) (*Server, error) {
 		s.private = append(s.private, l)
 		private.up.Store(l != nil)
 	}
-	if a.setToolEndpoint != nil {
-		a.setToolEndpoint("http://" + main.Addr().String() + apiRoot + "/mcp")
+	if a.manager != nil {
+		a.manager.SetToolEndpoint("http://" + main.Addr().String() + apiRoot + "/mcp")
 	}
 	return s, nil
 }
@@ -128,6 +128,7 @@ func (s *Server) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(ctx, s.app.shutdown)
 	defer stop()
+	s.app.notify()
 	var private sync.WaitGroup
 	for i, l := range s.private {
 		p := s.app.listeners[i]
@@ -154,6 +155,7 @@ func (s *Server) Run(ctx context.Context) error {
 }
 func (a *App) Close() error {
 	a.shutdown()
+	a.sockets.Wait()
 	a.cloud.cancel()
 	a.cloud.pending.Wait()
 	if a.push == nil {

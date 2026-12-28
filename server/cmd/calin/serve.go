@@ -15,6 +15,7 @@ import (
 	"calin/internal/auth"
 	"calin/internal/core"
 	"calin/internal/server"
+	"calin/internal/text"
 )
 
 const (
@@ -24,17 +25,18 @@ const (
 )
 
 type instance struct {
-	bind string
-	home func(*string) (core.Home, error)
+	bind           string
+	home           func(*string) (core.Home, error)
+	homeRepoShared bool
 }
 
 // Spec docs/specs/2026-12-28-go-server.md, section 3.
 func instanceDefaults() (instance, error) {
 	switch value := os.Getenv(envInstance); value {
 	case "":
-		return instance{"127.0.0.1:4680", core.ResolveHome}, nil
+		return instance{bind: "127.0.0.1:4680", home: core.ResolveHome}, nil
 	case "go":
-		return instance{"127.0.0.1:4690", core.ResolveGoHome}, nil
+		return instance{bind: "127.0.0.1:4690", home: core.ResolveGoHome, homeRepoShared: true}, nil
 	default:
 		return instance{}, fmt.Errorf("%s must be go or not set, not %q", envInstance, value)
 	}
@@ -62,12 +64,13 @@ type config struct {
 	devHTTP bool
 	agents  agents.RegistryConfig
 
-	handoff     *handoff
-	claudeDir   string
-	checkOutput bool
-	ghBin       string // empty: gh
-	shortResume bool   // a dry run whose mock limit resets in milliseconds waits a second after it
-	gcloudBin   string // empty: gcloud
+	handoff            *handoff
+	claudeDir          string
+	checkOutput        bool
+	ghBin              string // empty: gh
+	shortResume        bool   // a dry run whose mock limit resets in milliseconds waits a second after it
+	gcloudBin          string // empty: gcloud
+	homePullDefaultOff bool
 }
 
 type handoff struct {
@@ -75,7 +78,7 @@ type handoff struct {
 	atOnce      bool // after no idle time and from one token on
 }
 
-func serve(ctx context.Context, inv invocation, defaults instance, _ io.Writer) error {
+func serve(ctx context.Context, inv invocation, defaults instance, stdout io.Writer) error {
 	cfg, err := readSettings(inv, defaults)
 	if err != nil {
 		return err
@@ -83,7 +86,7 @@ func serve(ctx context.Context, inv invocation, defaults instance, _ io.Writer) 
 	announceMode(cfg)
 	ctx, stop := untilStopped(ctx)
 	defer stop()
-	return run(ctx, cfg)
+	return run(ctx, cfg, stdout)
 }
 
 func readSettings(inv invocation, defaults instance) (config, error) {
@@ -111,12 +114,13 @@ func readSettings(inv invocation, defaults instance) (config, error) {
 	registry := agents.ConfigFromEnv()
 	return config{
 		addr: addr, home: home, mode: mode, devHTTP: dev, agents: registry,
-		handoff:     idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
-		claudeDir:   agents.ClaudeConfigDir(),
-		checkOutput: os.Getenv("CALIN_CHECK_OUTPUT") == "1",
-		ghBin:       os.Getenv("CALIN_GH_BIN"),
-		shortResume: os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
-		gcloudBin:   os.Getenv("CALIN_GCLOUD_BIN"),
+		handoff:            idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
+		claudeDir:          agents.ClaudeConfigDir(),
+		checkOutput:        os.Getenv("CALIN_CHECK_OUTPUT") == "1",
+		ghBin:              os.Getenv("CALIN_GH_BIN"),
+		shortResume:        os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
+		gcloudBin:          os.Getenv("CALIN_GCLOUD_BIN"),
+		homePullDefaultOff: defaults.homeRepoShared,
 	}, nil
 }
 
@@ -136,7 +140,7 @@ func idleHandoff(value string, dryRun bool) *handoff {
 func parseBind(bind, example string) (netip.AddrPort, error) {
 	var addr netip.AddrPort
 	if port, ok := strings.CutPrefix(bind, "localhost:"); ok {
-		n, err := parsePort(port)
+		n, err := text.Uint16(port)
 		if err != nil {
 			return addr, caused{"invalid port in --bind " + bind, err}
 		}
@@ -158,8 +162,8 @@ func parseBind(bind, example string) (netip.AddrPort, error) {
 }
 
 // socketAddr accepts what Rust's SocketAddr parses: the zone of an IPv6 address is a number.
-func socketAddr(text string) (netip.AddrPort, error) {
-	addr, err := netip.ParseAddrPort(text)
+func socketAddr(bind string) (netip.AddrPort, error) {
+	addr, err := netip.ParseAddrPort(bind)
 	if zone := addr.Addr().Zone(); err == nil && zone != "" {
 		_, err = strconv.ParseUint(zone, 10, 32)
 	}
@@ -167,27 +171,6 @@ func socketAddr(text string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, errors.New("invalid socket address syntax")
 	}
 	return addr, nil
-}
-
-// parsePort answers with the texts of Rust's u16 parser, which accepts a leading "+".
-func parsePort(text string) (uint16, error) {
-	if text == "" {
-		return 0, errors.New("cannot parse integer from empty string")
-	}
-	digits := text
-	if len(text) > 1 {
-		digits = strings.TrimPrefix(text, "+")
-	}
-	n := 0
-	for _, c := range []byte(digits) {
-		if c < '0' || c > '9' {
-			return 0, errors.New("invalid digit found in string")
-		}
-		if n = n*10 + int(c-'0'); n > 65535 {
-			return 0, errors.New("number too large to fit in target type")
-		}
-	}
-	return uint16(n), nil
 }
 
 // readMode reads the mode with the development switch applied. Every problem is in the error,

@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,7 +69,8 @@ func TestToolAccess(t *testing.T) {
 	const private = "127.0.0.2:4680"
 	for _, env := range []environment{nil, publicEnv(), {auth.EnvPrivateURLs: "http://" + private}} {
 		a := open(t, config(t, env))
-		a.routes = append(a.routes, route{"POST", apiRoot + "/mcp/{token}", tool, func(r *request) response { return plain(200, r.PathValue("token")) }})
+		at := slices.IndexFunc(a.routes, func(row route) bool { return row.access == tool })
+		a.routes[at].handle = func(r *request) response { return plain(200, r.PathValue("token")) }
 		send := func(peer, host, forward string, onPrivate bool, headers ...string) *httptest.ResponseRecorder {
 			raw := httptest.NewRequest("POST", apiRoot+"/mcp/agent", nil)
 			raw.RemoteAddr = peer

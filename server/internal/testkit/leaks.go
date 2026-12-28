@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const marker = "CALIN_TEST_PROCESS"
+const Marker = "CALIN_TEST_PROCESS"
 
 const settle = 5 * time.Second
 
@@ -21,7 +21,7 @@ const settle = 5 * time.Second
 // A package calls it from its TestMain.
 func Main(m *testing.M) {
 	mark := strconv.Itoa(os.Getpid())
-	if err := os.Setenv(marker, mark); err != nil {
+	if err := os.Setenv(Marker, mark); err != nil {
 		panic(err)
 	}
 	code := m.Run()
@@ -76,7 +76,7 @@ func processes(mark string) []string {
 		}
 		_, parent, ok := parseStat(string(stat))
 		environ, _ := os.ReadFile(filepath.Join(dir, "environ"))
-		marked := bytes.Contains(append([]byte{0}, environ...), []byte("\x00"+marker+"="+mark+"\x00"))
+		marked := bytes.Contains(append([]byte{0}, environ...), []byte("\x00"+Marker+"="+mark+"\x00"))
 		if marked || ok && parent == os.Getpid() {
 			left = append(left, "process "+strings.TrimSpace(string(stat)))
 		}

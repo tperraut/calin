@@ -28,7 +28,7 @@ func handingOff(policy IdleHandoff) options {
 
 // handingOffAtOnce is one that starts afresh after any rest, however short.
 func handingOffAtOnce() options {
-	policy := defaultIdleHandoff()
+	policy := DefaultIdleHandoff()
 	policy.ObserveOnly, policy.MinIdle = false, 0
 	return handingOff(policy)
 }
@@ -468,7 +468,7 @@ func TestWorkingChildKeepsTheLeadsConversationOpen(t *testing.T) {
 }
 
 func TestProgressFollowedByAFailedToolOrInterruptIsNotAResult(t *testing.T) {
-	policy := defaultIdleHandoff()
+	policy := DefaultIdleHandoff()
 	policy.MinIdle = 0
 	f := start(t, t.TempDir(), handingOff(policy))
 	for _, interrupted := range []bool{false, true} {
@@ -511,7 +511,7 @@ func wantReadWithoutReason(t *testing.T, returned *proto.EventIdleReturn) {
 }
 
 func TestAGapBeforeIdleReplaysTheMissingUsageForRecentInput(t *testing.T) {
-	f := start(t, t.TempDir(), handingOff(defaultIdleHandoff()))
+	f := start(t, t.TempDir(), handingOff(DefaultIdleHandoff()))
 	id, agent := f.puppet("Fix the parser")
 	agent.emit(t, idleConversation("original"))
 	f.events(id, 0, isLabel("agent_session"))
@@ -525,7 +525,7 @@ func TestAGapBeforeIdleReplaysTheMissingUsageForRecentInput(t *testing.T) {
 }
 
 func TestRecentInputRecordsTheLiveReadingWithoutReopeningTheLog(t *testing.T) {
-	f := start(t, t.TempDir(), handingOff(defaultIdleHandoff()))
+	f := start(t, t.TempDir(), handingOff(DefaultIdleHandoff()))
 	id, old := f.rested()
 	f.saysAtRest(id, old, agents.Event{Body: idleContext(123_456)})
 	log := core.NewHome(f.dir).LogPath(id)
@@ -547,7 +547,7 @@ func TestOnlyTheLastReadingAfterIdleCountsAndTheEventTimesMeasureTheGap(t *testi
 }
 
 func TestBothThresholdsAreInclusive(t *testing.T) {
-	policy := defaultIdleHandoff()
+	policy := DefaultIdleHandoff()
 	for _, ms := range []int64{0, 3_599_999, 3_600_000, 3_600_001} {
 		for _, used := range []uint64{50, 99_999, 100_000, 100_001} {
 			equal(t, policy.refuses(&ms, &used) == nil, ms >= 3_600_000 && used >= 100_000)

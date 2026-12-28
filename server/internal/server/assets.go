@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"embed"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -14,6 +16,33 @@ var embedded embed.FS
 func embeddedApp() fs.FS {
 	files, _ := fs.Sub(embedded, "web/dist")
 	return files
+}
+
+func HasWebApp() bool {
+	_, err := fs.Stat(embeddedApp(), "index.html")
+	return err == nil
+}
+
+const goAppName = "Calin Go"
+
+var nameIn = map[string][]string{
+	"index.html":           {`<title>%s</title>`, `<meta name="apple-mobile-web-app-title" content="%s" />`},
+	"manifest.webmanifest": {`"name": "%s"`, `"short_name": "%s"`},
+}
+
+type webApp struct {
+	files fs.FS
+	name  string
+}
+
+func (w webApp) renamed(file string, data []byte) []byte {
+	if w.name == "" {
+		return data
+	}
+	for _, place := range nameIn[file] {
+		data = bytes.ReplaceAll(data, fmt.Appendf(nil, place, "Calin"), fmt.Appendf(nil, place, w.name))
+	}
+	return data
 }
 
 const notBuilt = `<!doctype html>
@@ -34,7 +63,7 @@ Run <code>make build</code> and start the server again.</p>
 const htmlType = "text/html; charset=utf-8"
 const plainType = "text/plain; charset=utf-8"
 
-func fallback(files fs.FS, h http.Header, method, raw string) response {
+func (w webApp) fallback(h http.Header, method, raw string) response {
 	if apiPath(raw) {
 		return failure(404, "no such route: "+raw)
 	}
@@ -46,10 +75,10 @@ func fallback(files fs.FS, h http.Header, method, raw string) response {
 		return response{code: 405}
 	}
 	name := strings.TrimLeft(raw, "/")
-	data, err := fs.ReadFile(files, name)
+	data, err := fs.ReadFile(w.files, name)
 	if err != nil {
 		name = "index.html"
-		data, err = fs.ReadFile(files, name)
+		data, err = fs.ReadFile(w.files, name)
 		if err != nil {
 			data = []byte(notBuilt)
 		}
@@ -59,7 +88,7 @@ func fallback(files fs.FS, h http.Header, method, raw string) response {
 		cache = "public, max-age=31536000, immutable"
 	}
 	h.Set("Cache-Control", cache)
-	return response{code: 200, contentType: contentType(name), body: data}
+	return response{code: 200, contentType: contentType(name), body: w.renamed(name, data)}
 }
 
 var types = map[string]string{

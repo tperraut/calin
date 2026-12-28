@@ -67,8 +67,6 @@ func TestPrivateListeners(t *testing.T) {
 	check(t, err)
 	private := ln.Addr().String()
 	c := config(t, environment{auth.EnvPrivateURLs: "http://" + private})
-	var endpoint string
-	c.SetToolEndpoint = func(s string) { endpoint = s }
 	a := open(t, c)
 	status := func() proto.PrivateNetworkStatus {
 		return *read[proto.Health](t, call(a, "GET", "/api/v1/health", ""), 200).PrivateNetwork
@@ -90,7 +88,6 @@ func TestPrivateListeners(t *testing.T) {
 	equal(t, status().Listeners[0].Listening, false)
 	check(t, ln.Close())
 	main, stop := startServer(t, a)
-	equal(t, endpoint, "http://"+main+apiRoot+"/mcp")
 	equal(t, status().Listeners[0].Listening, true)
 	equal(t, exchange(t, private, "/", main).StatusCode, 403)
 	equal(t, exchangeMethod(t, private, "OPTIONS", "*", main).StatusCode, 403)
@@ -142,12 +139,9 @@ func TestTransport(t *testing.T) {
 }
 func TestShutdownFlush(t *testing.T) {
 	c := config(t, publicEnv())
-	var endpoint string
-	c.SetToolEndpoint = func(url string) { endpoint = url }
 	a := open(t, c)
 	cookie := session(t, a, "alice@example.com")
 	main, stop := startServer(t, a)
-	equal(t, endpoint, "http://"+main+"/api/v1/mcp")
 	c.Clock.(*auth.ManualClock).Advance(7)
 	equal(t, exchange(t, main, "/api/v1/me", main, "Cookie: "+cookie+"\r\n").StatusCode, 200)
 	id, err := auth.Email("alice@example.com")

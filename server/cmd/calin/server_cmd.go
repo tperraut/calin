@@ -22,7 +22,7 @@ func layout(builder *install.Builder, inv invocation) {
 		}
 	}
 	if value, ok := inv.lookup("port"); ok {
-		port, _ := parsePort(value)
+		port, _ := text.Uint16(value)
 		builder.Port = &port
 	}
 	builder.ExtraDirs = inv.values["repos-dir"]

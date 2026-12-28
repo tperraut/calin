@@ -68,6 +68,17 @@ func jsonMediaType(raw string) bool {
 	return ok && (subtype == "json" || len(subtype) > len("+json") && strings.HasSuffix(subtype, "+json"))
 }
 
+func readBody(r *http.Request, limit int64, refuse func(code int, message string) response) ([]byte, response) {
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return nil, refuse(413, "Failed to buffer the request body: length limit exceeded")
+	}
+	if err != nil {
+		return nil, refuse(400, "Failed to buffer the request body: "+err.Error())
+	}
+	return body, response{}
+}
+
 func jsonFailure(body []byte, e *proto.DecodeError) response {
 	prefix := "Failed to parse the request body as JSON: "
 	for _, kind := range []string{"invalid type:", "invalid value:", "invalid length ", "missing field ", "duplicate field ", "unknown variant ", "unknown field "} {
@@ -119,14 +130,7 @@ func jsonBytes(r *http.Request, limit int64) ([]byte, response) {
 	if !jsonMediaType(r.Header.Get("Content-Type")) {
 		return nil, failure(400, "Expected request with `Content-Type: application/json`")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return nil, failure(413, "Failed to buffer the request body: length limit exceeded")
-	}
-	if err != nil {
-		return nil, failure(400, "Failed to buffer the request body: "+err.Error())
-	}
-	return body, response{}
+	return readBody(r, limit, failure)
 }
 
 func readJSON[T any](r *http.Request) (T, response) { return readLimitedJSON[T](r, defaultBodyLimit) }

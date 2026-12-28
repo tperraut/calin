@@ -11,11 +11,13 @@ import (
 	"calin/internal/auth"
 )
 
-func (a *App) WarmUp(ctx context.Context) error {
+func (a *App) WarmUp(ctx context.Context) {
 	if a.oidc == nil {
-		return nil
+		return
 	}
-	return a.oidc.WarmUp(ctx)
+	if err := a.oidc.WarmUp(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("the sign-in provider is not reachable yet; sign-in will retry", "reason", safeReason(err.Error()))
+	}
 }
 
 func toolEndpoint(path string) bool {

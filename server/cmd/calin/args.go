@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"calin/internal/text"
 )
 
 type kind int
@@ -209,7 +211,7 @@ func (p *parser) set(o option, value string) *stop {
 	case o.kind == words && !utf8.ValidString(value):
 		return p.fail("invalid UTF-8 was detected in one or more arguments", "", p.command.usage(p.path, nil))
 	case o.kind == port:
-		if _, err := parsePort(value); err != nil {
+		if _, err := text.Uint16(value); err != nil {
 			reason := err.Error()
 			if strings.HasPrefix(reason, "number too large") {
 				reason = value + " is not in 0..=65535"
