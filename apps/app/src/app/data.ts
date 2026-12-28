@@ -20,7 +20,7 @@ export type AppData = {
   socket: SocketClient;
   sessions: SessionsStore;
   usage: UsageStore;
-  /** What this page and the server use in memory. */
+  /** The memory Calin uses and the use of its machine. */
   memory: MemoryStore;
   ui: UiStore;
   /** The files of the task being written: an upload goes on while the user is on another screen. */

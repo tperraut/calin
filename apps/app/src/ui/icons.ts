@@ -34,6 +34,7 @@ import leftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.
 import linkOff from "@material-symbols/svg-400/outlined/link_off.svg?raw";
 import lock from "@material-symbols/svg-400/outlined/lock.svg?raw";
 import memory from "@material-symbols/svg-400/outlined/memory.svg?raw";
+import memoryAlt from "@material-symbols/svg-400/outlined/memory_alt.svg?raw";
 import monitorHeart from "@material-symbols/svg-400/outlined/monitor_heart.svg?raw";
 import openInFull from "@material-symbols/svg-400/outlined/open_in_full.svg?raw";
 import openInNew from "@material-symbols/svg-400/outlined/open_in_new.svg?raw";
@@ -85,7 +86,8 @@ const MATERIAL = {
   rightPanel: ["right_panel_close", rightPanelClose],
   scheduled: ["schedule", schedule],
   doctor: ["monitor_heart", monitorHeart],
-  memory: ["memory", memory],
+  cpu: ["memory", memory],
+  memory: ["memory_alt", memoryAlt],
   googleCloud: ["cloud", cloud],
   refreshUsage: ["refresh", refresh],
   back: ["arrow_back", arrowBack],

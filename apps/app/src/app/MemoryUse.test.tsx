@@ -1,53 +1,44 @@
 import type { SystemMemory } from "@calin/client/gen/SystemMemory";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../test/app";
 import { find } from "../test/render";
+import { memoryTip } from "./memory";
 
 const MB = 1024 * 1024;
-const server: SystemMemory = {
+const GB = 1024 * MB;
+const use: SystemMemory = {
   server_bytes: 142 * MB,
-  children_bytes: 1.2 * 1024 * MB,
-  children_count: 5,
+  children_bytes: 6.7 * GB - 142 * MB,
+  children_count: 94,
+  machine_used_bytes: 10 * GB,
+  machine_total_bytes: 46.8 * GB,
+  cpu_percent: 23,
 };
-const memory = { getSystemMemory: () => Promise.resolve(server) };
 
-// Chromium's `performance.memory`, which no other browser (and no test DOM) has.
-const setHeap = (bytes: number | undefined) =>
-  Object.defineProperty(performance, "memory", {
-    configurable: true,
-    value: bytes === undefined ? undefined : { usedJSHeapSize: bytes },
-  });
-
-afterEach(() => setHeap(undefined));
+const memory = { getSystemMemory: () => Promise.resolve(use) };
 
 const item = (host: HTMLElement) => host.querySelector<HTMLElement>("footer [data-memory]");
 
-describe("the memory item of the status bar", () => {
-  it("shows both numbers and explains them in full words", async () => {
-    setHeap(85 * MB);
+describe("the use of the machine in the status bar", () => {
+  it("shows the processor, then the memory, and explains them in full words", async () => {
     const { host } = await mountApp("/", { api: memory });
     await until(() => item(host) !== null);
     const shown = find(host, "footer [data-memory]");
-    expect(shown.textContent).toContain("web 85 MB · server 142 MB");
-    expect(shown.textContent).toContain("85 · 142 MB");
-    expect(find(shown, "[data-icon]").dataset.icon).toBe("memory");
-    const label = shown.getAttribute("aria-label");
-    expect(label).toContain(
-      "Memory used by this page (JavaScript heap, as the browser reports it)",
-    );
-    expect(label).toContain("Memory used by the Calin server process (resident memory)");
-    expect(label).toContain("agents, terminals, git): 1.2 GB, 5 processes");
+    expect(shown.textContent).toContain("23%·6.7 GB / 10.0 GB / 46.8 GB (21%)");
+    expect(
+      [...shown.querySelectorAll<SVGElement>("[data-icon]")].map((i) => i.dataset.icon),
+    ).toEqual(["cpu", "memory"]);
+    expect(shown.getAttribute("aria-label")).toBe(memoryTip(use));
   });
 
-  it("shows the server alone, and says the browser reports nothing, where there is no heap", async () => {
-    const { host } = await mountApp("/", { api: memory });
+  it("shows the memory alone where the processor's use is not known", async () => {
+    const { host } = await mountApp("/", {
+      api: { getSystemMemory: () => Promise.resolve({ ...use, cpu_percent: null }) },
+    });
     await until(() => item(host) !== null);
     const shown = find(host, "footer [data-memory]");
-    expect(shown.textContent).toContain("server 142 MB");
-    expect(shown.textContent).not.toContain("web");
-    expect(shown.getAttribute("aria-label")).toContain(
-      "This browser does not report the memory of a page.",
-    );
+    expect(shown.querySelector('[data-icon="cpu"]')).toBeNull();
+    expect(shown.textContent).toContain("6.7 GB / 10.0 GB / 46.8 GB (21%)");
   });
 
   it("is on the right, before the day's cost", async () => {
@@ -59,26 +50,23 @@ describe("the memory item of the status bar", () => {
     expect(shown.closest("footer > div:last-child")).toBe(cost.closest("footer > div:last-child"));
   });
 
-  it("shows nothing, and no alert, while the server's answer fails and the browser has none", async () => {
+  it("shows nothing, and no alert, while the server's answer fails", async () => {
     const { host } = await mountApp("/");
     expect(item(host)).toBeNull();
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 });
 
-describe("the memory row of Doctor", () => {
+describe("the processor and memory row of Doctor", () => {
   it.each([
     ["desk", undefined],
     ["phone", PHONE],
-  ])("lists both numbers in full words (%s)", async (_, width) => {
-    setHeap(85 * MB);
+  ])("lists every number in full words (%s)", async (_, width) => {
     const { host } = await mountApp("/settings/doctor", { width, api: memory });
     await until(() => host.querySelector("[data-memory-row]") !== null);
     const row = find(host, "[data-memory-row]");
-    expect(row.textContent).toContain("Memory");
-    expect(row.textContent).toContain("Memory used by this page (JavaScript heap");
-    expect(row.textContent).toContain("Memory used by the Calin server process");
-    expect(row.textContent).toContain("142 MB");
+    expect(row.textContent).toContain("Processor and memory");
+    expect(row.textContent).toContain(memoryTip(use));
   });
 
   it("has no row before the first read", async () => {

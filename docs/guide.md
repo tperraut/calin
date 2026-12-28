@@ -1340,18 +1340,23 @@ go first when it is narrow (below 340 px with one runner, 620 px with two or mor
 tooltip keeps them. The countdown updates every minute without a reload. Clicking the cost or a
 group opens Settings → Usage.
 
-The status bar also shows the memory in use, on the right, before today's cost: the `memory` icon
-and `web 85 MB · server 142 MB`. **web** is this browser tab's JavaScript heap, where the
-browser says (Chrome, Edge and other Chromium browsers; Safari and Firefox do not, and then only
-the server is shown). **server** is the resident memory of the Calin server process. The tooltip
-gives both in full words and adds what the processes Calin started use (agent CLIs, terminals,
-git, with their children: "1.2 GB, 5 processes"); that sum is not in the headline. The numbers are
-read every 10 seconds while the tab is visible and once when it shows again; a failed read keeps
-the last value. When the bar is narrow the labels go first (`85 · 142 MB`), then the
-numbers, leaving the icon. On a phone, which has no status bar, **Settings → Doctor** has a
-**Memory** row with the same numbers in full words; the desk's Doctor has it too. The server reads
-`/proc` on Linux and runs `ps` on macOS (at most once every 5 seconds); `GET /system/memory`
-answers any signed-in browser.
+The status bar also shows the use of the machine the server runs on, on the right, before today's
+cost: a chip icon with the processor's share, all cores together (`23%`), then a memory icon and
+`6.7 GB / 10.0 GB / 46.8 GB (21%)`. The three sizes are what Calin uses, what the whole machine uses
+(Calin and everything else, without the caches the system can take back) and what the machine has;
+the percentage is the share of the machine's memory in use. What Calin uses is its server and every
+process it started that still runs below it (agent CLIs, terminals, git, with their children). The
+tooltip gives every number in full words, with the server and the processes apart. On Linux, memory
+that several processes share is split between them (their proportional set size), so it counts once;
+macOS does not offer that, and there the sum of the resident memory reads higher.
+
+The numbers are read every 10 seconds while the tab is visible and once when it shows again; a
+failed read keeps the last value, and a number the system does not give is left out. When the bar is
+narrow the repeated units go first (`6.7 / 10.0 / 46.8 GB (21%)`), then the sizes, leaving the
+percentage, then that too, leaving the icon. On a phone, which has no status bar, **Settings → Doctor** has a **Processor and memory**
+row with the same numbers in full words; the desk's Doctor has it too. The server reads `/proc` on
+Linux and runs `ps`, `sysctl` and `vm_stat` on macOS (at most once every 5 seconds);
+`GET /system/memory` answers any signed-in browser.
 
 When `gcloud` (the Google Cloud CLI) is installed on the server's machine, a **Google Cloud**
 button sits at the left of the status bar, after the task counts; on a phone it is on the home
@@ -2072,7 +2077,8 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Stop the task | `stop_circle` | Revoke a device | `link_off` |
 | Delete | `delete` | Claude, Codex | their own marks (simple-icons 15.0.0, CC0) |
 | Refresh the usage | `refresh` | Open at full size | `open_in_full` |
-| Memory | `memory` | Google Cloud | `cloud` |
+| Memory | `memory_alt` | Google Cloud | `cloud` |
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
 | Edit a queued message | `edit` | Preview Markdown | `visibility` |
+| Processor | `memory` | | |
