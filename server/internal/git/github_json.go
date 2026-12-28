@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
-	"time"
 )
 
 func unexpected(what, detail string) error { return &CommandError{"gh " + what, detail} }
@@ -24,83 +24,94 @@ func parseAnswer[T any](what, stdout string) (T, error) {
 	return answer, nil
 }
 
-// decodeAnswer reads JSON into a T and refuses what a plain Unmarshal lets pass: a field that is
-// missing, or null, although it is not a pointer. One tagged `absent:"ok"` may be missing, and is
-// then empty. Fields T does not have are ignored.
+// decodeAnswer reads JSON into a T and refuses what a plain Unmarshal lets pass: a field that comes
+// twice, is missing, or is null although it is not a pointer. One tagged `absent:"ok"` may be
+// missing, and is then empty. Fields T does not have are ignored.
 func decodeAnswer[T any](stdout string) (T, error) {
 	var answer T
-	var tree any
 	anyName := jsontext.AllowDuplicateNames(true)
-	if err := json.Unmarshal([]byte(stdout), &tree, anyName); err != nil {
-		return answer, err
-	}
 	if err := json.Unmarshal([]byte(stdout), &answer, anyName); err != nil {
 		return answer, err
 	}
-	return answer, complete(tree, reflect.TypeFor[T]())
+	return answer, complete(jsontext.NewDecoder(strings.NewReader(stdout), anyName), reflect.TypeFor[T]())
 }
 
-func complete(value any, t reflect.Type) error {
-	if t.Kind() == reflect.Pointer {
-		if value == nil {
-			return nil
+func complete(in *jsontext.Decoder, t reflect.Type) error {
+	for t.Kind() == reflect.Pointer {
+		if in.PeekKind() == 'n' {
+			return in.SkipValue()
 		}
-		return complete(value, t.Elem())
+		t = t.Elem()
 	}
-	if value == nil {
+	kind := in.PeekKind()
+	switch {
+	case kind == 'n':
 		return errors.New("null where a value is needed")
-	}
-	switch value := value.(type) {
-	case []any:
-		for _, element := range value {
-			if err := complete(element, t.Elem()); err != nil {
+	case kind == '[':
+		return inside(in, func() error { return complete(in, t.Elem()) })
+	case kind == '{' && t.Kind() == reflect.Struct:
+		return completeFields(in, t)
+	case kind == '{':
+		return inside(in, func() error {
+			if err := in.SkipValue(); err != nil {
 				return err
 			}
-		}
-	case map[string]any:
-		if t.Kind() == reflect.Map {
-			for _, element := range value {
-				if err := complete(element, t.Elem()); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-		return completeFields(value, t)
+			return complete(in, t.Elem())
+		})
 	}
-	return nil
+	return in.SkipValue()
 }
 
-func completeFields(object map[string]any, t reflect.Type) error {
-	for i := range t.NumField() {
-		field := t.Field(i)
-		if field.Anonymous {
-			if err := completeFields(object, field.Type); err != nil {
-				return err
-			}
-			continue
+// inside reads an object or an array, each of its members with read.
+func inside(in *jsontext.Decoder, read func() error) error {
+	_, err := in.ReadToken()
+	for err == nil && in.PeekKind() != ']' && in.PeekKind() != '}' {
+		err = read()
+	}
+	if err == nil {
+		_, err = in.ReadToken()
+	}
+	return err
+}
+
+func completeFields(in *jsontext.Decoder, t reflect.Type) error {
+	fields, seen := reflect.VisibleFields(t), map[string]bool{}
+	err := inside(in, func() error {
+		token, err := in.ReadToken()
+		if err != nil {
+			return err
 		}
-		name := field.Tag.Get("json")
-		value, present := object[name]
-		if !present {
-			if field.Type.Kind() == reflect.Pointer || field.Tag.Get("absent") == "ok" {
-				continue
-			}
-			return fmt.Errorf("missing field `%s`", name)
+		name := token.String()
+		at := slices.IndexFunc(fields, func(field reflect.StructField) bool {
+			return !field.Anonymous && field.Tag.Get("json") == name
+		})
+		switch {
+		case at < 0:
+			return in.SkipValue()
+		case seen[name]:
+			return fmt.Errorf("duplicate field `%s`", name)
 		}
-		if err := complete(value, field.Type); err != nil {
+		seen[name] = true
+		if err := complete(in, fields[at].Type); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		return nil
+	})
+	for _, field := range fields {
+		name := field.Tag.Get("json")
+		if err == nil && name != "" && !seen[name] && field.Type.Kind() != reflect.Pointer && field.Tag.Get("absent") != "ok" {
+			err = fmt.Errorf("missing field `%s`", name)
+		}
 	}
-	return nil
+	return err
 }
 
 func timestamp(what, at string) (int64, error) {
-	parsed, err := time.Parse(time.RFC3339, at)
+	milli, err := unixMilli(at)
 	if err != nil {
 		return 0, notWhatWasAskedFor(what, err)
 	}
-	return parsed.UnixMilli(), nil
+	return milli, nil
 }
 
 func optionalTimestamp(what string, at *string) (*int64, error) {
