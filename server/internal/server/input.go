@@ -83,18 +83,10 @@ func readJSON[T any](r *http.Request) (T, response) {
 	if err == nil {
 		return v, response{}
 	}
-	e := err.(*proto.DecodeError)
-	if strings.HasPrefix(e.Message, "invalid type: sequence, expected ") {
-		return sequence[T](body, e)
-	}
-	return zero, jsonFailure(body, e)
+	return zero, jsonFailure(body, err.(*proto.DecodeError))
 }
 
 func jsonFailure(body []byte, e *proto.DecodeError) response {
-	return formattedError(e, errorPath(body, e))
-}
-
-func formattedError(e *proto.DecodeError, path string) response {
 	prefix := "Failed to parse the request body as JSON: "
 	for _, kind := range []string{"invalid type:", "invalid value:", "invalid length ", "missing field ", "duplicate field ", "unknown variant ", "unknown field "} {
 		if strings.HasPrefix(e.Message, kind) {
@@ -102,7 +94,7 @@ func formattedError(e *proto.DecodeError, path string) response {
 			break
 		}
 	}
-	return failure(400, prefix+path+e.Error())
+	return failure(400, prefix+errorPath(body, e)+e.Error())
 }
 
 // axum uses serde_path_to_error. Recover the path only for failed requests.

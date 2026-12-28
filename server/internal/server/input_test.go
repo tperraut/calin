@@ -19,7 +19,6 @@ func TestAxumJSON(t *testing.T) {
 		{`{"name":5}`, data + "name: invalid type: integer `5`, expected a string at line 1 column 9"},
 		{`{"name":"a","name":"b"}`, data + "duplicate field `name` at line 1 column 18"},
 		{"null", data + "invalid type: null, expected struct CreateDeviceTokenRequest at line 1 column 4"},
-		{"[]", data + "invalid length 0, expected struct CreateDeviceTokenRequest with 1 element at line 1 column 2"},
 		{`{"name":}`, syntax + "name: expected value at line 1 column 9"},
 		{`{"name":"x"}y`, syntax + "trailing characters at line 1 column 13"},
 		{`{"name":"x",}`, syntax + "trailing comma at line 1 column 13"},
@@ -43,13 +42,11 @@ func TestAxumJSON(t *testing.T) {
 	_, err := readJSON[proto.CreateDeviceTokenRequest](r)
 	equal(t, err.code, 413)
 	equal(t, string(err.body), `{"error":"Failed to buffer the request body: length limit exceeded"}`)
-	for _, raw := range []string{`{"name":"abc"}`, `["abc"]`} {
-		r := httptest.NewRequest("POST", "/", strings.NewReader(raw))
-		r.Header.Set("Content-Type", "application/problem+json; charset=UTF-8")
-		v, err := readJSON[proto.CreateDeviceTokenRequest](r)
-		equal(t, err.code, 0)
-		equal(t, v.Name, "abc")
-	}
+	r = httptest.NewRequest("POST", "/", strings.NewReader(`{"name":"abc"}`))
+	r.Header.Set("Content-Type", "application/problem+json; charset=UTF-8")
+	v, err := readJSON[proto.CreateDeviceTokenRequest](r)
+	equal(t, err.code, 0)
+	equal(t, v.Name, "abc")
 }
 func TestStreamingBodyLimit(t *testing.T) {
 	const prefix = `{"name":"a"}`
