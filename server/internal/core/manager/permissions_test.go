@@ -406,3 +406,33 @@ func TestASessionWideAllowStillAsksAboutAFileOutsideTheRepos(t *testing.T) {
 	equal(t, asked.Request.AsksUser, new(true))
 	equal(t, f.openPermissions(), []string{"e2"})
 }
+
+func TestTwoOpenRequestsWithOneIDAreAnsweredAndWithdrawnOneAtATime(t *testing.T) {
+	f := newFixture(t)
+	id := f.create(requestIn(proto.PermissionModeAsk, "twice", "puppet")).Session.ID
+	agent := f.agent()
+	first, second := askFor("same", ""), askFor("same", "")
+	first.Request.ToolName, second.Request.ToolName = "First", "Second"
+	for _, over := range []struct {
+		first func()
+		label string
+	}{
+		{func() { f.allow(id, "same"); agent.wantInput(t, decided("same", proto.PermissionDecisionAllow, nil)) }, "permission_resolved:allow:user"},
+		{func() { agent.emit(t, agents.PermissionVoid("same")) }, "permission_resolved:deny:expired"},
+	} {
+		seen := f.headOf(id)
+		agent.emit(t, first, second)
+		asked := f.events(id, seen, isLabel("permission_requested:Second"))
+		seen += uint64(len(asked))
+		over.first()
+		closed := f.untilResolved(id, seen)
+		wantLabels(t, closed, over.label)
+		equal(t, closed[0].ParentID, &asked[slices.IndexFunc(asked, isLabel("permission_requested:First"))].ID)
+		equal(t, f.get(id).Session.Status, proto.SessionStatusWaiting)
+
+		over.first()
+		rest := f.until(id, seen+1, proto.SessionStatusRunning)
+		wantLabels(t, rest, over.label, "session_status:running")
+		equal(t, rest[0].ParentID, &asked[len(asked)-1].ID)
+	}
+}

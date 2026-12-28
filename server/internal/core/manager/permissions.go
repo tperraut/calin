@@ -144,12 +144,15 @@ func (d *driver) allowForSession(tool string) error {
 	return nil
 }
 
+// takeRequest takes the oldest open request with that id: a runner may use one twice.
 func (d *driver) takeRequest(requestID string) (openRequest, bool) {
-	taken := d.takeRequests(func(open *openRequest) bool { return open.requestID == requestID })
-	if len(taken) == 0 {
+	at := slices.IndexFunc(d.turn.open, func(open openRequest) bool { return open.requestID == requestID })
+	if at < 0 {
 		return openRequest{}, false
 	}
-	return taken[0], true
+	taken := d.turn.open[at]
+	d.turn.open = slices.Delete(d.turn.open, at, at+1)
+	return taken, true
 }
 
 // takeRequests takes those that match off the requests that wait for the user.
