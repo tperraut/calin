@@ -201,7 +201,17 @@ describe("what an agent does now", () => {
     expect(planner.activity).toEqual(busy);
     // `sub1` is done: only the count knows it; `sub2` runs.
     expect(planner.subagents).toBe(2);
-    expect(planner.runningSubagents).toEqual([{ id: "agent:sub2", name: "reviewer", since: 1234 }]);
+    expect(planner.runningSubagents).toEqual([
+      {
+        id: "agent:sub2",
+        agentId: "sub2",
+        name: "reviewer",
+        role: "reviewer",
+        since: 1234,
+        lastSeenAt: 1234,
+        activity: sub.activity,
+      },
+    ]);
   });
 
   it("shows a planner whose turn ended while its children work as waiting for agents, not to review", () => {

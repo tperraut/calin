@@ -609,12 +609,24 @@ try {
   await page.goto(`${base}/tasks/${backgroundId}`);
   await stateIcon(page.locator("main"), "Working").waitFor({ timeout: 3000 }).catch(() => {});
   check("the task page shows it working, not to review", (await stateIcon(page.locator("main"), "Working").count()) > 0);
-  // The header of the lead's chat says what it runs in the background, while it runs.
+  // The strip above the message box of the lead's chat says what runs in the background, while it runs.
   await leadChat(page);
-  const backgroundLine = page.locator('[data-part="background"]');
-  const backgroundSaid = await backgroundLine.waitFor({ timeout: 3000 }).then(() => backgroundLine.textContent(), () => "");
-  check("the header of the agent's chat names its background work", /^1 in background: /.test(backgroundSaid ?? ""), backgroundSaid);
+  const strip = page.getByRole("button", { name: /^Background activity: / });
+  const stripRows = page.getByRole("list", { name: "Background activity" }).getByRole("listitem");
+  const stripSaid = await strip.waitFor({ timeout: 3000 }).then(() => strip.innerText(), () => "");
+  check("the strip above the message box counts the background work, folded",
+    stripSaid.trim() === "1 command in background" && (await strip.getAttribute("aria-expanded")) === "false" && (await stripRows.count()) === 0, stripSaid);
   await page.screenshot({ path: join(shots, "desk-chat-background.png") });
+  await strip.click();
+  await stripRows.first().waitFor({ timeout: 2000 }).catch(() => {});
+  const commandRow = await stripRows.allInnerTexts();
+  check("unfolded, it names the command and how long it runs, with no link",
+    commandRow.length === 1 && /^command[^]* s$/.test(commandRow[0].trim()) && (await stripRows.getByRole("link").count()) === 0, commandRow.join(" | "));
+  await page.setViewportSize(PHONE);
+  const stripBox = await strip.boundingBox({ timeout: 1500 }).catch(() => null);
+  check("on a phone the strip's button is at least 44 px and nothing scrolls sideways",
+    stripBox?.height >= 44 && stripBox.x + stripBox.width <= PHONE.width && !(await overflows(page)), JSON.stringify(stripBox));
+  await page.setViewportSize(DESKTOP);
   let backgroundEnded = false;
   for (let i = 0; i < 80 && !backgroundEnded; i++) {
     backgroundEnded = (await attentionOf()) === "review";
@@ -623,6 +635,35 @@ try {
   check("it is to review once the command has ended", backgroundEnded);
   await stateIcon(page.locator("main"), "To review").waitFor({ timeout: 15000 }).catch(() => {});
   check("the task page follows", (await stateIcon(page.locator("main"), "To review").count()) > 0);
+
+  check("nothing is left above the message box once the command has ended", (await strip.count()) === 0);
+
+  // ---- A lead that dispatched agents: the strip, still unfolded, lists them with the task's step.
+  // The mock's children are quick, so what the strip shows is recorded from the start.
+  await page.goto(`${base}/new`);
+  await page.evaluate(() => {
+    window.stripSeen = { steps: [], rows: [] };
+    new MutationObserver(() => {
+      const step = document.querySelector('[data-part="activity-step"]')?.textContent;
+      if (step && !window.stripSeen.steps.includes(step)) window.stripSeen.steps.push(step);
+      for (const row of document.querySelectorAll('[data-part="activity-list"] li')) {
+        const seen = `${row.textContent} ${row.querySelector("a")?.getAttribute("href") ?? ""}`;
+        if (!window.stripSeen.rows.includes(seen)) window.stripSeen.rows.push(seen);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await what.fill("Ship the export demo: orchestrate demo: steps");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.waitForURL(/\/tasks\/[^/?]+/, { timeout: 15000 });
+  await page.waitForURL(/[?&]agent=/, { timeout: 15000 });
+  await page.waitForFunction(() => window.stripSeen.rows.some((row) => /agent=/.test(row)), undefined, { timeout: 15000 }).catch(() => {});
+  await desk.shot("chat-strip-team");
+  await settled(taskOf(page.url()), "review");
+  const stripSeen = await page.evaluate(() => window.stripSeen);
+  check("the strip lists a dispatched agent as a link to its chat", stripSeen.rows.some((row) => /part [AB].*agent=/.test(row)), stripSeen.rows.join(" | "));
+  check("the strip names the task's step under way", stripSeen.steps.some((step) => /^Step \d of 3: /.test(step)), stripSeen.steps.join(" | "));
+  await strip.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+  check("agents that finished leave the strip", (await strip.count()) === 0);
 
   // ---- A usage limit: the task waits, says when it continues, and continues by itself; one told
   // to wait for the user stays waiting. (The mock's window resets after CALIN_MOCK_LIMIT_RESET_MS.)

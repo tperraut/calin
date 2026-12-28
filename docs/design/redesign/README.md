@@ -32,6 +32,10 @@ Canvas: https://claude.ai/artifact/11pk8diVz3UmE4jzLyE6wg (private).
 - **A task is a team of agents.** The Flow view is a graph: the planner in the centre, the other
   agents around it, links of three kinds (prompt, report, question) with counts. The user opens an
   agent from the graph or from the Agents tab of the right panel. There is no row of agent tabs.
+- **An agent's chat** says in one line above the message box, beside the agent's state, what goes on
+  in the background: the task's step, who needs the user, how many agents and commands run. It is
+  folded by default, unfolds into a list of at most a quarter of the screen, and never covers a
+  message.
 - **Session tools** are icons with tooltips: Flow, Changes, Ship, Terminal, Editor, Artifacts.
 - **Right panel**: Info (steps, to-dos, pull requests, issue, artifacts), Changes, Files, Agents.
 - **Every section folds** and has an outline. Sub-sections have a line under their title.

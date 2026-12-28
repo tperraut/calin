@@ -9,9 +9,9 @@ import { canInterrupt } from "../../model/task";
 import { ActiveDuration } from "../../ui/ActiveDuration";
 import { IconButton } from "../../ui/IconButton";
 import { StateIcon, StateLabel } from "../../ui/StateIcon";
-import { Tooltip } from "../../ui/Tooltip";
 import { ComposerBox } from "../attach/ComposerBox";
 import { createStaging } from "../attach/staging";
+import { ActivityStrip } from "./ActivityStrip";
 import { Blocks, Card, type Names } from "./Blocks";
 import { BoxShownContext } from "./boxShown";
 import { Composer } from "./Composer";
@@ -96,9 +96,6 @@ export function AgentConversation(props: {
   const session = useSessionView(sessionId);
   const pathIndex = createMemo(() => pathIndexOf(session.view()));
   const subagent = () => node()?.agent?.kind === "subagent";
-  // What this agent runs behind its turn (subagents, shell commands): the lead's own only.
-  const background = () =>
-    subagent() ? [] : (member()?.runningSubagents ?? []).map((one) => one.name);
   const name = () =>
     subagent()
       ? `${node()?.agent?.role ?? "subagent"} of ${member()?.name ?? "?"}`
@@ -227,6 +224,7 @@ export function AgentConversation(props: {
     </Show>
   );
   let stick = true;
+  let restored = false;
   // Whether the list moved since the New mark was found: before that, the mark seen at the
   // top of a list that is still on its way to the end is not a mark the user saw.
   let scrolled = false;
@@ -275,13 +273,19 @@ export function AgentConversation(props: {
       lastTop = scroller.scrollTop;
     });
   };
+  /** The strip under the list changed height: the newest stays in view for a reader at the end. */
+  const keepEnd = () => {
+    if (!end || !restored || !stick) return;
+    const scroller = scrollerOf(end);
+    scroller.scrollTop = scroller.scrollHeight;
+    lastTop = scroller.scrollTop;
+  };
   /** Back to the end of the list, which follows the newest again. */
   const goToEnd = () => {
     stick = true;
     setAway(false);
     scrollToEnd();
   };
-  let restored = false;
   createEffect(slot, ({ task, key }) => {
     if (!end) return;
     restored = false;
@@ -570,14 +574,6 @@ export function AgentConversation(props: {
         </Show>
         <ActiveDuration time={activeTime()} class="text-small text-muted" />
         <Show when={context()}>{(usage) => <ContextBadge usage={usage()} />}</Show>
-        <span class="flex-1" />
-        <Show when={background().length > 0}>
-          <Tooltip text={background().join("\n")}>
-            <span data-part="background" class="max-w-full truncate text-small text-muted">
-              {background().length} in background: {background().join(", ")}
-            </span>
-          </Tooltip>
-        </Show>
       </div>
       <div
         role="region"
@@ -716,7 +712,13 @@ export function AgentConversation(props: {
         </Show>
         <Show when={member()}>
           {(agent) => (
-            <span class="flex items-center gap-2 text-small text-muted">
+            <ActivityStrip
+              task={props.task}
+              lead={subagent() ? undefined : agent()}
+              team={props.team}
+              agentHref={props.agentHref}
+              onResize={keepEnd}
+            >
               <StateIcon state={agent().state} />
               <StateLabel state={agent().state} />
               <Show when={interruptible()}>
@@ -730,7 +732,7 @@ export function AgentConversation(props: {
                   onClick={interrupt}
                 />
               </Show>
-            </span>
+            </ActivityStrip>
           )}
         </Show>
         <Show
