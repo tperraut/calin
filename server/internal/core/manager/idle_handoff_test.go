@@ -558,3 +558,12 @@ func TestBothThresholdsAreInclusive(t *testing.T) {
 	equal(t, policy.refuses(nil, full), new(proto.IdleResumeReasonStale))
 	equal(t, policy.refuses(long, new(uint64(1))), new(proto.IdleResumeReasonSmallContext))
 }
+
+func TestASubagentAtWorkInTheBackgroundKeepsTheLeadsConversationOpen(t *testing.T) {
+	f := start(t, t.TempDir(), handingOffAtOnce())
+	id, old := f.rested()
+	f.saysAtRest(id, old, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"})
+	f.send(id, "stay")
+	old.wantInput(t, agents.UserMessage("stay"))
+	f.wantNoStart()
+}

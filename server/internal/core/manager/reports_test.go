@@ -338,3 +338,28 @@ func TestReportsGoUpOneLevelAtATime(t *testing.T) {
 	equal(t, senders(planner.id), root.id+" "+coder.id)
 	coder.wantNoInput(t)
 }
+
+func TestAReportReadDuringATurnIsNotToldAgainAfterThatTurnIsCutShort(t *testing.T) {
+	f := newFixture(t)
+	rootID, agent := f.callingTurn()
+	root := core.AgentRef{SessionID: rootID, AgentID: agent.params.AgentID}
+	tell := func(title string) {
+		dispatched, err := f.m.AgentDispatch(f.ctx, root, title, "Do the thing.", nil, ChildSpec{Runner: new("puppet")})
+		check(t, err)
+		equal(t, dispatched.Session.ParentSessionID, &rootID)
+		f.agent().emit(t, agents.TurnEnded{})
+		contains(t, string(agent.input(t).(agents.UserMessage)), title)
+	}
+	tell("read child")
+	agent.emit(t, agents.InputTaken{}, callStarted("t2"))
+	f.untilLabel(rootID, 0, "input_handed")
+	// Written to the agent, which says nothing of having read it before the server ends.
+	tell("unread child")
+
+	f = f.restart(options{})
+	f.until(rootID, 0, proto.SessionStatusFailed)
+	f.send(rootID, "go on")
+	next := f.agent()
+	contains(t, next.params.Prompt, "unread child", "go on")
+	containsNone(t, next.params.Prompt, `"read child"`)
+}
