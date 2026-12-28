@@ -6,6 +6,8 @@ import (
 	"os"
 	"runtime"
 	"testing"
+
+	"calin/internal/files"
 )
 
 func refusesPath(t *testing.T, root, rel string) {
@@ -130,12 +132,12 @@ func TestLinkSwappedInAfterTheCheckIsNotFollowed(t *testing.T) {
 			symlink(t, target, root, "dir")
 
 			_, err := file.open()
-			isTrue(t, errors.Is(err, errSwapped), "open", err)
+			isTrue(t, errors.Is(err, files.ErrSwapped), "open", err)
 			_, _, err = file.parent()
-			isTrue(t, errors.Is(err, errSwapped), "parent", err)
+			isTrue(t, errors.Is(err, files.ErrSwapped), "parent", err)
 			_, err = folder.folder()
-			isTrue(t, errors.Is(err, errSwapped), "folder", err)
-			isTrue(t, errors.Is(file.removeFolder(must(begin(t.Context()))(t)), errSwapped), "removeAll")
+			isTrue(t, errors.Is(err, files.ErrSwapped), "folder", err)
+			isTrue(t, errors.Is(file.removeFolder(must(begin(t.Context()))(t)), files.ErrSwapped), "removeAll")
 		})
 	}
 }
@@ -149,7 +151,7 @@ func TestFileSwappedForALinkAfterTheCheckIsNotOpened(t *testing.T) {
 	remove(t, root, "a.txt")
 	symlink(t, "b.txt", root, "a.txt")
 	_, err := at.open()
-	isTrue(t, errors.Is(err, errSwapped), err)
+	isTrue(t, errors.Is(err, files.ErrSwapped), err)
 	contains(t, useError("a.txt", at, err).Error(), "invalid path \"a.txt\"")
 }
 

@@ -213,20 +213,6 @@ func TestOnlyARealFolderIsDeleted(t *testing.T) {
 	isTrue(t, !exists(s.path("real")))
 }
 
-func TestWhatTookAnEmptiedFoldersPlaceIsNotDeleted(t *testing.T) {
-	t.Parallel()
-	s := newSandbox(t)
-	write(t, s.root, "file", "keep")
-	s.dir("empty")
-	symlink(t, "empty", s.root, "link")
-	dir := must(os.OpenRoot(s.root))(t)
-	defer dir.Close()
-	isTrue(t, removeEmpty(dir, "file") != nil && removeEmpty(dir, "link") != nil)
-	isTrue(t, exists(s.path("file")) && isSymlink(t, s.path("link")) && exists(s.path("empty")))
-	check(t, removeEmpty(dir, "empty"))
-	isTrue(t, !exists(s.path("empty")))
-}
-
 func TestSecretNamesIgnoreTheCaseOfASCIILettersOnly(t *testing.T) {
 	isTrue(t, looksSecret("Server.KEY"))
 	isTrue(t, !looksSecret("server.\u212aey"))

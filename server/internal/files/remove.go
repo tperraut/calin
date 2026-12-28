@@ -26,7 +26,7 @@ func RemoveFolder(root *os.Root, path string) error {
 			}
 			return removeChild(parent, name)
 		}
-		next, err := enter(parent, name)
+		next, err := Enter(parent, name)
 		if parent != root {
 			_ = parent.Close()
 		}
@@ -38,7 +38,7 @@ func RemoveFolder(root *os.Root, path string) error {
 }
 
 func removeChild(parent *os.Root, name string) error {
-	folder, err := enter(parent, name)
+	folder, err := Enter(parent, name)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,10 @@ func removeEmpty(parent *os.Root, name string) error {
 	return nil
 }
 
-func enter(parent *os.Root, name string) (*os.Root, error) {
+func Enter(parent *os.Root, name string) (*os.Root, error) {
+	if name == "." || !fs.ValidPath(name) || strings.Contains(name, "/") {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
 	seen, err := parent.Lstat(name)
 	switch {
 	case err != nil:

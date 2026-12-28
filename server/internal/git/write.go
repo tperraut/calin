@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"calin/internal/files"
 	"calin/internal/proto"
 )
 
@@ -109,17 +110,17 @@ func replace(at resolved, path string, content []byte, existing fs.FileInfo) err
 func (at resolved) makeAll() error {
 	parts, ok := below(at.root, at.abs)
 	if !ok {
-		return errSwapped
+		return files.ErrSwapped
 	}
 	dir, err := os.OpenRoot(at.root)
 	if err != nil {
 		return err
 	}
 	for i, part := range parts {
-		inner, err := enter(dir, part)
+		inner, err := files.Enter(dir, part)
 		if errors.Is(err, fs.ErrNotExist) {
 			if err = dir.Mkdir(part, 0o777); err == nil || errors.Is(err, fs.ErrExist) {
-				inner, err = enter(dir, part)
+				inner, err = files.Enter(dir, part)
 			}
 		} else if errors.Is(err, syscall.ENOTDIR) && i == len(parts)-1 {
 			err = syscall.EEXIST
