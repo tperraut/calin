@@ -120,7 +120,7 @@ const (
 )
 
 func looksSecret(name string) bool {
-	name = strings.ToLower(name)
+	name = asciiLower(name)
 	starts := func(start string) bool { return strings.HasPrefix(name, start) }
 	ends := func(end string) bool { return strings.HasSuffix(name, end) }
 	return slices.ContainsFunc([]string{".env", "credentials", "secrets"}, starts) ||

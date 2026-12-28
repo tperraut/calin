@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 
 	"calin/internal/proto"
 )
@@ -23,27 +22,27 @@ func (g GitHub) ListRuns(ctx context.Context, dir string, limit uint32) ([]proto
 }
 
 var outcomes = map[string]proto.RunState{
-	"SUCCESS":         proto.RunStateSuccess,
-	"FAILURE":         proto.RunStateFailure,
-	"ERROR":           proto.RunStateFailure,
-	"TIMED_OUT":       proto.RunStateFailure,
-	"STARTUP_FAILURE": proto.RunStateFailure,
-	"ACTION_REQUIRED": proto.RunStateFailure,
-	"CANCELLED":       proto.RunStateCancelled,
-	"SKIPPED":         proto.RunStateSkipped,
-	"NEUTRAL":         proto.RunStateNeutral,
-	"STALE":           proto.RunStateNeutral,
-	"QUEUED":          proto.RunStateQueued,
-	"PENDING":         proto.RunStateQueued,
-	"WAITING":         proto.RunStateQueued,
-	"REQUESTED":       proto.RunStateQueued,
-	"EXPECTED":        proto.RunStateQueued,
+	"success":         proto.RunStateSuccess,
+	"failure":         proto.RunStateFailure,
+	"error":           proto.RunStateFailure,
+	"timed_out":       proto.RunStateFailure,
+	"startup_failure": proto.RunStateFailure,
+	"action_required": proto.RunStateFailure,
+	"cancelled":       proto.RunStateCancelled,
+	"skipped":         proto.RunStateSkipped,
+	"neutral":         proto.RunStateNeutral,
+	"stale":           proto.RunStateNeutral,
+	"queued":          proto.RunStateQueued,
+	"pending":         proto.RunStateQueued,
+	"waiting":         proto.RunStateQueued,
+	"requested":       proto.RunStateQueued,
+	"expected":        proto.RunStateQueued,
 }
 
 func runState(status string, conclusion *string) proto.RunState {
-	outcome := strings.ToUpper(status)
-	if outcome == "COMPLETED" {
-		outcome = strings.ToUpper(orZero(conclusion))
+	outcome := asciiLower(status)
+	if outcome == "completed" {
+		outcome = asciiLower(orZero(conclusion))
 	}
 	return cmp.Or(outcomes[outcome], proto.RunStateInProgress)
 }

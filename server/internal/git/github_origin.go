@@ -73,7 +73,7 @@ func urlHost(url string) string {
 	}
 	authority, _, _ := strings.Cut(rest, "/")
 	host, _, _ := strings.Cut(authority[strings.LastIndexByte(authority, '@')+1:], ":")
-	return strings.ToLower(host)
+	return asciiLower(host)
 }
 
 func askInClone[T any](ctx context.Context, g GitHub, dir string, args ...string) (T, error) {

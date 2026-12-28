@@ -84,7 +84,7 @@ func ListDir(ctx context.Context, dir, path string) ([]proto.TreeEntry, error) {
 	slices.SortFunc(entries, func(a, b proto.TreeEntry) int {
 		return cmp.Or(
 			falseFirst(a.Kind != proto.EntryKindDir, b.Kind != proto.EntryKindDir),
-			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			strings.Compare(lowercase(a.Name), lowercase(b.Name)),
 			strings.Compare(a.Name, b.Name),
 		)
 	})

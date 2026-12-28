@@ -231,3 +231,14 @@ func TestReadErrors(t *testing.T) {
 	equal(t, linked.Text, new("# readme\n"))
 	equal(t, linked.Path, "inside-link")
 }
+
+func TestNamesSortByTheirLowercaseFormAsRustGivesIt(t *testing.T) {
+	t.Parallel()
+	dir := newSandbox(t).dir("d")
+	git(t, dir, "init", "-q")
+	for _, name := range []string{"\u0130.png", "iA.png", "Ib.png"} {
+		write(t, dir, name, "")
+	}
+	names := mapped(must(ListDir(t.Context(), dir, ""))(t), func(entry proto.TreeEntry) string { return entry.Name })
+	equal(t, names, []string{"iA.png", "Ib.png", "\u0130.png"})
+}

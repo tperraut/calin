@@ -47,7 +47,7 @@ func (c PullRequestCreation) Fits(pull MyPullRequest) bool {
 		return !pull.FromFork && *c.Head == pull.Branch
 	}
 	own, _, _ := strings.Cut(pull.Repository, "/")
-	return branch == pull.Branch && strings.EqualFold(own, owner) != pull.FromFork
+	return branch == pull.Branch && sameName(own, owner) != pull.FromFork
 }
 
 type Opening struct {
@@ -113,7 +113,7 @@ func (o *Opening) takeGh(args []string) {
 			mutates := slices.ContainsFunc(rest, func(arg string) bool { return strings.Contains(arg, "mutation") })
 			o.Unknown = o.Unknown || call.posts && (call.endpoint != "graphql" || mutates)
 		} else if made.kind == proto.WorkKindPullRequest {
-			repository := strings.ToLower(made.repository)
+			repository := asciiLower(made.repository)
 			o.Creations = append(o.Creations, PullRequestCreation{&repository, filled(&call.head)})
 		}
 	case !slices.Contains(ghGroups, group):
@@ -168,7 +168,7 @@ func withoutRepository(args []string) (repository string, rest []string) {
 	for strings.HasSuffix(named, ".git") {
 		named = strings.TrimSuffix(named, ".git")
 	}
-	parts := strings.Split(strings.ReplaceAll(strings.ToLower(named), ":", "/"), "/")
+	parts := strings.Split(strings.ReplaceAll(asciiLower(named), ":", "/"), "/")
 	if len(parts) >= 2 {
 		repository = strings.Join(parts[len(parts)-2:], "/")
 	}

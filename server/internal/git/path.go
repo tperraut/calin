@@ -98,7 +98,7 @@ func cleanRel(rel string) (string, error) {
 }
 
 // isDotGit ignores case because the filesystems of macOS and Windows do.
-func isDotGit(name string) bool { return strings.EqualFold(name, ".git") }
+func isDotGit(name string) bool { return sameName(name, ".git") }
 
 func contain(root string, parts []string, rel string) (string, error) {
 	for existing := len(parts); existing >= 0; existing-- {

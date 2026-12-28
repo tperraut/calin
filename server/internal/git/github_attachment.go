@@ -28,7 +28,7 @@ func ParseAttachmentID(id string) (AttachmentID, bool) {
 			return AttachmentID{}, false
 		}
 	}
-	return AttachmentID{strings.ToLower(id)}, true
+	return AttachmentID{asciiLower(id)}, true
 }
 
 func isHex(b byte) bool {
@@ -51,7 +51,7 @@ func attachmentBody(answer []byte) ([]byte, bool) {
 		return nil, false
 	}
 	status, _, _ := strings.Cut(string(headers), "\n")
-	words := strings.Fields(status)
+	words := strings.FieldsFunc(status, func(r rune) bool { return strings.ContainsRune(" \t\n\f\r", r) })
 	body := answer[len(headers)+len("\r\n\r\n"):]
 	if len(words) < 2 || words[1] != "200" || len(body) > maxAttachment {
 		return nil, false
