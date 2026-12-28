@@ -1913,8 +1913,9 @@ one row per agent, subagent and shell command, with what it does and for how lon
 subagents link to their conversation. The lead of a task sees its whole team and the task's
 current step; a child agent sees only what it started; a subagent's chat has no such line.
 The step shows until the task is over or archived, also while the lead rests between turns.
-Finished work leaves the list. A failed agent or command leaves it once the agent that started it
-has ended a turn since the failure. A usage limit stays until it resets.
+Finished work leaves the list. A failed agent, subagent or command stays until the agent that
+started it ends a turn: the one that ran at the failure, else the next one, however late it starts.
+A usage limit stays until it resets.
 
 The conversation's header shows how full the agent's context window is: a ring with the
 percentage inside and the size ("182k / 1M"). It opens a card titled Context that lists what

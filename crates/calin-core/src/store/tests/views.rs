@@ -1538,3 +1538,65 @@ async fn an_agent_activity_has_its_open_tools_its_last_output_and_the_sessions_i
     let past = store.graph(r, Some(first.ts)).await.unwrap();
     assert!(past.nodes.iter().all(|n| n.activity.is_none()));
 }
+
+#[tokio::test]
+async fn a_failure_and_the_end_of_a_turn_are_dated_and_survive_a_reindex() {
+    let dir = TempDir::new().unwrap();
+    let store = open(&dir).await;
+    let root = store.create_session(new_session("plan")).await.unwrap();
+    let r = root.id.as_str();
+    let turns_to = async |id: &str, status| {
+        tick().await;
+        add(&store, r, EventDraft::new(agent_status(status)).agent(id)).await
+    };
+    add(&store, r, status(SessionStatus::Running)).await;
+    add(&store, r, EventDraft::new(spawned(agent("L", r)))).await;
+    for id in ["cmd", "retried"] {
+        let shell = spawned(subagent(id, r, "L", "shell"));
+        add(&store, r, EventDraft::new(shell)).await;
+    }
+    let child = store.create_session(new_child(&root)).await.unwrap().id;
+    add(&store, &child, status(SessionStatus::Running)).await;
+    let team = store.team(r).await.unwrap();
+    assert_eq!(lead_activity(&team, r).last_turn_ended_at, None);
+    assert!(team.iter().all(|member| member.failed_at.is_none()));
+
+    // A command has no output: only its own end says when it failed.
+    let ended = turns_to("L", AgentStatus::Idle).await;
+    let command_failed = turns_to("cmd", AgentStatus::Failed).await;
+    turns_to("retried", AgentStatus::Failed).await;
+    turns_to("retried", AgentStatus::Running).await;
+    let child_failed = add(&store, &child, status(SessionStatus::Failed)).await;
+    // The next turn runs: the last one that ended is still the first.
+    turns_to("L", AgentStatus::Running).await;
+
+    let check = async |store: &Store| {
+        let team = store.team(r).await.unwrap();
+        let lead = lead_activity(&team, r);
+        assert_eq!(lead.last_turn_ended_at, Some(ended.ts));
+        assert!(lead.turn_started_at.is_some());
+        assert_eq!(lead.failed_at, None);
+        let failed_at = |id: &str| team.iter().find(|m| m.session_id == id).unwrap().failed_at;
+        assert_eq!(failed_at(r), None);
+        assert_eq!(failed_at(&child), Some(child_failed.ts));
+        let graph = store.graph(r, None).await.unwrap();
+        let activity = |id: &str| {
+            let node = graph.nodes.iter().find(|node| node.id == id).unwrap();
+            node.activity.clone().unwrap()
+        };
+        let command = activity("agent:cmd");
+        assert_eq!(command.failed_at, Some(command_failed.ts));
+        assert_eq!(command.last_turn_ended_at, Some(command_failed.ts));
+        assert_eq!(activity("agent:retried").failed_at, None);
+    };
+    check(&store).await;
+    store.close().await;
+    std::fs::remove_file(store.home().db_path()).unwrap();
+    let store = open(&dir).await;
+    check(&store).await;
+
+    // Continued, the child has no failure any more.
+    add(&store, &child, status(SessionStatus::Running)).await;
+    let team = store.team(r).await.unwrap();
+    assert!(team.iter().all(|member| member.failed_at.is_none()));
+}

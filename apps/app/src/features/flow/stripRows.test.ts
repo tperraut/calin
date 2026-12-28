@@ -18,6 +18,7 @@ import { stepUnderWay, stripRows, stripSummary, type StripRow } from "./stripRow
 import { flowModel } from "./team";
 
 const FAILED_AT = 100_000;
+const REPORTED_AT = FAILED_AT + 900;
 
 const activity = (patch: Partial<AgentActivity> = {}): AgentActivity => ({
   running: null,
@@ -29,10 +30,23 @@ const activity = (patch: Partial<AgentActivity> = {}): AgentActivity => ({
 });
 
 type Member = Partial<TeamMember> & { parent?: string; status?: Session["status"] };
-type Sub = { session: string; role: string; status?: AgentStatus; at?: number };
+type Sub = {
+  session: string;
+  role: string;
+  status?: AgentStatus;
+  /** The subagent that started it, instead of the session's lead. */
+  by?: string;
+  activity?: Partial<AgentActivity>;
+};
 
 /** A tree of sessions (`s1` is the root, each led by `a:<session>`) and the subagents in them. */
-function rowsFor(lead: string, members: Record<string, Member>, subs: Record<string, Sub> = {}) {
+function rowsFor(
+  lead: string,
+  members: Record<string, Member>,
+  subs: Record<string, Sub> = {},
+  /** What the lead before the present one did, by session. */
+  formerLeads: Record<string, AgentActivity> = {},
+) {
   const graph: Graph = {
     root_session_id: "s1",
     nodes: [userNode()],
@@ -57,17 +71,26 @@ function rowsFor(lead: string, members: Record<string, Member>, subs: Record<str
     const from = parent === undefined ? "user" : `agent:a:${parent}`;
     graph.nodes.push(agentNode(makeAgent(agentId, { session_id: id }), from));
     if (patch.state === "error")
-      graph.edges.push(makeEdge("report", `agent:${agentId}`, from, { last_ts: FAILED_AT }));
+      graph.edges.push(makeEdge("report", `agent:${agentId}`, from, { last_ts: REPORTED_AT }));
   }
-  for (const [id, { session, role, status = "running", at = 0 }] of Object.entries(subs)) {
-    const agent = makeSubagent(id, role, { session_id: session, status });
+  for (const [id, { session, role, status = "running", by, activity: does }] of Object.entries(
+    subs,
+  )) {
+    const starter = by ?? `a:${session}`;
+    const agent = makeSubagent(id, role, {
+      session_id: session,
+      status,
+      parent_agent_id: starter,
+    });
     graph.nodes.push(
-      agentNode(agent, `agent:a:${session}`, { label: `Do ${id}`, activity: activity() }),
+      agentNode(agent, `agent:${starter}`, { label: `Do ${id}`, activity: activity(does) }),
     );
-    graph.edges.push(
-      makeEdge("spawned", `agent:a:${session}`, `agent:${id}`, { last_ts: at || 5000 }),
-    );
+    graph.edges.push(makeEdge("spawned", `agent:${starter}`, `agent:${id}`, { last_ts: 5000 }));
   }
+  for (const [id, did] of Object.entries(formerLeads))
+    graph.nodes.push(
+      agentNode(makeAgent(`old:${id}`, { session_id: id }), "user", { activity: did }),
+    );
   const { agents } = flowModel(graph, team);
   return stripRows({ leadSessionId: lead, agents, sessions });
 }
@@ -130,66 +153,130 @@ describe("what the strip lists", () => {
 });
 
 describe("a failure", () => {
-  const failedUnder = (parent: AgentActivity, patch: Member = {}) =>
+  const failedUnder = (parent: Partial<AgentActivity>, patch: Member = {}, failure: Member = {}) =>
     ids(
       rowsFor("s1", {
-        s1: { activity: parent, ...patch },
-        s2: { parent: "s1", state: "error", status: "failed" },
+        s1: { activity: activity(parent), ...patch },
+        s2: { parent: "s1", state: "error", status: "failed", failed_at: FAILED_AT, ...failure },
       }),
     );
   const shown = ["session:s2"];
 
   it("stays until its parent ends the turn it happened in", () => {
     const during = { turn_started_at: FAILED_AT - 5000, last_output_at: FAILED_AT + 5000 };
-    expect(failedUnder(activity(during))).toEqual(shown);
-    expect(failedUnder(activity({ ...during, turn_started_at: null }))).toEqual([]);
+    expect(failedUnder(during)).toEqual(shown);
+    expect(failedUnder({ ...during, last_turn_ended_at: FAILED_AT - 6000 })).toEqual(shown);
+    expect(
+      failedUnder({ last_output_at: FAILED_AT - 1, last_turn_ended_at: FAILED_AT + 1 }),
+    ).toEqual([]);
   });
 
-  it("stays while its parent waits, and through the turn the report starts", () => {
-    expect(failedUnder(activity({ last_output_at: FAILED_AT - 5000 }))).toEqual(shown);
-    expect(failedUnder(activity({ turn_started_at: FAILED_AT + 900 }))).toEqual(shown);
-    expect(failedUnder(activity({ turn_started_at: FAILED_AT + 60_000 }))).toEqual([]);
+  it("stays while its parent waits, and through its next turn however late it starts", () => {
+    const rested = { last_turn_ended_at: FAILED_AT - 5000 };
+    expect(failedUnder({ ...rested, last_output_at: FAILED_AT + 1 })).toEqual(shown);
+    for (const late of [900, 11_000, 3_600_000])
+      expect(failedUnder({ ...rested, turn_started_at: FAILED_AT + late })).toEqual(shown);
+    expect(failedUnder({ last_turn_ended_at: FAILED_AT + 3_700_000 })).toEqual([]);
+  });
+
+  it("does not come back with the turns after the one that dealt with it", () => {
+    const later = { turn_started_at: FAILED_AT + 9000, last_turn_ended_at: FAILED_AT + 5000 };
+    expect(failedUnder(later)).toEqual([]);
+  });
+
+  it("is dated by the failure, not by its report", () => {
+    expect(failedUnder({ last_turn_ended_at: REPORTED_AT - 1 })).toEqual([]);
+  });
+
+  it("is dealt with by a turn of the lead that a new one took over from", () => {
+    const members = {
+      s1: { activity: activity({ turn_started_at: FAILED_AT + 9000 }) },
+      s2: { parent: "s1", state: "error", status: "failed", failed_at: FAILED_AT },
+    } satisfies Record<string, Member>;
+    expect(ids(rowsFor("s1", members))).toEqual(shown);
+    const before = { s1: activity({ last_turn_ended_at: FAILED_AT + 5000 }) };
+    expect(ids(rowsFor("s1", members, {}, before))).toEqual([]);
   });
 
   it("leaves with a parent that is done", () => {
-    expect(failedUnder(activity(), { state: "done" })).toEqual([]);
+    expect(failedUnder({}, { state: "done" })).toEqual([]);
   });
 
   it("does not outlive a failed parent that was itself dealt with", () => {
-    const tree = (root: AgentActivity) =>
+    const tree = (root: Partial<AgentActivity>) =>
       ids(
         rowsFor("s1", {
-          s1: { activity: root },
-          s2: { parent: "s1", state: "error", status: "failed" },
-          s3: { parent: "s2", state: "error", status: "failed" },
+          s1: { activity: activity(root) },
+          s2: { parent: "s1", state: "error", status: "failed", failed_at: FAILED_AT },
+          s3: { parent: "s2", state: "error", status: "failed", failed_at: FAILED_AT },
         }),
       );
-    expect(tree(activity())).toEqual(["session:s2", "session:s3"]);
-    expect(tree(activity({ last_output_at: FAILED_AT + 1 }))).toEqual([]);
+    expect(tree({})).toEqual(["session:s2", "session:s3"]);
+    expect(tree({ last_turn_ended_at: FAILED_AT + 1 })).toEqual([]);
   });
 
   it("is not a plan limit, which stays until it resets", () => {
     const rows = rowsFor("s1", {
-      s1: { activity: activity({ last_output_at: FAILED_AT + 1 }) },
+      s1: { activity: activity({ last_turn_ended_at: FAILED_AT + 1 }) },
       s2: { parent: "s1", state: "limit", status: "waiting" },
     });
     expect(ids(rows)).toEqual(shown);
   });
 
-  it("of a subagent or a command follows the same rule, and leaves with its agent's session", () => {
-    const failed = (patch: Member) =>
-      ids(
-        rowsFor(
-          "s1",
-          { s1: patch },
-          { sub: { session: "s1", role: "shell", status: "failed", at: FAILED_AT } },
-        ),
-      );
-    expect(failed({ activity: activity({ turn_started_at: FAILED_AT - 1 }) })).toEqual([
-      "agent:sub",
+  const failedCommand = (lead: Member, command: Partial<Sub> = {}, starter: Partial<Sub> = {}) =>
+    ids(
+      rowsFor(
+        "s1",
+        { s1: lead },
+        {
+          starter: { session: "s1", role: "Explore", status: "done", ...starter },
+          cmd: {
+            session: "s1",
+            role: "shell",
+            status: "failed",
+            activity: { failed_at: FAILED_AT },
+            ...command,
+          },
+        },
+      ),
+    );
+
+  it("of a command that failed after its lead spoke and rested stays", () => {
+    // It started at 5 s, before both: it has no output to date it by.
+    const rested = { last_output_at: 6000, last_turn_ended_at: 7000 };
+    expect(failedCommand({ activity: activity(rested) })).toEqual(["agent:cmd"]);
+  });
+
+  it("of a command follows the same rule, and leaves with its agent's session", () => {
+    const at = (patch: Partial<AgentActivity>) => failedCommand({ activity: activity(patch) });
+    expect(at({ turn_started_at: FAILED_AT + 11_000, last_turn_ended_at: 7000 })).toEqual([
+      "agent:cmd",
     ]);
-    expect(failed({ activity: activity({ last_output_at: FAILED_AT + 1 }) })).toEqual([]);
-    expect(failed({ state: "error" })).toEqual([]);
+    expect(at({ last_turn_ended_at: FAILED_AT + 1 })).toEqual([]);
+    expect(failedCommand({ state: "error" })).toEqual([]);
+  });
+
+  it("is dealt with by the subagent that started it, else by the lead", () => {
+    const lead = { activity: activity({ turn_started_at: 1000 }) };
+    const endedAt = (at: number) => ({ activity: { last_turn_ended_at: at } });
+    const by = { by: "starter" };
+    expect(failedCommand(lead, by, endedAt(FAILED_AT + 1))).toEqual([]);
+    expect(failedCommand(lead, by, endedAt(FAILED_AT - 1))).toEqual(["agent:cmd"]);
+    const leadEnded = { activity: activity({ last_turn_ended_at: FAILED_AT + 1 }) };
+    expect(failedCommand(leadEnded, by, endedAt(FAILED_AT - 1))).toEqual([]);
+  });
+
+  it("from an old server, which dates neither, stays until its agent has spoken and rests", () => {
+    const old = { failed_at: undefined };
+    const spoke = { last_output_at: REPORTED_AT + 1 };
+    expect(failedUnder({ last_output_at: FAILED_AT - 1 }, {}, old)).toEqual(shown);
+    expect(failedUnder({ ...spoke, turn_started_at: REPORTED_AT }, {}, old)).toEqual(shown);
+    expect(failedUnder(spoke, {}, old)).toEqual([]);
+    const command = { activity: { last_output_at: 8000 } };
+    expect(failedCommand({ activity: activity({ last_output_at: 7000 }) }, command)).toEqual([
+      "agent:cmd",
+    ]);
+    expect(failedCommand({ activity: activity({ last_output_at: 9000 }) }, command)).toEqual([]);
   });
 });
 

@@ -18,16 +18,14 @@ export type StripRow = {
 
 /** The role a background shell command has among the subagents. */
 const COMMAND_ROLE = "shell";
-/** A turn that starts this soon after a failure is the one the failure's report started. */
-const REPORT_STARTS_TURN_MS = 10_000;
 
 /** Whether the agent has ended a turn since `failedAt`, so that the failure is dealt with. */
 function movedOn(agent: FlowAgent, failedAt: number): boolean {
   if (agent.state === "done") return true;
+  if (agent.endedTurnAt !== undefined) return agent.endedTurnAt >= failedAt;
+  // An old server does not date the turns: at rest, the last output is close to the last end.
   const { turn_started_at: started = null, last_output_at: output = null } = agent.activity ?? {};
-  return started === null
-    ? output !== null && output > failedAt
-    : started > failedAt + REPORT_STARTS_TURN_MS;
+  return started === null && output !== null && output > failedAt;
 }
 
 /** The rows of the chat of the agent that leads `leadSessionId`: everything below it, as a tree. */
@@ -50,7 +48,7 @@ export function stripRows(from: {
     const parent = agents.get(parentOf(agent) ?? "");
     if (parent === undefined) return false;
     return (
-      movedOn(parent, agent.reportedAt ?? sessions.get(agent.sessionId)?.updated_at ?? 0) ||
+      movedOn(parent, agent.failedAt ?? sessions.get(agent.sessionId)?.updated_at ?? 0) ||
       (failed(parent) && dealtWith(parent))
     );
   };
@@ -68,7 +66,10 @@ export function stripRows(from: {
     const failures =
       agent.state === "error"
         ? []
-        : agent.failedSubagents.filter((one) => !movedOn(agent, one.lastSeenAt));
+        : agent.failedSubagents.filter(
+            (one) =>
+              !movedOn(agent, one.failedAt) && (one.starterEndedTurnAt ?? -Infinity) < one.failedAt,
+          );
     return [
       ...agent.runningSubagents.map((one) => row(one, false)),
       ...failures.map((one) => row(one, true)),
