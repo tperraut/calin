@@ -48,6 +48,7 @@ type Manager struct {
 	endpoint     toolEndpoint
 	githubStatus githubStatus
 	budget       githubBudget
+	board        *workBoard
 	opened       openedChecks
 	downloads    downloads
 	githubSlots  chan struct{}
@@ -92,6 +93,7 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 
 		downloads:     downloads{active: map[git.AttachmentID]*download{}, slots: make(chan struct{}, 4)},
 		githubSlots:   make(chan struct{}, githubParallel),
+		board:         newWorkBoard(),
 		worktreeSlots: make(chan struct{}, worktreeReads),
 	}
 	inEffect := m.settings.Get()

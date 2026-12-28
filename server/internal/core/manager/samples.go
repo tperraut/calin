@@ -77,6 +77,10 @@ type samplePull struct {
 	state  proto.PullRequestState
 	branch string
 	body   string
+	file   proto.ChangedPath
+	review proto.ReviewState
+	checks proto.CheckState
+	run    proto.RunState
 }
 
 var samplePulls = []samplePull{
@@ -85,9 +89,9 @@ var samplePulls = []samplePull{
 			"## What\n\n- [x] `Cargo.lock` regenerated\n- [x] The **breaking** change of `serde_yaml` handled\n" +
 			"- [ ] Release notes\n\n| Crate | From | To |\n| --- | --- | --- |\n| tokio | 1.40 | 1.42 |\n" +
 			"| axum | 0.7 | 0.8 |\n\n```sh\ncargo update && cargo test\n```\n\n" +
-			"> Out of scope: the web dependencies."},
-	{6, "Sample pull request: add a dark theme", proto.PullRequestStateDraft, "sample/dark-theme", "Follows the system setting.\n\nCloses #3"},
-	{7, "Sample pull request: fix the README typo", proto.PullRequestStateMerged, "sample/readme-typo", "\"teh\" should read \"the\".\n\nCloses #1"},
+			"> Out of scope: the web dependencies.", proto.ChangedPath{Path: "Cargo.lock", Additions: 214, Deletions: 187}, proto.ReviewStateNone, proto.CheckStateFailing, proto.RunStateFailure},
+	{6, "Sample pull request: add a dark theme", proto.PullRequestStateDraft, "sample/dark-theme", "Follows the system setting.\n\nCloses #3", proto.ChangedPath{Path: "src/theme.css", Additions: 342, Deletions: 25}, proto.ReviewStateNone, proto.CheckStatePending, proto.RunStateInProgress},
+	{7, "Sample pull request: fix the README typo", proto.PullRequestStateMerged, "sample/readme-typo", "\"teh\" should read \"the\".\n\nCloses #1", proto.ChangedPath{Path: "README.md", Additions: 1, Deletions: 1}, proto.ReviewStateApproved, proto.CheckStatePassing, proto.RunStateSuccess},
 }
 
 func samplePullRequests(repo string) []git.PullRequestItem {
@@ -98,4 +102,16 @@ func samplePullRequests(repo string) []git.PullRequestItem {
 		}
 	}
 	return items
+}
+
+func sampleFields(number uint32) git.ProjectFields {
+	at := number % 3
+	if at == 0 {
+		return git.ProjectFields{}
+	}
+	return git.ProjectFields{
+		Sprint:   &proto.IssueSprint{Title: fmt.Sprintf("Sprint %d", 24+at), StartDate: []string{"2026-12-07", "2026-12-21"}[at-1]},
+		Priority: &proto.IssueChoice{Name: []string{"High", "Low"}[at-1], Rank: new(at - 1), Color: new([]proto.ChoiceColor{proto.ChoiceColorRed, proto.ChoiceColorGreen}[at-1])},
+		Status:   &proto.IssueChoice{Name: []string{"In progress", "In review"}[at-1], Rank: &at, Color: new([]proto.ChoiceColor{proto.ChoiceColorYellow, proto.ChoiceColorPurple}[at-1])},
+	}
 }

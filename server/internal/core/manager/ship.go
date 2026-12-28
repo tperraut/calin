@@ -46,8 +46,6 @@ func (d *driver) startShip(_, _ *string, _ bool) {
 
 // samePullRequest is true when two values describe the same pull request in the same state,
 // whenever each was observed.
-//
-//lint:ignore U1000 the ports of `delivery.rs` and `watch.rs` call it
 func samePullRequest(a, b proto.PullRequest) bool {
 	a.UpdatedAt, b.UpdatedAt = 0, 0
 	return a == b

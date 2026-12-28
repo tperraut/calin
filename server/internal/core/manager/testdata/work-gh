@@ -14,8 +14,11 @@ case "$1 $2" in
   case "$*" in *--assignee*) f="mine-$repo.json" ;; *) f="issues-$repo.json" ;; esac
   if [ -f "$root/$f" ]; then cat "$root/$f"; else echo '[]'; fi ;;
 "pr list")
+  while [ -e "$root/block-list" ]; do sleep 0.02; done
   limited
   if [ -f "$root/prs.json" ]; then cat "$root/prs.json"; else echo '[]'; fi ;;
+"pr diff") cat "$root/diff" ;;
+"project view") cat "$root/view-fail" >&2; exit 1 ;;
 "pr view") limited; cat "$root/pr-$3.json" ;;
 "pr ready") cp "$root/ready.json" "$root/pr-$3.json" ;;
 "run list") limited; echo '[]' ;;
@@ -31,8 +34,8 @@ case "$1 $2" in
     *projectItems*) if [ -f "$root/scope-fail" ]; then cat "$root/scope-fail" >&2; exit 1; fi ;;
     esac
     cat "$root/mine.json" ;;
-  *login=*) echo '{"data":{"organization":{"projectV2":{"title":"SPRINTS"}}}}' ;;
-  *) echo '{"data":{"search":{"nodes":[]}}}' ;;
+  *login=*) if [ -f "$root/title-fail" ]; then cat "$root/title-fail" >&2; exit 1; fi; echo '{"data":{"organization":{"projectV2":{"title":"SPRINTS"}}}}' ;;
+  *) if [ -f "$root/graphql-fail" ]; then cat "$root/graphql-fail" >&2; exit 1; fi; if [ -f "$root/graphql.json" ]; then cat "$root/graphql.json"; exit; fi; echo '{"data":{"search":{"nodes":[]}}}' ;;
   esac ;;
 *) echo "unexpected: $*" >&2; exit 2 ;;
 esac

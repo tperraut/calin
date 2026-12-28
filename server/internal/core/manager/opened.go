@@ -95,6 +95,7 @@ func (m *Manager) recoverOpened(ctx context.Context) error {
 func (m *Manager) watchGitHub(ctx context.Context) {
 	for ctx.Err() == nil {
 		m.wakeOpened()
+		m.watchWork(ctx)
 		select {
 		case <-ctx.Done():
 			return
