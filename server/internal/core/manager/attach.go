@@ -113,13 +113,12 @@ func (d *driver) planAttach(request *proto.AttachRepoRequest) (attachPlan, reser
 }
 
 // onAttached records a step of the attach in progress.
-func (d *driver) onAttached(step prepared, open bool) error {
+func (d *driver) onAttached(step prepared) error {
 	current := d.attach.current
-	if !open {
+	switch step := step.(type) {
+	case reposReady:
 		d.attachEnded()
 		return d.nextAttach()
-	}
-	switch step := step.(type) {
 	case repoFailed:
 		slog.Warn("could not attach a repo", "session", d.id, "repo", step.repo, "err", step.err)
 		d.attach.current = nil

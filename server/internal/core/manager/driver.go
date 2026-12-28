@@ -279,10 +279,10 @@ func (d *driver) step() bool {
 		return !ended
 	case output := <-d.agentOutputs():
 		return d.goesOn(d.onOutput(output), "could not record agent output")
-	case step, open := <-d.preparation.out():
-		return d.goesOn(d.onPrepared(step, open), "could not record the session's repos")
-	case step, open := <-d.attach.out():
-		return d.goesOn(d.onAttached(step, open), "could not record an attached repo")
+	case step := <-d.preparation.out():
+		return d.goesOn(d.onPrepared(step), "could not record the session's repos")
+	case step := <-d.attach.out():
+		return d.goesOn(d.onAttached(step), "could not record an attached repo")
 	case <-d.parked.out():
 		return d.goesOn(d.onGranted(), "could not start the session from the queue")
 	case <-d.unheededInterrupt():
