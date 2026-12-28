@@ -35,7 +35,6 @@ type Config struct {
 	Clock     auth.Clock
 	Assets    fs.FS
 	Health    func(context.Context) proto.Health
-	Manager   *manager.Manager
 	Shell     []string
 }
 
@@ -83,7 +82,7 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, manager: c.Manager, shell: c.Shell}
+	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, shell: c.Shell}
 	a.routes = allRoutes()
 	a.onDecision = func(decision) {}
 	if mode.Private != nil {
@@ -117,10 +116,13 @@ func New(c Config) (*App, error) {
 	}
 	a.closing, a.shutdown = context.WithCancel(context.Background())
 	a.uploads = make(chan struct{}, 4)
-	if a.manager != nil {
-		a.manager.SetTerminalCheck(a.terminals.sessionHasOpen)
-	}
 	return a, nil
+}
+
+// Manage gives the app its sessions. It comes before Bind.
+func (a *App) Manage(m *manager.Manager) {
+	a.manager = m
+	m.SetTerminalCheck(a.terminals.sessionHasOpen)
 }
 
 func (a *App) openPublic(c Config) error {

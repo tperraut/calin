@@ -50,22 +50,21 @@ func collectOften() {
 
 func serveData(ctx context.Context, cfg config, registry *agents.Registry, data *store.Store, stdout io.Writer) error {
 	uninterrupted := context.WithoutCancel(ctx)
-	sessions, err := manager.Start(uninterrupted, data, registry, managerConfig(cfg))
-	if err != nil {
-		return caused{"cannot recover the sessions of the previous run", err}
-	}
-	defer sessions.Shutdown()
-	app, err := server.New(server.Config{
-		Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin, Manager: sessions,
-	})
+	// First what can fail: recovery writes to the sessions.
+	app, err := server.New(server.Config{Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin})
 	if err != nil {
 		return err
 	}
+	sessions, err := manager.Start(uninterrupted, data, registry, managerConfig(cfg))
+	if err != nil {
+		abandon(app)
+		return caused{"cannot recover the sessions of the previous run", err}
+	}
+	defer sessions.Shutdown()
+	app.Manage(sessions)
 	listening, err := server.Bind(cfg.addr, app)
 	if err != nil {
-		if closed := app.Close(); closed != nil {
-			slog.Error("cannot save the sign-in data", "error", closed)
-		}
+		abandon(app)
 		return caused{"cannot listen on " + cfg.addr.String(), err}
 	}
 	if !server.HasWebApp() {
@@ -91,6 +90,12 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 		announceServing(cfg, listening, registry.DryRun(), stdout)
 	}
 	return listening.Run(ctx)
+}
+
+func abandon(app *server.App) {
+	if err := app.Close(); err != nil {
+		slog.Error("cannot save the sign-in data", "error", err)
+	}
 }
 
 func announceRunners(registry *agents.Registry) {

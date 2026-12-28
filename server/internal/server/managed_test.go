@@ -60,14 +60,15 @@ func startManaged(t *testing.T, with managedOptions) *managed {
 	for _, runner := range with.runners {
 		registry.Register(runner)
 	}
-	c.Manager, err = manager.Start(context.Background(), s, registry, settings)
+	sessions, err := manager.Start(context.Background(), s, registry, settings)
 	check(t, err)
-	t.Cleanup(c.Manager.Shutdown)
+	t.Cleanup(sessions.Shutdown)
 	c.GcloudBin, c.Shell = "/nonexistent/calin/gcloud", []string{"/bin/sh"}
 	if with.app != nil {
 		with.app(&c)
 	}
 	a := open(t, c)
+	a.Manage(sessions)
 	t.Cleanup(func() { check(t, a.Close()) })
 	m := &managed{App: a, t: t, home: c.Home}
 	if a.public == nil {
