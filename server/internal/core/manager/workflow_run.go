@@ -68,6 +68,4 @@ func (d *driver) advanceRun() error { return nil }
 func (d *driver) spent(*proto.EventUsage) error { return nil }
 
 // runShipped gives the run the end of the ship its node started. True when a run took it.
-//
-//lint:ignore U1000 the port of `delivery.rs` calls it
 func (d *driver) runShipped() bool { return false }

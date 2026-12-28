@@ -29,7 +29,8 @@ func cleanupFixture(t *testing.T) *cleanupTask {
 
 func bareOrigin(t *testing.T, clone string) string {
 	t.Helper()
-	origin := t.TempDir()
+	origin := filepath.Join(t.TempDir(), filepath.Base(clone)+".git")
+	check(t, os.Mkdir(origin, 0755))
 	runGit(t, origin, "init", "-q", "--bare", "-b", "main")
 	runGit(t, clone, "remote", "add", "origin", origin)
 	runGit(t, clone, "push", "-q", "origin", "main")

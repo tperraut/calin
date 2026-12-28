@@ -108,6 +108,7 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
 	m.startHomePull()
+	m.startShippingPoll()
 	slog.Warn("some features are not ported to the Go server yet", "missing", unported)
 	return m, nil
 }
