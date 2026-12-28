@@ -3,7 +3,7 @@
 import type { Repo } from "@calin/client/gen/Repo";
 import type { RepoCommandsSaved } from "@calin/client/gen/RepoCommandsSaved";
 import type { RepoProposal } from "@calin/client/gen/RepoProposal";
-import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { createProjection, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
@@ -33,7 +33,7 @@ export function ProjectsPage() {
   const [editing, setEditing] = createSignal<{ id: string; what: "base" | "commands" }>();
   const isEditing = (repo: Repo, what: "base" | "commands") =>
     editing()?.id === repo.id && editing()?.what === what;
-  // Kept here: a new list draws every row again, and its editor with it.
+  const rowsById = createProjection<Repo[]>(() => [...(machine.repos() ?? [])], [], { key: "id" });
   const [rebased, setRebased] = createSignal<string>();
   const [proposals, setProposals] = createSignal<readonly RepoProposal[]>([]);
   onSettled(() => {
@@ -126,7 +126,7 @@ export function ProjectsPage() {
                 { head: "Clean", width: 104, sortable: true },
                 { head: "Commands", width: 88 },
               ]}
-              rows={list()}
+              rows={rowsById}
               keys={REPO_SORT_KEYS}
               cells={(repo) => ({
                 Repo: <span class={mono}>{repo.name}</span>,
@@ -181,12 +181,11 @@ export function ProjectsPage() {
                   <Show when={isEditing(repo, "base")}>
                     <RepoBaseEditor
                       repo={repo}
-                      onSaved={(repos) => {
-                        machine.setRepos(repos);
-                        setEditing(undefined);
+                      onSaved={(saved) => {
+                        machine.setRepos(saved);
                         setRebased(repo.id);
                       }}
-                      onCancel={() => setEditing(undefined)}
+                      onClose={() => setEditing(undefined)}
                     />
                   </Show>
                   <Show when={rebased() === repo.id}>
@@ -197,11 +196,8 @@ export function ProjectsPage() {
                   <Show when={isEditing(repo, "commands")}>
                     <RepoCommandsEditor
                       repo={repo}
-                      onSaved={(result) => {
-                        saved(result);
-                        setEditing(undefined);
-                      }}
-                      onCancel={() => setEditing(undefined)}
+                      onSaved={saved}
+                      onClose={() => setEditing(undefined)}
                     />
                   </Show>
                   <RepoProposals
