@@ -10,6 +10,5 @@ var unported = []string{
 	"links to GitHub work",
 	"the work watcher",
 	"clean-up of merged work",
-	"freeing build folders",
 	"pulling the home repo",
 }

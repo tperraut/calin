@@ -1,13 +1,139 @@
 package manager
 
-import "log/slog"
+import (
+	"context"
+	"log/slog"
+	"slices"
 
-// freeBuildFoldersLater frees the build folders of an archived task beside the caller, through
-// driver.freeBuildFolders (workspace spec, section 5). The port of `build_folders.rs` does it.
-func (m *Manager) freeBuildFoldersLater(sessionID string) {
-	slog.Warn("could not free the build folders", "session", sessionID, "err", notPorted("freeing build folders"))
+	"calin/internal/proto"
+)
+
+func (m *Manager) SetTerminalCheck(open func(string) bool) {
+	m.terminalOpen.Store(&open)
 }
 
-// setUpFreedLater runs the setup again in the worktrees whose build folders were freed. Nothing
-// frees them yet.
-func (m *Manager) setUpFreedLater(string) {}
+func (m *Manager) freeBuildFoldersLater(id string) {
+	m.background.start(func(ctx context.Context) {
+		if err := m.freeBuildFolders(ctx, id); err != nil {
+			slog.Warn("could not free the build folders", "session", id, "err", err)
+		}
+	})
+}
+
+func (m *Manager) freeBuildFolders(ctx context.Context, archived string) error {
+	if imported, err := m.isImported(archived); err != nil || imported {
+		return err
+	}
+	root, err := m.Get(ctx, archived)
+	if err != nil {
+		return err
+	}
+	children, err := m.descendants(ctx, archived)
+	if err != nil {
+		return err
+	}
+	for _, session := range append([]proto.Session{root.Session}, children...) {
+		if imported, err := m.isImported(session.ID); err != nil {
+			return err
+		} else if imported {
+			continue
+		}
+		if open := m.terminalOpen.Load(); open != nil && (*open)(session.ID) {
+			continue
+		}
+		detail, err := m.Get(ctx, session.ID)
+		if err != nil {
+			return err
+		}
+		for _, repo := range detail.Repos {
+			if repo.Mode != proto.RepoModeWrite || repo.Branch == nil {
+				continue
+			}
+			current, err := m.Get(ctx, archived)
+			if err != nil || !current.Session.Archived {
+				return err
+			}
+			done, err := ask(context.WithoutCancel(ctx), m, session.ID, func(d *driver) (freedWorktree, error) {
+				return d.freeBuildFolders(repo.ID)
+			})
+			if err != nil {
+				slog.Warn("could not free the build folders", "session", session.ID, "repo", repo.Name, "err", err)
+				continue
+			}
+			for _, kept := range done.folders.Kept {
+				slog.Info("a build folder stays", "session", session.ID, "repo", repo.Name, "path", kept.Path, "reason", kept.Reason)
+			}
+			if len(done.folders.Freed) == 0 && done.clean == nil {
+				continue
+			}
+			stillArchived, err := ask(context.WithoutCancel(ctx), m, archived, func(d *driver) (bool, error) {
+				event := &proto.EventBuildFoldersFreed{WorktreeSessionID: session.ID, SessionRepoID: repo.ID, RepoName: repo.Name, Clean: done.clean, Folders: []string{}}
+				for _, folder := range done.folders.Freed {
+					event.Bytes += folder.Bytes
+					event.Folders = append(event.Folders, folder.Path)
+				}
+				if _, err := d.append(byCalin(event, nil)); err != nil {
+					return false, err
+				}
+				now, err := m.Get(d.ctx, archived)
+				return err == nil && now.Session.Archived, err
+			})
+			if err != nil {
+				return err
+			}
+			if !stillArchived {
+				m.setUpAgain(context.WithoutCancel(ctx), proto.WorktreeRef{SessionID: session.ID, SessionRepoID: repo.ID})
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Manager) setUpFreedLater(id string) {
+	m.background.start(func(ctx context.Context) {
+		events, err := m.backlog(ctx, id)
+		if err != nil {
+			slog.Warn("could not set the freed repos up again", "session", id, "err", err)
+			return
+		}
+		var freed []proto.WorktreeRef
+		archived := false
+		for _, event := range events {
+			if body, ok := event.Body.(*proto.EventSessionArchived); ok {
+				archived = body.Archived
+				if archived {
+					freed = nil
+				}
+			} else if body, ok := event.Body.(*proto.EventBuildFoldersFreed); ok {
+				ref := proto.WorktreeRef{SessionID: body.WorktreeSessionID, SessionRepoID: body.SessionRepoID}
+				if archived && !slices.Contains(freed, ref) {
+					freed = append(freed, ref)
+				}
+			}
+		}
+		for _, ref := range freed {
+			m.setUpAgain(ctx, ref)
+		}
+	})
+}
+
+func (m *Manager) setUpAgain(ctx context.Context, ref proto.WorktreeRef) {
+	detail, err := m.Get(ctx, ref.SessionID)
+	if err != nil {
+		return
+	}
+	for _, repo := range detail.Repos {
+		if repo.ID != ref.SessionRepoID {
+			continue
+		}
+		clone := m.repos.Get(repo.RepoID)
+		if clone == nil || clone.Setup == nil {
+			return
+		}
+		if err := m.RerunSetup(ctx, ref.SessionID, repo.ID); err != nil {
+			slog.Info("the setup did not run again after unarchiving", "session", ref.SessionID, "repo", repo.Name, "err", err)
+		}
+		return
+	}
+}

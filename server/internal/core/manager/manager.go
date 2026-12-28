@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"calin/internal/agents"
@@ -49,6 +50,7 @@ type Manager struct {
 	githubStatus githubStatus
 	// worktreeSlots holds one value per read of a session's worktrees.
 	worktreeSlots chan struct{}
+	terminalOpen  atomic.Pointer[func(string) bool]
 }
 
 // toolEndpoint is where agents reach Calin's tools, without the token: known once the server has
