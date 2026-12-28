@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -69,17 +68,6 @@ func openPush(c Config, origin string) (*notifications, error) {
 	return &notifications{key: keys.PushKey(), store: store, sender: sender, policy: cfg.EndpointPolicy}, nil
 }
 
-func (a *App) Close() error {
-	a.cloud.cancel()
-	a.cloud.pending.Wait()
-	if a.push == nil {
-		return a.browsers.Flush()
-	}
-	a.push.pending.Wait()
-	a.push.sender.Close()
-	return errors.Join(a.push.store.Flush(), a.store.Flush())
-}
-
 type viewers struct {
 	mu     sync.Mutex
 	counts map[[2]string]int
@@ -138,7 +126,7 @@ func (r *request) subscribe() response {
 		return bad
 	}
 	p := r.app.push
-	info, err := p.store.Subscribe(r.who.Identity.String(), sub, authorityASCII(r.UserAgent()), p.policy)
+	info, err := p.store.Subscribe(r.who.Identity.String(), sub, headerASCII(r.UserAgent()), p.policy)
 	switch err {
 	case nil:
 		return jsonResponse(201, &info)

@@ -20,15 +20,19 @@ import (
 )
 
 func TestNext(t *testing.T) {
+	equal(t, nextParameter("next=%2Fa%zz;b"), "/a%zz;b")
+	equal(t, nextParameter("next=/a&next=%"), "")
 	for query, want := range map[string]string{"": "", "other=1": "", "next=%2Fsessions%2F42%3Ftab%3Ddiff": "/sessions/42?tab=diff", "next=/a&next=/b": "", "next=/a&next=/a": ""} {
 		equal(t, nextParameter(query), want)
 	}
 }
 
 type provider struct {
-	down   atomic.Bool
-	issuer string
-	key    *ecdsa.PrivateKey
+	down       atomic.Bool
+	stranger   atomic.Bool
+	unverified atomic.Bool
+	issuer     string
+	key        *ecdsa.PrivateKey
 }
 
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +55,12 @@ func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		claims := fmt.Sprintf(`{"iss":"%s","aud":"app","nonce":"%s","exp":1800001000,"iat":1800000000,"sub":"alice","email":"alice@example.com","email_verified":true}`, p.issuer, nonce)
+		if p.stranger.Load() {
+			claims = strings.ReplaceAll(claims, "alice", "mallory")
+		}
+		if p.unverified.Load() {
+			claims = strings.ReplaceAll(claims, "true", "false")
+		}
 		msg := b64([]byte(`{"alg":"ES256","kid":"one"}`)) + "." + b64([]byte(claims))
 		sum := sha256.Sum256([]byte(msg))
 		x, y, err := ecdsa.Sign(rand.Reader, p.key, sum[:])
@@ -173,4 +183,37 @@ func TestCallbackFailure(t *testing.T) {
 	}
 	pending, path := start(t, a, "/")
 	status(t, call(a, "GET", path, "", "Cookie", pending, "X-Forwarded-For", "192.0.2.1"), 303)
+}
+
+func TestRefusedLogin(t *testing.T) {
+	a, p, _ := fakeLogin(t)
+	refuse := func(pending, path string) {
+		t.Helper()
+		w := call(a, "GET", path, "", "Cookie", pending, "User-Agent", "MARKER", "Referer", "https://evil.example/MARKER")
+		status(t, w, 400)
+		equal(t, w.Body.String(), pageStart+"Sign-in failed. Please try again.</h1>\n"+pageEnd)
+		equal(t, len(w.Header().Values("Set-Cookie")), 1)
+		equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearPending())
+		for _, marker := range []string{"MARKER", "script%3E", "<script>"} {
+			equal(t, strings.Contains(fmt.Sprint(w.Header()), marker), false)
+		}
+	}
+	pending, path := start(t, a, "/")
+	refuse(pending, "/auth/callback?state=MARKER&code=%3Cscript%3E")
+	refuse(pending, path)
+	refuse("", path)
+	refuse("", "/auth/callback")
+	for _, code := range []string{"code=invalid", "error=access_denied&error_description=MARKER", "code=wrong"} {
+		pending, path = start(t, a, "/")
+		refuse(pending, strings.Split(path, "&")[0]+"&"+code)
+	}
+	for _, problem := range []*atomic.Bool{&p.stranger, &p.unverified, &p.down} {
+		pending, path = start(t, a, "/")
+		problem.Store(true)
+		refuse(pending, path)
+		problem.Store(false)
+	}
+	id, err := auth.Email("alice@example.com")
+	check(t, err)
+	equal(t, len(a.store.ListSessions(id)), 0)
 }

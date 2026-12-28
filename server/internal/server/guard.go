@@ -28,34 +28,38 @@ func (s sites) privateOrigin(host string) *auth.PrivateOrigin {
 }
 
 func loopback(authority string) bool {
-	host, port, hasPort := strings.Cut(authority, ":")
 	if strings.HasPrefix(authority, "[") {
-		end := strings.IndexByte(authority, ']')
-		if end < 0 {
-			return false
-		}
-		ip, err := netip.ParseAddr(authority[1:end])
-		if err != nil || ip != netip.IPv6Loopback() {
-			return false
-		}
-		suffix := authority[end+1:]
-		if suffix == "" {
-			return true
-		}
-		port, hasPort = strings.CutPrefix(suffix, ":")
-		if !hasPort {
-			return false
-		}
-	} else if strings.ToLower(authorityASCII(host)) != "localhost" {
-		ip, err := netip.ParseAddr(host)
-		if err != nil || !ip.Is4() || !ip.IsLoopback() {
-			return false
-		}
+		return ipv6Loopback(authority)
 	}
-	return !hasPort || len(port) > 0 && len(port) <= 5 && strings.Trim(port, "0123456789") == ""
+	host, port, hasPort := strings.Cut(authority, ":")
+	if hasPort && !validPort(port) {
+		return false
+	}
+	if strings.EqualFold(headerASCII(host), "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Is4() && ip.IsLoopback()
 }
 
-func authorityASCII(value string) string {
+func ipv6Loopback(authority string) bool {
+	literal, suffix, ok := strings.Cut(authority[1:], "]")
+	if !ok {
+		return false
+	}
+	ip, err := netip.ParseAddr(literal)
+	if err != nil || ip != netip.IPv6Loopback() {
+		return false
+	}
+	port, hasPort := strings.CutPrefix(suffix, ":")
+	return suffix == "" || hasPort && validPort(port)
+}
+
+func validPort(port string) bool {
+	return len(port) > 0 && len(port) <= 5 && strings.Trim(port, "0123456789") == ""
+}
+
+func headerASCII(value string) string {
 	for i := range len(value) {
 		if value[i] > 126 || value[i] < 32 && value[i] != '\t' {
 			return ""
@@ -74,7 +78,7 @@ func forwarded(h http.Header) bool {
 }
 
 func websocket(h http.Header) bool {
-	return strings.Contains(strings.ToLower(authorityASCII(h.Get("Upgrade"))), "websocket")
+	return strings.Contains(strings.ToLower(headerASCII(h.Get("Upgrade"))), "websocket")
 }
 
 func (s sites) allows(origin string, local bool, private *auth.PrivateOrigin) bool {
@@ -88,30 +92,46 @@ func (s sites) allows(origin string, local bool, private *auth.PrivateOrigin) bo
 	return local && ok && (scheme == "http" || scheme == "https") && loopback(authority)
 }
 
-func (s sites) place(r *http.Request, privateListener bool) (*auth.PrivateOrigin, string) {
-	host := authorityASCII(r.Host)
+func (s sites) checkHost(r *http.Request, privateListener bool) (*auth.PrivateOrigin, string) {
+	host := headerASCII(r.Host)
 	if len(r.Header.Values("Host")) > 0 {
 		host = ""
 	}
 	origin := s.privateOrigin(host)
-	local := loopback(host)
 	const unknown = "this server does not answer for that host"
-	switch {
-	case privateListener && (origin == nil || origin.IsHTTPS()):
-		return nil, unknown
-	case origin != nil:
-	case s.private != nil && forwarded(r.Header):
-		return nil, "a forwarded request must name a private origin"
-	case !local && s.public == nil:
-		return nil, "this server only answers on a loopback address"
-	case !local && !strings.EqualFold(host, s.public.Authority):
+	if origin != nil && (!privateListener || !origin.IsHTTPS()) {
+		return origin, ""
+	}
+	if privateListener {
 		return nil, unknown
 	}
-	if (r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS") || websocket(r.Header) {
-		for _, value := range r.Header.Values("Origin") {
-			if !s.allows(value, local, origin) {
-				return nil, "requests from this origin are not allowed"
-			}
+	if s.private != nil && forwarded(r.Header) {
+		return nil, "a forwarded request must name a private origin"
+	}
+	if loopback(host) {
+		return nil, ""
+	}
+	if s.public == nil {
+		return nil, "this server only answers on a loopback address"
+	}
+	if !strings.EqualFold(host, s.public.Authority) {
+		return nil, unknown
+	}
+	return nil, ""
+}
+
+func (s sites) place(r *http.Request, privateListener bool) (*auth.PrivateOrigin, string) {
+	origin, reason := s.checkHost(r, privateListener)
+	if reason != "" {
+		return nil, reason
+	}
+	read := r.Method == "GET" || r.Method == "HEAD" || r.Method == "OPTIONS"
+	if read && !websocket(r.Header) {
+		return origin, ""
+	}
+	for _, value := range r.Header.Values("Origin") {
+		if !s.allows(value, loopback(r.Host), origin) {
+			return nil, "requests from this origin are not allowed"
 		}
 	}
 	return origin, ""

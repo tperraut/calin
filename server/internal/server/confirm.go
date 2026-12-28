@@ -36,7 +36,7 @@ func refused(err error) response {
 }
 
 func (r *request) fromApp() bool {
-	scheme, host, ok := strings.Cut(authorityASCII(r.Header.Get("Origin")), "://")
+	scheme, host, ok := strings.Cut(headerASCII(r.Header.Get("Origin")), "://")
 	return ok && (scheme == "http" || scheme == "https") && strings.EqualFold(host, r.Host)
 }
 
@@ -90,7 +90,7 @@ func (r *request) redeem(action proto.ConfirmAction) response {
 		return failure(500, "internal error")
 	}
 	token := r.Header.Get(proto.ConfirmHeader)
-	if len(r.Header.Values(proto.ConfirmHeader)) == 0 || authorityASCII(token) != token {
+	if len(r.Header.Values(proto.ConfirmHeader)) == 0 || headerASCII(token) != token {
 		return refused(auth.ErrMissing)
 	}
 	if err := r.app.confirmations.Redeem(&token, holder, string(data)); err != nil {
@@ -130,7 +130,7 @@ func (r *request) pairBrowser() response {
 	}
 	var secret *auth.BrowserSecret
 	var err error
-	agent := authorityASCII(r.UserAgent())
+	agent := headerASCII(r.UserAgent())
 	if r.through == nil {
 		secret, err = a.browsers.Pair(body.Code, agent)
 	} else {

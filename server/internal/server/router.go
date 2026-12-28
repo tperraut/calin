@@ -86,20 +86,23 @@ func New(c Config) (*App, error) {
 	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
 		a.cookies.Suffix = "_go"
 	}
-	if p := mode.Public; p != nil {
-		a.oidc = auth.NewOIDCClient(*p, c.Clock, a.cookies)
-		a.store, err = auth.OpenStore(filepath.Join(c.Home, AuthFile), p.AllowList, c.Clock, a.cookies)
-		if err != nil {
-			return nil, fmt.Errorf("cannot open the sign-in store: %w", err)
-		}
-		a.push, err = openPush(c, p.Origin)
-		if err != nil {
-			return nil, err
-		}
-	} else {
+	if a.public == nil {
 		a.browsers, _ = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
+	} else if err := a.openPublic(c); err != nil {
+		return nil, err
 	}
 	return a, nil
+}
+
+func (a *App) openPublic(c Config) error {
+	a.oidc = auth.NewOIDCClient(*a.public, c.Clock, a.cookies)
+	store, err := auth.OpenStore(filepath.Join(c.Home, AuthFile), a.public.AllowList, c.Clock, a.cookies)
+	if err != nil {
+		return fmt.Errorf("cannot open the sign-in store: %w", err)
+	}
+	a.store = store
+	a.push, err = openPush(c, a.public.Origin)
+	return err
 }
 
 type access int
@@ -188,27 +191,43 @@ func (r *request) peer() netip.Addr {
 }
 
 func (r *request) dispatch(path string, privateListener bool) response {
-	a := r.app
-	if privateListener && !auth.IsPrivatePeer(r.peer()) {
-		return failure(403, "this address answers the private network only")
+	if refusal := r.guard(path, privateListener); refusal.code != 0 {
+		return refusal
 	}
-	if privateListener || apiPath(path) || authPath(path) {
-		origin, reason := a.place(r.Request, privateListener)
-		if reason != "" {
-			return failure(403, reason)
-		}
-		r.through = origin
-		if origin != nil && apiPath(path) && !openWithoutPairing(r.Method, path) && a.browsers.Holder(r.browserSecret()) == nil {
-			return refused(auth.ErrNotPaired)
-		}
-	}
-	if a.public != nil && apiPath(path) && !toolEndpoint(path) {
-		r.who = a.store.AuthenticateRequest(r.values("Cookie"), r.values("Authorization"))
-		if r.who == nil && !(path == apiRoot+"/health" && (r.Method == "GET" || r.Method == "HEAD")) {
+	if r.app.public != nil && apiPath(path) && !toolEndpoint(path) {
+		r.who = r.app.store.AuthenticateRequest(r.values("Cookie"), r.values("Authorization"))
+		health := path == apiRoot+"/health" && (r.Method == "GET" || r.Method == "HEAD")
+		if r.who == nil && !health {
 			return r.unauthorized()
 		}
 	}
 	return r.route(path)
+}
+
+func (r *request) guard(path string, privateListener bool) response {
+	a := r.app
+	if privateListener && !auth.IsPrivatePeer(r.peer()) {
+		return failure(403, "this address answers the private network only")
+	}
+	if !privateListener && !apiPath(path) && !authPath(path) {
+		return response{}
+	}
+	origin, reason := a.place(r.Request, privateListener)
+	if reason != "" {
+		return failure(403, reason)
+	}
+	r.through = origin
+	if origin != nil && apiPath(path) {
+		return r.requirePrivateBrowser(path)
+	}
+	return response{}
+}
+
+func (r *request) requirePrivateBrowser(path string) response {
+	if !openWithoutPairing(r.Method, path) && r.app.browsers.Holder(r.browserSecret()) == nil {
+		return refused(auth.ErrNotPaired)
+	}
+	return response{}
 }
 
 func openWithoutPairing(method, path string) bool {
@@ -216,7 +235,7 @@ func openWithoutPairing(method, path string) bool {
 }
 
 func (r *request) browserSecret() *auth.BrowserSecret {
-	key := authorityASCII(r.Header.Get(proto.BrowserKeyHeader))
+	key := headerASCII(r.Header.Get(proto.BrowserKeyHeader))
 	if websocket(r.Header) && len(r.Header.Values(proto.BrowserKeyHeader)) == 0 {
 	outer:
 		for _, h := range r.values("Sec-WebSocket-Protocol") {
@@ -244,30 +263,11 @@ func (r *request) route(path string) response {
 			}
 			continue
 		}
-		if row.access != anyone && r.app.public != nil && r.who == nil {
-			return r.unauthorized()
+		if refusal := r.authorize(row.access); refusal.code != 0 {
+			return refusal
 		}
-		if row.access == paired && r.app.public == nil {
-			r.pairedBy = r.app.browsers.Holder(r.browserSecret())
-			if r.pairedBy == nil {
-				return refused(auth.ErrNotPaired)
-			}
-		}
-		if row.access == confirmed && len(r.Header.Values(proto.ConfirmHeader)) == 0 {
-			return refused(auth.ErrMissing)
-		}
-		if strings.Contains(row.path, "{") {
-			parts := strings.Split(path, "/")
-			for i, key := range strings.Split(row.path, "/") {
-				if strings.HasPrefix(key, "{") {
-					name := key[1 : len(key)-1]
-					value, err := url.PathUnescape(parts[i])
-					if err != nil || !utf8.ValidString(value) {
-						return plain(400, "Invalid URL: Invalid UTF-8 in `"+name+"`")
-					}
-					r.SetPathValue(name, value)
-				}
-			}
+		if bad := r.parameters(row.path, path); bad.code != 0 {
+			return bad
 		}
 		return row.handle(r)
 	}
@@ -276,6 +276,39 @@ func (r *request) route(path string) response {
 		return failure(405, "this route does not support that method")
 	}
 	return fallback(r.app.assets, r.out, r.Method, path)
+}
+
+func (r *request) authorize(level access) response {
+	if level != anyone && r.app.public != nil && r.who == nil {
+		return r.unauthorized()
+	}
+	if level == paired && r.app.public == nil {
+		r.pairedBy = r.app.browsers.Holder(r.browserSecret())
+		if r.pairedBy == nil {
+			return refused(auth.ErrNotPaired)
+		}
+	}
+	if level == confirmed && len(r.Header.Values(proto.ConfirmHeader)) == 0 {
+		return refused(auth.ErrMissing)
+	}
+	return response{}
+}
+
+func (r *request) parameters(pattern, path string) response {
+	if strings.Contains(pattern, "{") {
+		parts := strings.Split(path, "/")
+		for i, key := range strings.Split(pattern, "/") {
+			if strings.HasPrefix(key, "{") {
+				name := key[1 : len(key)-1]
+				value, err := url.PathUnescape(parts[i])
+				if err != nil || !utf8.ValidString(value) {
+					return plain(400, "Invalid URL: Invalid UTF-8 in `"+name+"`")
+				}
+				r.SetPathValue(name, value)
+			}
+		}
+	}
+	return response{}
 }
 
 func matches(pattern, path string) bool {

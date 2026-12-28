@@ -128,6 +128,9 @@ func TestRouteMethods(t *testing.T) {
 			if (w.Code != 405) != allowed[method+" "+path] {
 				t.Errorf("%s %s: %d", method, path, w.Code)
 			}
+			if method == "POST" || method == "DELETE" || method == "PUT" {
+				status(t, call(a, method, path, "{}", "Origin", "https://evil.example"), 403)
+			}
 		}
 	}
 }

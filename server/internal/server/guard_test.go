@@ -24,12 +24,21 @@ func TestLoopback(t *testing.T) {
 			t.Error(h)
 		}
 	}
-	for _, h := range []string{"", "example.com", "example.com:4680", "localhost.example.com", "127.0.0.1.example.com", "evil@127.0.0.1", "192.168.1.5:4680", "0.0.0.0", "[::]", "[2001:db8::1]:4680", "::1", "localhost:", "localhost:port", "localhost:123456", "[::1]4680", "127.1", "[::ffff:127.0.0.1]", "[::1%lo]", "localhoſt"} {
+	for _, h := range []string{"", "example.com", "example.com:4680", "localhost.example.com", "127.0.0.1.example.com", "evil@127.0.0.1", "192.168.1.5:4680", "0.0.0.0", "[::]", "[2001:db8::1]:4680", "::1", "localhost:", "localhost:port", "localhost:123456", "[::1", "[::1]4680", "127.1", "[::ffff:127.0.0.1]", "[::1%lo]", "localhoſt"} {
 		if loopback(h) {
 			t.Error(h)
 		}
 	}
 }
+func TestHeaderASCII(t *testing.T) {
+	for _, value := range []string{" ~", "\t", "localhost:80"} {
+		equal(t, headerASCII(value), value)
+	}
+	for _, value := range []string{"x\x1fy", "\x7f", "\n", "é"} {
+		equal(t, headerASCII(value), "")
+	}
+}
+
 func TestHosts(t *testing.T) {
 	for _, host := range []string{public, "CALIN.example.COM", "localhost:4680", local, "[::1]:4680"} {
 		_, reason := publicSites.place(&http.Request{Method: "GET", Host: host}, false)

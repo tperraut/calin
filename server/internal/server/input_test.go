@@ -63,6 +63,10 @@ func TestCoreErrors(t *testing.T) {
 	}
 }
 func TestBadQuery(t *testing.T) {
+	for _, q := range []string{"full=%", "full=true;", "full=false&full=%"} {
+		_, bad := boolQuery(q, "full")
+		equal(t, bad.code, 400)
+	}
 	_, err := boolQuery("full=wrong", "full")
 	equal(t, err.code, 400)
 	equal(t, string(err.body), "{\"error\":\"Failed to deserialize query string: full: provided string was not `true` or `false`\"}")

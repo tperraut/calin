@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"calin/internal/core"
@@ -29,8 +30,26 @@ func coreFailure(err error) response {
 	return failure(500, "internal error")
 }
 
+var formEscapes = regexp.MustCompile(`%[0-9A-Fa-f]{2}|%|;`)
+
+func formQuery(query string) url.Values {
+	values, err := url.ParseQuery(query)
+	if err == nil {
+		return values
+	}
+	// url::form_urlencoded treats semicolons and stray percent signs as data.
+	query = formEscapes.ReplaceAllStringFunc(query, func(s string) string {
+		if len(s) == 1 {
+			return url.QueryEscape(s)
+		}
+		return s
+	})
+	values, _ = url.ParseQuery(query)
+	return values
+}
+
 func boolQuery(query, name string) (bool, response) {
-	values, _ := url.ParseQuery(query)
+	values := formQuery(query)
 	items := values[name]
 	const prefix = "Failed to deserialize query string: "
 	if len(items) > 1 {

@@ -119,6 +119,9 @@ func TestConfirm(t *testing.T) {
 		if env == nil {
 			h = pair(t, a, local, "")
 			other = pair(t, a, local, issueCode(t, a, h))
+			for _, headers := range [][]string{nil, h[:4], h[:6], append(h[:4:4], h[6:]...)} {
+				status(t, call(a, "POST", "/api/v1/confirmations", body, headers...), 403)
+			}
 		} else {
 			cookie := session(t, a, "alice@example.com")
 			h = []string{"Host", public, "Origin", site, "Cookie", cookie}

@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,8 +70,20 @@ func TestDeviceTokens(t *testing.T) {
 	me := read[proto.Me](t, w, 200)
 	equal(t, me.DeviceToken, true)
 	equal(t, *me.Identity, "alice@example.com")
-	for _, h := range [][]string{{"Cookie", auth.SessionCookie + "=" + first.Token}, {"Cookie", first.Token}, {"Authorization", first.Token}, {"Authorization", bearer, "Authorization", bearer}, {"X-Api-Key", first.Token}, {"Sec-WebSocket-Protocol", first.Token}} {
+	for _, h := range [][]string{
+		{"Cookie", auth.SessionCookie + "=" + first.Token},
+		{"Cookie", auth.SessionCookie + "=" + strings.TrimPrefix(first.Token, auth.DeviceTokenPrefix)},
+		{"Cookie", cookie + "; " + auth.SessionCookie + "=" + strings.Repeat("A", 43)},
+		{"Cookie", first.Token},
+		{"Cookie", cookie, "Authorization", "Bearer calin_wrong"},
+		{"Cookie", cookie, "Authorization", "Basic abc", "Authorization", bearer},
+		{"Authorization", first.Token}, {"Authorization", bearer, "Authorization", bearer},
+		{"X-Api-Key", bearer}, {"X-Authorization", bearer}, {"Proxy-Authorization", bearer}, {"Sec-WebSocket-Protocol", first.Token},
+	} {
 		status(t, call(a, "GET", "/api/v1/me?token="+first.Token, "", h...), 401)
+	}
+	for _, key := range []string{"access_token", "authorization", "bearer"} {
+		status(t, call(a, "GET", "/api/v1/me?"+key+"="+first.Token, ""), 401)
 	}
 	status(t, call(a, "POST", "/api/v1/tokens", `{"name":"ci"}`, "Authorization", bearer), 403)
 	w = call(a, "GET", "/api/v1/tokens", "", "Cookie", cookie)
@@ -109,13 +122,26 @@ func TestRevokeDiskError(t *testing.T) {
 	a := open(t, c)
 	cookie := session(t, a, "alice@example.com")
 	device := token(t, a, cookie)
-	path := filepath.Join(c.Home, "auth.json")
+	other := session(t, a, "alice@example.com")
+	id := a.store.AuthenticateRequest([]string{other}, nil).ID
+	path := filepath.Join(c.Home, AuthFile)
 	check(t, os.Rename(path, path+".old"))
 	check(t, os.Mkdir(path, 0700))
 	status(t, call(a, "DELETE", "/api/v1/tokens/"+device.Info.ID, "", "Cookie", cookie), 500)
+	status(t, call(a, "DELETE", "/api/v1/auth/sessions/"+id, "", "Cookie", cookie), 500)
+	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", other), 401)
+	status(t, call(a, "DELETE", "/api/v1/tokens/"+device.Info.ID, "", "Cookie", cookie), 500)
 	status(t, call(a, "GET", "/api/v1/me", "", "Authorization", "Bearer "+device.Token), 401)
-	status(t, call(a, "POST", "/auth/logout", "", "Cookie", cookie), 500)
+	out := call(a, "POST", "/auth/logout", "", "Cookie", cookie)
+	status(t, out, 500)
+	equal(t, out.Header().Get("Set-Cookie"), a.cookies.ClearSession())
 	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
+	check(t, os.Rename(path, path+".failed"))
+	check(t, os.Rename(path+".old", path))
+	status(t, call(a, "POST", "/auth/logout", "", "Cookie", cookie), 204)
+	data, err := os.ReadFile(path)
+	check(t, err)
+	equal(t, strings.Contains(string(data), "token_sha256"), false)
 }
 func TestAllowList(t *testing.T) {
 	e := publicEnv()
@@ -127,4 +153,27 @@ func TestAllowList(t *testing.T) {
 	a = open(t, c)
 	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
 	status(t, call(a, "GET", "/api/v1/me", "", "Authorization", "Bearer "+device.Token), 401)
+}
+
+func TestTokenStoreRefusals(t *testing.T) {
+	c := config(t, publicEnv())
+	a := open(t, c)
+	check(t, os.Mkdir(filepath.Join(c.Home, AuthFile), 0700))
+	for _, tc := range []struct {
+		email string
+		code  int
+		body  string
+	}{
+		{"mallory@example.com", 401, `{"error":"sign-in is required"}`},
+		{"alice@example.com", 500, `{"error":"internal error"}`},
+	} {
+		id, err := auth.Email(tc.email)
+		check(t, err)
+		raw := httptest.NewRequest("POST", "/api/v1/tokens", strings.NewReader(`{"name":"phone"}`))
+		raw.Header.Set("Content-Type", "application/json")
+		r := request{Request: raw, app: a, who: &auth.Authenticated{Identity: id}}
+		res := r.createToken()
+		equal(t, res.code, tc.code)
+		equal(t, string(res.body), tc.body)
+	}
 }

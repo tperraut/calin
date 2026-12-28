@@ -122,7 +122,7 @@ func serveUntil(ctx context.Context, l net.Listener, h http.Handler) error {
 	if !stop() {
 		return <-drained
 	}
-	return err
+	return errors.Join(err, srv.Shutdown(context.Background()))
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -150,4 +150,14 @@ func (s *Server) Run(ctx context.Context) error {
 	cancel()
 	private.Wait()
 	return errors.Join(err, s.app.Close())
+}
+func (a *App) Close() error {
+	a.cloud.cancel()
+	a.cloud.pending.Wait()
+	if a.push == nil {
+		return a.browsers.Flush()
+	}
+	a.push.pending.Wait()
+	a.push.sender.Close()
+	return errors.Join(a.push.store.Flush(), a.store.Flush())
 }

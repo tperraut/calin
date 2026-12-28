@@ -124,9 +124,12 @@ func TestTransport(t *testing.T) {
 }
 func TestShutdownFlush(t *testing.T) {
 	c := config(t, publicEnv())
+	var endpoint string
+	c.SetToolEndpoint = func(url string) { endpoint = url }
 	a := open(t, c)
 	cookie := session(t, a, "alice@example.com")
 	main, stop := startServer(t, a)
+	equal(t, endpoint, "http://"+main+"/api/v1/mcp")
 	c.Clock.(*auth.ManualClock).Advance(7)
 	equal(t, exchange(t, main, "/api/v1/me", main, "Cookie: "+cookie+"\r\n").StatusCode, 200)
 	id, err := auth.Email("alice@example.com")

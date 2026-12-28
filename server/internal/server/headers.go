@@ -6,7 +6,7 @@ import (
 )
 
 func (s sites) socketSource(host string) string {
-	host = authorityASCII(host)
+	host = headerASCII(host)
 	if strings.HasPrefix(host, "[") {
 		return ""
 	}

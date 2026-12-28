@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strings"
 
 	"calin/internal/auth"
@@ -28,7 +27,7 @@ func (r *request) values(name string) []string {
 	values := r.Header.Values(name)
 	out := make([]string, len(values))
 	for i, value := range values {
-		out[i] = authorityASCII(value)
+		out[i] = headerASCII(value)
 	}
 	return out
 }
@@ -52,7 +51,7 @@ func (r *request) client() netip.Addr {
 }
 
 func nextParameter(query string) string {
-	values, _ := url.ParseQuery(strings.ReplaceAll(query, ";", "%3B"))
+	values := formQuery(query)
 	if len(values["next"]) == 1 {
 		return values.Get("next")
 	}
@@ -117,7 +116,7 @@ func (r *request) callback() response {
 		}
 		return failurePage(400)
 	}
-	session, err := a.store.CreateSession(login.Identity, authorityASCII(r.UserAgent()))
+	session, err := a.store.CreateSession(login.Identity, headerASCII(r.UserAgent()))
 	if err != nil {
 		return failurePage(500)
 	}
