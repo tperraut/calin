@@ -20,6 +20,8 @@ type DecodeError struct {
 	Message string
 	// Line and Column are 1-based; Line is 0 when serde_json gives no position.
 	Line, Column int
+	// Union is the offset of the tagged union the error is in, 0 for none or the whole input.
+	Union int
 }
 
 func (e *DecodeError) Error() string {
@@ -383,6 +385,7 @@ func (d *decoder) closeUnion(start int, tag string) {
 			d.refuse("duplicate field `" + tag + "`")
 		} else if d.err == nil {
 			d.err = refused
+			d.err.Union = start
 		}
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -385,4 +386,19 @@ func TestTheConfigurationOfTheSessionManager(t *testing.T) {
 			t.Errorf("%+v, want %+v", got, c.want)
 		}
 	}
+}
+
+func TestAStopDuringTheStartIsNotAnnouncedAsReady(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	home := core.NewHome(t.TempDir())
+	var said strings.Builder
+	must(t, run(ctx, config{addr: netip.MustParseAddrPort(unusedPort), home: home, agents: agents.RegistryConfig{DryRun: true}, ghBin: "/nonexistent/calin/gh"}, &said))
+	if said.Len() > 0 {
+		t.Errorf("stdout says %q", &said)
+	}
+	reopened, err := store.Open(home)
+	must(t, err)
+	must(t, reopened.Close())
 }

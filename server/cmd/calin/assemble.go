@@ -87,7 +87,9 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 		}
 	})
 
-	announceServing(cfg, listening, registry.DryRun(), stdout)
+	if ctx.Err() == nil {
+		announceServing(cfg, listening, registry.DryRun(), stdout)
+	}
 	return listening.Run(ctx)
 }
 

@@ -120,17 +120,18 @@ func TestCheckOutputRead(t *testing.T) {
 	equal(t, fileText(t, a.params.Cwd, "runs"), "ran\n")
 
 	for args, said := range map[string]string{
-		`"offset":0,"id":"../events.ndjson"`: "Check output unavailable in this session",
-		`"offset":4`:                         "Offset inside a UTF-8 character",
-		`"offset":24011`:                     "Offset past the end of the check output",
-		`"offset":-1`:                        "Expected a non-negative byte offset",
-		`"offset":1.0`:                       "Expected a non-negative byte offset",
-		`"limit":5`:                          "Expected a non-negative byte offset",
-		`"offset":3,"limit":1`:               "Increase the limit to fit the first UTF-8 character",
-		`"offset":0,"limit":0`:               "Expected a limit between 1 and 4096 bytes",
-		`"offset":0,"limit":4097`:            "Expected a limit between 1 and 4096 bytes",
-		`"offset":0,"limit":-1`:              "Expected a byte count",
-		`"offset":0,"limit":null`:            "Expected a byte count",
+		`"offset":0,"id":"../events.ndjson"`:      "Check output unavailable in this session",
+		`"offset":4`:                              "Offset inside a UTF-8 character",
+		`"offset":24011`:                          "Offset past the end of the check output",
+		`"offset":-1`:                             "Expected a non-negative byte offset",
+		`"offset":1.0`:                            "Expected a non-negative byte offset",
+		`"limit":5`:                               "Expected a non-negative byte offset",
+		`"offset":3,"limit":1`:                    "Increase the limit to fit the first UTF-8 character",
+		`"offset":0,"limit":0`:                    "Expected a limit between 1 and 4096 bytes",
+		`"offset":0,"limit":4097`:                 "Expected a limit between 1 and 4096 bytes",
+		`"offset":0,"limit":18446744073709551615`: "Expected a limit between 1 and 4096 bytes",
+		`"offset":0,"limit":-1`:                   "Expected a byte count",
+		`"offset":0,"limit":null`:                 "Expected a byte count",
 	} {
 		if !strings.Contains(args, `"id"`) {
 			args = fmt.Sprintf(`"id":%q,%s`, id, args)

@@ -80,36 +80,74 @@ func readBody(r *http.Request, limit int64, refuse func(code int, message string
 }
 
 func jsonFailure(body []byte, e *proto.DecodeError) response {
-	prefix := "Failed to parse the request body as JSON: "
 	for _, kind := range []string{"invalid type:", "invalid value:", "invalid length ", "missing field ", "duplicate field ", "unknown variant ", "unknown field "} {
 		if strings.HasPrefix(e.Message, kind) {
-			prefix = "Failed to deserialize the JSON body into the target type: "
-			break
+			return failure(400, "Failed to deserialize the JSON body into the target type: "+valuePath(body, e)+e.Error())
 		}
 	}
-	return failure(400, prefix+errorPath(body, e)+e.Error())
+	return failure(400, "Failed to parse the request body as JSON: "+brokenField(body, e)+e.Error())
 }
 
-// axum uses serde_path_to_error. Recover the path only for failed requests.
-func errorPath(body []byte, e *proto.DecodeError) string {
-	if e.Line == 0 || e.Message == "expected `:`" || strings.HasPrefix(e.Message, "duplicate field ") || strings.HasPrefix(e.Message, "missing field ") {
-		return ""
-	}
+func offset(body []byte, e *proto.DecodeError) int64 {
 	pos := 0
 	for n := 1; n < e.Line; n++ {
 		pos += bytes.IndexByte(body[pos:], '\n') + 1
 	}
-	pos += e.Column
+	return int64(pos + e.Column)
+}
+
+// valuePath is where axum's serde_path_to_error places a value that JSON allows and the request does not.
+func valuePath(body []byte, e *proto.DecodeError) string {
+	if e.Line == 0 {
+		return ""
+	}
+	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowDuplicateNames(true))
+	end := offset(body, e)
+	switch {
+	case e.Union > 0:
+		end = int64(e.Union) + 1
+	case strings.HasPrefix(e.Message, "invalid type: map,"), strings.HasPrefix(e.Message, "invalid type: sequence,"):
+		end++ // the position is that of the bracket, not of what follows it
+	}
+	for dec.InputOffset() < end {
+		if _, err := dec.ReadToken(); err != nil {
+			return ""
+		}
+	}
+	at := dec.StackPointer()
+	if strings.HasPrefix(e.Message, "duplicate field ") {
+		at = at.Parent()
+	}
+	path, level := "", 0
+	for name := range at.Tokens() {
+		level++
+		if kind, _ := dec.StackIndex(level); kind == '[' {
+			path += "[" + name + "]"
+		} else {
+			path += "." + name
+		}
+	}
+	if path == "" {
+		return ""
+	}
+	return strings.TrimPrefix(path, ".") + ": "
+}
+
+// brokenField is the field of the request whose value is not JSON.
+func brokenField(body []byte, e *proto.DecodeError) string {
+	if e.Line == 0 || e.Message == "expected `:`" {
+		return ""
+	}
+	pos := offset(body, e)
 	dec := jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowDuplicateNames(true))
 	var key string
-	for dec.InputOffset() < int64(pos) {
+	for dec.InputOffset() < pos {
 		token, err := dec.ReadToken()
 		if err != nil {
 			break
 		}
 		if dec.StackDepth() == 0 {
-			key = ""
-			break
+			return ""
 		}
 		if dec.StackDepth() > 1 {
 			continue
@@ -117,15 +155,16 @@ func errorPath(body []byte, e *proto.DecodeError) string {
 		kind, n := dec.StackIndex(1)
 		if kind == '{' && n%2 == 1 {
 			key = token.String()
-		} else if int(dec.InputOffset()) < pos {
+		} else if dec.InputOffset() < pos {
 			key = ""
 		}
 	}
-	if key != "" {
-		return key + ": "
+	if key == "" {
+		return ""
 	}
-	return ""
+	return key + ": "
 }
+
 func jsonBytes(r *http.Request, limit int64) ([]byte, response) {
 	if !jsonMediaType(r.Header.Get("Content-Type")) {
 		return nil, failure(400, "Expected request with `Content-Type: application/json`")

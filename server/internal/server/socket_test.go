@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"calin/internal/auth"
+	"calin/internal/core"
 	"calin/internal/proto"
 
 	ws "github.com/coder/websocket"
@@ -238,4 +239,10 @@ func TestShutdownWithSilentClient(t *testing.T) {
 	check(t, err)
 	// An empty close frame, RFC 6455 section 5.5.1.
 	equal(t, strings.HasSuffix(string(rest), "\x88\x00"), true)
+}
+
+func TestASubscriptionThatFailsInsideDoesNotSayWhy(t *testing.T) {
+	c := eventClient{out: make(chan proto.ServerMsg, 1)}
+	c.refuse(t.Context(), "session:example", &core.Error{Kind: core.Closed, Message: "store closed"})
+	equal(t, (<-c.out).(*proto.ServerError).Message, "could not subscribe to session:example")
 }

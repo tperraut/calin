@@ -196,3 +196,12 @@ func TestResumeSession(t *testing.T) {
 	equal(t, *leads[1].Model, "gpt-6")
 	equal(t, *d.Session.SelectedModel, "gpt-6")
 }
+
+func TestAResumeBodyOfOneByteIsRead(t *testing.T) {
+	m := manage(t, managedOptions{})
+	id := m.create(`{"prompt":"resume me"}`).ID
+	m.review(id)
+	m.expect(202, "POST", "/sessions/"+id+"/stop", "")
+	m.waitStatus(id, "cancelled")
+	m.expect(400, "POST", "/sessions/"+id+"/resume", "{")
+}

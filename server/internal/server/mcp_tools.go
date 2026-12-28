@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -280,9 +281,11 @@ func (c toolCall) readCheckOutput(ctx context.Context) (string, error) {
 	}
 	limit := manager.CheckOutputPage
 	if wanted, given := c.args["limit"]; given {
-		if limit, err = strconv.Atoi(string(wanted)); err != nil || limit < 0 {
+		count, err := strconv.ParseUint(string(wanted), 10, 64)
+		if err != nil {
 			return "", toolError("Expected a byte count")
 		}
+		limit = int(min(count, math.MaxInt))
 	}
 	text, err := c.app.manager.ReadCheckOutput(ctx, c.agent, id, offset, limit)
 	if err != nil {

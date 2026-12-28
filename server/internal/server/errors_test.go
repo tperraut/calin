@@ -41,3 +41,31 @@ func TestAxumPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestValuePaths(t *testing.T) {
+	m := manage(t, managedOptions{})
+	for _, tc := range []struct{ path, body, message string }{
+		{"sessions", `{"prompt":"x","repos":[{}]}`, "repos[0]: missing field `repo_id` at line 1 column 25"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":3,"mode":"read"}]}`, "repos[0].repo_id: invalid type: integer `3`, expected a string at line 1 column 35"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":"a","mode":"bad"}]}`, "repos[0].mode: unknown variant `bad`, expected one of `write`, `read`, `live` at line 1 column 50"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":"a","repo_id":"b","mode":"read"}]}`, "repos[0]: duplicate field `repo_id` at line 1 column 47"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":"a","mode":"read"},5]}`, "repos[1]: invalid type: integer `5`, expected struct AttachRepoRequest at line 1 column 54"},
+		{"sessions", `{"prompt":"x","repos":{"a":1}}`, "repos: invalid type: map, expected a sequence at line 1 column 22"},
+		{"sessions", `{"prompt":"x","attachments":["a",1]}`, "attachments[1]: invalid type: integer `1`, expected a string at line 1 column 34"},
+		{"sessions", `{"prompt":"x","attachments":[{}]}`, "attachments[0]: invalid type: map, expected a string at line 1 column 29"},
+		{"sessions", `{"prompt":"x","prompt":"y"}`, "duplicate field `prompt` at line 1 column 22"},
+		{"sessions", `{"prompt":"x","ignored":{"a":[1,{"b":2}]},"attachments":[ 1 ]}`, "attachments[0]: invalid type: integer `1`, expected a string at line 1 column 59"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":"a","mode":"read","mode":"write"}]}`, "repos[0]: duplicate field `mode` at line 1 column 58"},
+		{"sessions", `{"repos":[{"repo_id":"a","mode":"read"}]}`, "missing field `prompt` at line 1 column 41"},
+		{"sessions", `{"prompt":"x","repos":[{"repo_id":"a","mode":{"read":1}}]}`, "repos[0].mode.read: invalid type: integer `1`, expected unit at line 1 column 54"},
+		{"sessions", `{"prompt":"x","permission_mode":"zz"}`, "permission_mode: unknown variant `zz`, expected one of `ask`, `accept_edits`, `autonomous` at line 1 column 36"},
+		{"automations", `{"name":"a","trigger":{"kind":"zz"}}`, "trigger.kind: unknown variant `zz`, expected one of `schedule`, `issue`, `pull_request` at line 1 column 34"},
+		{"automations", `{"name":"a","trigger":{"kind":"schedule","times":[1]}}`, "trigger: missing field `cron` at line 1 column 54"},
+		{"automations", `{}`, "missing field `name` at line 1 column 2"},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			err := read[proto.ApiError](t, m.call("POST", "/"+tc.path, tc.body), 400)
+			equal(t, err.Error, "Failed to deserialize the JSON body into the target type: "+tc.message)
+		})
+	}
+}

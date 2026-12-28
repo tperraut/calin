@@ -502,3 +502,19 @@ func TestFullQueueDrops(t *testing.T) {
 	}
 	equal(t, len(l.queue), 1)
 }
+
+func TestASummaryWhoseTurnStartsBeforeTheTailIsUnknown(t *testing.T) {
+	l := newDiary(t)
+	l.messages(logTail - 1)
+	l.append(&proto.EventFileChanged{SessionRepoID: new("r"), Path: "main.go", Op: proto.FileOpEdit}, turned(proto.SessionStatusReview, nil))
+	equal(t, l.session.HeadSeq, uint64(logTail+1))
+	equal(t, l.reviewSummary(t.Context(), l.session), "Ready for review.")
+}
+
+func TestARequestOlderThanTheTailIsFound(t *testing.T) {
+	l := newDiary(t)
+	l.wants("make")
+	l.messages(logTail)
+	equal(t, l.session.HeadSeq, uint64(logTail+1))
+	equal(t, l.waitingReason(t.Context(), l.session), "Wants to run: make")
+}
