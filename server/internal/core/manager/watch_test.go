@@ -119,6 +119,9 @@ func TestWatchedRepos(t *testing.T) {
 	r.failed(time.Minute)
 	equal(t, r.pullsDue(open, 0), false)
 	equal(t, r.runsDue(0), false)
+	r.storeList(open, nil, nil)
+	equal(t, r.failures, 0)
+	equal(t, r.runsDue(0), true)
 }
 
 func TestIssuesKeptPerList(t *testing.T) {
@@ -185,11 +188,24 @@ func TestWatcherSkipsImported(t *testing.T) {
 	writeFile(t, core.NewHome(f.dir).SessionDir(p.id), "imported.json", "{}")
 	gh := newWorkGH(t)
 	next := f.restart(options{config: gh.config})
+	watched, err := next.m.linkedRepos(next.ctx)
+	check(t, err)
+	equal(t, len(watched), 0)
 	next.m.watchWork(next.ctx)
 	next.m.checkOpened(next.ctx)
 	equal(t, len(gh.calls("")), 0)
 	equal(t, next.head(p.id), before)
 	equal(t, next.m.hasDriver(p.id), false)
+}
+
+func TestPollRetriesOpenedAndRefreshesWatchedRuns(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.tree(20 * time.Millisecond)
+	f.configure(proto.Settings{GithubRefreshMinutes: new(uint32(1))})
+	f.pulls(git.OpenPullRequests, false)
+	f.m.opened.owe(nowMS())
+	eventually(t, "retry opened pulls", func() bool { return len(gh.calls(myPulls)) > 0 })
+	eventually(t, "refresh CI", func() bool { return len(gh.calls("run list")) > 0 })
 }
 
 func TestWatcherBesideOpened(t *testing.T) {

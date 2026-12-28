@@ -151,6 +151,36 @@ func TestCleanupContinueUsesDefault(t *testing.T) {
 	equal(t, strings.HasSuffix(words, "continue"), true)
 }
 
+func TestCleanupDryRunKeepsOrigin(t *testing.T) {
+	f := shippingWith(t, true, 0, nil)
+	detail := f.reviewed("api")
+	id, repo := detail.Session.ID, detail.Repos[0]
+	commitAll(t, repo.Path, "fix")
+	runGit(t, repo.Path, "push", "-q", "origin", *repo.Branch, *repo.Branch+":main")
+	check(t, f.archive(id, true))
+	plan, err := f.m.CleanupPlan(f.ctx, &id)
+	check(t, err)
+	item := plan.Items[0]
+	equal(t, item.LocalTip, new(f.tip("api", *repo.Branch)))
+	equal(t, item.RemoteKept, (*string)(nil))
+	equal(t, item.RemoteTip, (*string)(nil))
+}
+
+func TestCleanupRechecksOpenPullBases(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	s := &cleanupTask{settled: f.settledOn(f.m.ListRepos()[0])}
+	s.archiveTask()
+	before := s.plan()
+	equal(t, before.AllMerged, true)
+	pull := strings.Replace(ghPull(8, "OPEN"), "{", `{"baseRefName":"`+*s.repo.Branch+`",`, 1)
+	gh.set("prs.json", "["+pull+"]")
+	equal(t, len(f.pulls(git.AllPullRequests, true).Items), 1)
+	equal(t, s.plan().Items[0].BranchKept, new("an open pull request targets it"))
+	done := s.clean(before, true)
+	equal(t, done.Refused != nil && s.hasBranch(s.clone) && exists(s.repo.Path), true)
+}
+
 func TestCleanupMergedTargetOnlyOnceArchived(t *testing.T) {
 	s := cleanupFixture(t)
 	runGit(t, s.clone, "branch", "review-base")
@@ -507,6 +537,11 @@ func TestCleanupIncludesMergedChild(t *testing.T) {
 	equal(t, plan.Items[1].Merged, &proto.CleanupMergedParent{})
 	equal(t, plan.AllMerged, true)
 	equal(t, plan.Items[1].UnsavedCommits, uint32(0))
+	listed = append(listed, proto.WorkPullRequest{Number: 10, State: proto.PullRequestStateClosed, Branch: docs.Branch})
+	withPull, err := f.m.gather(f.ctx, &proto.CleanupScopeTask{SessionID: child.id}, pulls)
+	check(t, err)
+	equal(t, withPull.plan().Items[1].BranchKept, new("not merged: pull request #10 was closed without merging"))
+	listed = listed[:1]
 	check(t, f.archive(f.root.id, true))
 	request := proto.CleanupRequest{Scope: &proto.CleanupScopeTask{SessionID: f.root.id}, Items: cleanupTargets(plan), DiscardUnsaved: true}
 	fresh, err := f.m.gather(f.ctx, request.Scope, pulls)

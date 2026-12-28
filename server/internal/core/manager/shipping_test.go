@@ -283,6 +283,18 @@ func TestShipDescriptionFailureAndRetry(t *testing.T) {
 	contains(t, f.field("web", 1, "body"), "- api: "+shipURL("api", 1))
 }
 
+func TestShipSkipsABranchWithNoCommitAheadAfterCommit(t *testing.T) {
+	f := shipping(t)
+	detail := f.reviewed("api")
+	repo := detail.Repos[0]
+	hooks := t.TempDir()
+	deliveryScript(t, hooks, "post-commit", "git update-ref HEAD HEAD^")
+	runGit(t, repo.Path, "config", "core.hooksPath", hooks)
+	events := f.ship(detail.Session.ID, proto.ShipRequest{})
+	wantLabels(t, events, "error:nothing to ship: no repository attached for writing differs from its base")
+	equal(t, f.tip("api", *repo.Branch), "")
+}
+
 func TestShipNothingStaysInReview(t *testing.T) {
 	f := shipping(t)
 	tools := f.repo("tools")
@@ -340,15 +352,20 @@ func TestShipSerializesMessages(t *testing.T) {
 	detail := f.reviewed("api")
 	id := detail.Session.ID
 	f.flag("hold", true)
-	check(t, f.m.Ship(f.ctx, id, titled("Add the thing", "Body.")))
+	wanted := titled("Add the thing", "Body.")
+	wanted.Draft = new(false)
+	check(t, f.m.Ship(f.ctx, id, wanted))
 	refusedSaying(t, f.m.Ship(f.ctx, id, titled("Again", "")), core.Conflict, "already being shipped")
+	reason := f.removeWorktree(id, detail.Repos[0].ID, true, false)
 	check(t, f.m.pollPullRequests(f.ctx, id))
 	f.send(id, "meanwhile")
 	f.flag("hold", false)
+	equal(t, reason, "the session is working in its worktrees: wait until it is done")
 	events := f.until(id, detail.Session.HeadSeq, proto.SessionStatusReview)
 	wantLabels(t, events[:6], "user_message:meanwhile", "input_queued:shipping", "pull_request_opened", "session_status:shipping", "session_status:running", "agent_status:running")
 	equal(t, f.calls("api\tpr create"), 1)
 	equal(t, f.field("api", 1, "title"), "Add the thing")
+	equal(t, f.field("api", 1, "draft"), "false")
 	equal(t, runGit(t, detail.Repos[0].Path, "status", "--porcelain"), "M calin-mock-notes.md")
 }
 
@@ -453,6 +470,21 @@ func TestShipReusesOpenPull(t *testing.T) {
 	equal(t, f.tip("api", branch), runGit(t, detail.Repos[0].Path, "rev-parse", "HEAD"))
 }
 
+func TestPollCannotFinishAShipInProgress(t *testing.T) {
+	f := shipping(t)
+	id := f.reviewed("api").Session.ID
+	f.ship(id, titled("Add the thing", "Body."))
+	merged := f.get(id).PullRequests[0]
+	merged.State = proto.PullRequestStateMerged
+	f.flag("hold", true)
+	defer f.flag("hold", false)
+	check(t, f.m.Ship(f.ctx, id, titled("Again", "")))
+	check(t, f.m.tell(f.ctx, id, func(d *driver) error {
+		return d.onPolled([]proto.PullRequest{merged})
+	}))
+	f.wantStatus(id, proto.SessionStatusShipping)
+}
+
 func TestShipPollRecordsChangesAndEndsSession(t *testing.T) {
 	f := shipping(t)
 	detail := f.reviewed("api", "web")
@@ -489,6 +521,13 @@ func TestShipPollRecordsChangesAndEndsSession(t *testing.T) {
 	merged := events[0].Body.(*proto.EventPullRequestUpdated).PullRequest
 	equal(t, merged.State, proto.PullRequestStateMerged)
 	equal(t, merged.SessionRepoID, detail.Repos[0].ID)
+	before = f.head(id)
+	other := pending
+	other.Number++
+	check(t, f.m.tell(f.ctx, id, func(d *driver) error {
+		return d.recordObserved([]proto.PullRequest{now, other})
+	}))
+	equal(t, f.head(id), before)
 	equal(t, len(f.look(id)), 0)
 	f.wantStatus(id, proto.SessionStatusShipping)
 	views = f.calls("api\tpr view")
