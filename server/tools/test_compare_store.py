@@ -35,16 +35,20 @@ class CompareStore(unittest.TestCase):
             self.assertFalse((home / "appended").exists())
             self.assertFalse((home / "sessions/example/private").exists())
             self.homes.append(home)
-            data = dict(sessions=1, events=2, peak_kib=42, rebuild_ns=next(self.times))
+            data = dict(sessions=1, events=2, peak_kib=42, rebuild_ns=next(self.times),
+                        rebuild_cpu_ns=1000 if side == "rust" else 2000)
         elif measure == "read":
             self.assertEqual(home, self.homes[-1])
-            data = dict(sessions=1, events=2, log_bytes=4, list_ns=50, replay_ns=70)
+            data = dict(sessions=1, events=2, log_bytes=4, list_ns=50, replay_ns=70,
+                        list_cpu_ns=3000, replay_cpu_ns=4000)
         else:
             self.assertEqual(home, self.homes[-1])
             self.assertEqual(command[-2:], ["--count", "10"])
             (home / "appended").touch()
-            data = dict(one=dict(samples=self.samples, median_ns=3, p99_ns=5),
-                        ten=dict(samples=100, median_ns=8, p99_ns=19))
+            data = dict(one=dict(samples=self.samples, median_ns=3, p99_ns=5,
+                                 wall_ns=10_000, cpu_ns=5000),
+                        ten=dict(samples=100, median_ns=8, p99_ns=19,
+                                 wall_ns=20_000, cpu_ns=6000))
         return subprocess.CompletedProcess(command, 0, json.dumps(data))
 
     def invoke(self, *extra):
@@ -71,6 +75,15 @@ class CompareStore(unittest.TestCase):
     def test_optional_affinity_applies_to_both(self):
         commands, _ = self.invoke("--cpus", "0,2")
         self.assertTrue(all(call.args[0][:3] == ["taskset", "-c", "0,2"] for call in commands))
+
+    def test_cpu_and_append_phase_wall_spreads(self):
+        _, output = self.invoke()
+        rows = {line.split()[0]: line.split()[1:] for line in output.splitlines()}
+        self.assertEqual(list(map(float, rows["rebuild_cpu_ns"])), [1000] * 3 + [2000] * 3)
+        for key, value in (("list_cpu_ns", 3000), ("replay_cpu_ns", 4000),
+                           ("one_cpu_ns", 5000), ("ten_cpu_ns", 6000),
+                           ("one_wall_ns", 10_000), ("ten_wall_ns", 20_000)):
+            self.assertEqual(list(map(float, rows[key])), [value] * 6)
 
     def test_refuses_partial_results(self):
         self.samples = 9

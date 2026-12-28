@@ -3,14 +3,14 @@
 Pass a frozen, private copy of sessions/*/{session.json,events.ndjson}. Each
 side gets a fresh temporary home beside the snapshot. One warm-up pair precedes
 the measured Rust/Go pairs. The default inherits the caller's CPU affinity.
-The process CPU times cover the whole run of a subcommand, checks included.
+CPU spreads show process user + system time. Append wall_ns and cpu_ns are
+phase totals, while median_ns and p99_ns are per-call wall latencies.
 """
 
 import argparse
 import json
 import math
 import os
-import resource
 import shutil
 import statistics
 import subprocess
@@ -48,42 +48,38 @@ def check(result, **expected):
             raise ValueError(f"unexpected {key} in benchmark result")
 
 
-def cpu_ns():
-    used = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return round((used.ru_utime + used.ru_stime) * 1e9)
-
-
 def measure(command, home, count, expected):
     def run(operation, *flags):
-        before = cpu_ns()
         result = subprocess.run(
             [*command, operation, "--home", str(home), *flags],
             capture_output=True, check=True, text=True,
         )
-        return json.loads(result.stdout), cpu_ns() - before
+        return json.loads(result.stdout)
 
     sessions, events, size, lines = expected
-    rebuild, rebuild_cpu = run("rebuild")
+    rebuild = run("rebuild")
     check(rebuild, sessions=sessions, events=events)
-    read, _ = run("read")
+    read = run("read")
     check(read, sessions=sessions, log_bytes=size, events=lines)
-    append, append_cpu = run("append", "--count", str(count))
+    append = run("append", "--count", str(count))
     values = {
         "rebuild_ns": rebuild["rebuild_ns"],
-        "rebuild_process_cpu_ns": rebuild_cpu,
+        "rebuild_cpu_ns": rebuild["rebuild_cpu_ns"],
         "peak_kib": rebuild["peak_kib"],
         "list_ns": read["list_ns"],
+        "list_cpu_ns": read["list_cpu_ns"],
         "replay_ns": read["replay_ns"],
-        "append_process_cpu_ns": append_cpu,
+        "replay_cpu_ns": read["replay_cpu_ns"],
     }
     for phase, writers in (("one", 1), ("ten", 10)):
         check(append[phase], samples=writers * count)
-        for stat in ("median_ns", "p99_ns"):
+        for stat in ("median_ns", "p99_ns", "wall_ns", "cpu_ns"):
             values[f"{phase}_{stat}"] = append[phase][stat]
     for key, value in values.items():
         if value is None and key == "peak_kib":
             continue
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or value < 0 or (value == 0 and not key.endswith("_cpu_ns"))):
             raise ValueError(f"invalid {key} in benchmark result")
     return values
 
