@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use calin_proto::{PlanEntry, PlanStatus, ToolKind};
 use serde_json::Value;
 
-use crate::runner::ToolAccess;
+use crate::runner::{DEFAULT_SUBAGENT_ROLE, ToolAccess, one_line};
 
 /// The tool that carries the agent's whole plan as its input. CLI 2.1.332
 /// only offers it when its task tools are switched off, so its shape here is
@@ -26,9 +26,6 @@ const TOOL_SERVER_PREFIX: &str = "mcp__calin__";
 
 /// Tool output kept on an item. More than a transcript can usefully show.
 pub(crate) const OUTPUT_CAP: usize = 64 * 1024;
-
-/// A title is one line; a command can be a page.
-const TITLE_CHARS: usize = 200;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ToolView {
@@ -173,9 +170,6 @@ fn owned_text(input: &Value, key: &str) -> Option<String> {
 fn first_text<'a>(input: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|key| text(input, key))
 }
-
-/// Told about a subagent whose call names no type.
-const DEFAULT_SUBAGENT_ROLE: &str = "subagent";
 
 /// What a call that starts a subagent says about it.
 #[derive(Debug, PartialEq, Eq)]
@@ -358,15 +352,6 @@ pub(crate) fn capped(text: String) -> String {
         &text[..end],
         text.len()
     )
-}
-
-pub(crate) fn one_line(text: &str) -> String {
-    let line = text.trim().lines().next().unwrap_or_default().trim_end();
-    let mut title: String = line.chars().take(TITLE_CHARS).collect();
-    if line.chars().count() > TITLE_CHARS {
-        title.push('…');
-    }
-    title
 }
 
 /// `path` as the agent meant it: relative paths are relative to `cwd`.
@@ -590,7 +575,7 @@ mod tests {
     #[test]
     fn long_commands_are_cut_to_a_title() {
         let title = view("Bash", json!({ "command": "x".repeat(500) })).1;
-        assert_eq!(title.chars().count(), TITLE_CHARS + 1);
+        assert_eq!(title.chars().count(), crate::runner::TITLE_CHARS + 1);
         assert!(title.ends_with('…'));
     }
 

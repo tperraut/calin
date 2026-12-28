@@ -1,0 +1,11 @@
+{
+  "turns": [
+    "I explicitly ask you to delegate to subagents. Spawn exactly one subagent whose task is: run `touch made.txt` in the shell and reply with the word made. Wait for it to finish, then answer with the word done. Never run the command yourself."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "accept_edits",
+  "permissions": [
+    "allow"
+  ],
+  "pause_secs": 2
+}

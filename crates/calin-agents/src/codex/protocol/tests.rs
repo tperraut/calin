@@ -3,6 +3,8 @@ use std::collections::HashSet;
 use super::*;
 use crate::golden::{self, Dir, records};
 
+mod background;
+
 /// The working directory every scrubbed fixture was recorded in.
 const FIXTURE_CWD: &str = "/work";
 
@@ -10,8 +12,8 @@ const PREFIX: &str = "codex-1";
 
 #[test]
 fn cached_input_is_already_in_the_codex_total() {
-    let params = json!({"tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}});
-    let outputs = report("thread/tokenUsage/updated", &params).unwrap();
+    let line = json!({"method":"thread/tokenUsage/updated","params":{"threadId":"t1","tokenUsage":{"total":{"inputTokens":120,"cachedInputTokens":90,"outputTokens":12}}}});
+    let outputs = started(PermissionMode::Ask).line(&line.to_string()).outputs;
     assert!(matches!(
         outputs.as_slice(),
         [RunnerOutput::Event(EventBody::Usage {
@@ -152,13 +154,48 @@ fn every_fixture_writes_what_was_recorded() {
     }
 }
 
-/// Item ids are unique, every item starts before it changes, and nothing
-/// is left open at a turn's end.
+/// Item ids are unique, every item starts before it changes, a subagent
+/// says nothing before its start or after its end, the agent leaves nothing
+/// open at a turn's end, and nothing at all outlives the process.
 fn check_invariants(path: &Path, outputs: &[RunnerOutput]) {
     let mut started = HashSet::new();
     let mut open = HashSet::new();
+    let mut open_in_subagents = HashSet::new();
+    let mut keys = HashSet::new();
+    let mut running = HashSet::new();
     for output in outputs {
         match output {
+            RunnerOutput::SubagentStarted(start) => {
+                assert!(keys.insert(&start.key), "{}: {start:?}", path.display());
+                running.insert(&start.key);
+            }
+            RunnerOutput::SubagentEnded { key, .. } => {
+                assert!(running.remove(key), "{}: {key}", path.display());
+                assert!(
+                    !open_in_subagents.iter().any(|(owner, _)| *owner == key),
+                    "{}: {key} ended with {open_in_subagents:?}",
+                    path.display()
+                );
+            }
+            RunnerOutput::SubagentEvent { key, body } => {
+                assert!(running.contains(key), "{}: {body:?}", path.display());
+                match body {
+                    EventBody::ItemStarted { item } => {
+                        assert!(started.insert(item.id.clone()), "{}", path.display());
+                        open_in_subagents.insert((key, item.id.clone()));
+                    }
+                    EventBody::ItemDelta { item_id, .. } => {
+                        let item = (key, item_id.clone());
+                        assert!(open_in_subagents.contains(&item), "{}", path.display());
+                    }
+                    EventBody::ItemCompleted { item } => {
+                        let item = (key, item.id.clone());
+                        assert!(open_in_subagents.remove(&item), "{}", path.display());
+                    }
+                    EventBody::Usage { .. } => panic!("{}: {body:?}", path.display()),
+                    _ => {}
+                }
+            }
             RunnerOutput::Event(EventBody::ItemStarted { item }) => {
                 assert!(
                     started.insert(item.id.clone()),
@@ -184,6 +221,7 @@ fn check_invariants(path: &Path, outputs: &[RunnerOutput]) {
             _ => {}
         }
     }
+    assert!(running.is_empty(), "{}: {running:?}", path.display());
 }
 
 fn outputs_of(path: &str) -> Vec<RunnerOutput> {
@@ -664,8 +702,9 @@ fn tool_server_calls_and_searches_become_tool_items() {
         panic!()
     };
     assert_eq!((tool_kind, title.as_str()), (ToolKind::Fetch, "calin"));
-    let spawn =
-        completed_content(json!({ "type": "collabAgentToolCall", "id": "x1", "prompt": "look" }));
+    let spawn = completed_content(
+        json!({ "type": "collabAgentToolCall", "id": "x1", "tool": "spawnAgent", "prompt": "look" }),
+    );
     let ItemContent::Tool { tool_kind, .. } = spawn else {
         panic!()
     };

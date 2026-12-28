@@ -1,0 +1,8 @@
+{
+  "turns": [
+    "Start `sleep 60; echo finished` in the shell with a tty and a yield time of 1000 ms, so that it is left running. Then stop it by sending Ctrl-C (the character U+0003) to it, and answer with the word stopped."
+  ],
+  "model": "gpt-6-luna",
+  "permission_mode": "autonomous",
+  "pause_secs": 2
+}

@@ -1,0 +1,45 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/quick","agentThreadId":"uuid-0004","completedAtMs":null,"id":"call_4cbbaa3d370b4df2b312eb041a64e05a","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452368121,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"quick","tool_kind":"task"},"id":"codex-1-call_4cbbaa3d370b4df2b312eb041a64e05a","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/quick","agentThreadId":"uuid-0004","completedAtMs":1798452368121,"id":"call_4cbbaa3d370b4df2b312eb041a64e05a","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452368121,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"quick","tool_kind":"task"},"id":"codex-1-call_4cbbaa3d370b4df2b312eb041a64e05a","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":0,"cache_write":0,"cost_usd":0.0,"tokens_in":12733,"tokens_out":54,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12787}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"subagent_started":{"description":"quick","item_id":"codex-1-call_4cbbaa3d370b4df2b312eb041a64e05a","key":"uuid-0005","parent":null,"role":"subagent"}}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'echo quick'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'echo quick'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0006","status":"running"},"type":"item_started"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'echo quick'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"quick\n","title":"/bin/bash -lc 'echo quick'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0006","status":"completed"},"type":"item_completed"},"key":"uuid-0005"}}
+{"event":{"cache_read":12730,"cache_write":0,"cost_usd":0.0,"tokens_in":28196,"tokens_out":81,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/slow","agentThreadId":"uuid-0007","completedAtMs":null,"id":"call_f7f537bce9f7446ab2be94e6aa377c1e","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452370809,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"slow","tool_kind":"task"},"id":"codex-1-call_f7f537bce9f7446ab2be94e6aa377c1e","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/slow","agentThreadId":"uuid-0007","completedAtMs":1798452370809,"id":"call_f7f537bce9f7446ab2be94e6aa377c1e","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452370809,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"slow","tool_kind":"task"},"id":"codex-1-call_f7f537bce9f7446ab2be94e6aa377c1e","status":"completed"},"type":"item_completed"}}
+{"subagent_started":{"description":"slow","item_id":"codex-1-call_f7f537bce9f7446ab2be94e6aa377c1e","key":"uuid-0008","parent":null,"role":"subagent"}}
+{"event":{"cache_read":25460,"cache_write":0,"cost_usd":0.0,"tokens_in":41004,"tokens_out":148,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12875}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0001","status":"running"},"type":"item_started"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"quick"},"item_id":"codex-1-msg-0001","type":"item_delta"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":"quick"},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"},"key":"uuid-0005"}}
+{"event":{"cache_read":38258,"cache_write":0,"cost_usd":0.0,"tokens_in":56519,"tokens_out":153,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_ended":{"key":"uuid-0005","ok":true}}
+{"event":{"cache_read":51063,"cache_write":0,"cost_usd":0.0,"tokens_in":69415,"tokens_out":168,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":12911}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 20; echo slow'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'sleep 20; echo slow'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0009","status":"running"},"type":"item_started"},"key":"uuid-0008"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"laun"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ched"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"launched"},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":63956,"cache_write":0,"cost_usd":0.0,"tokens_in":82419,"tokens_out":174,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":13010}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+"turn_ended"
+{"subagent_event":{"event":{"delta":{"kind":"output","text":"slow\n"},"item_id":"codex-1-exec-uuid-0009","type":"item_delta"},"key":"uuid-0008"}}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'sleep 20; echo slow'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"slow\n","title":"/bin/bash -lc 'sleep 20; echo slow'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0009","status":"completed"},"type":"item_completed"},"key":"uuid-0008"}}
+{"event":{"cache_read":76761,"cache_write":0,"cost_usd":0.0,"tokens_in":97983,"tokens_out":212,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0003","status":"running"},"type":"item_started"},"key":"uuid-0008"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"slow"},"item_id":"codex-1-msg-0003","type":"item_delta"},"key":"uuid-0008"}}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":"slow"},"id":"codex-1-msg-0003","status":"completed"},"type":"item_completed"},"key":"uuid-0008"}}
+{"event":{"cache_read":89647,"cache_write":0,"cost_usd":0.0,"tokens_in":113610,"tokens_out":217,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_ended":{"key":"uuid-0008","ok":true}}

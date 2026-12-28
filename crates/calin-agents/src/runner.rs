@@ -100,6 +100,22 @@ pub struct PermissionAsk {
 /// in the background: it keeps the session working like a subagent does.
 pub const COMMAND_ROLE: &str = "shell";
 
+/// Told about a subagent whose call names no type.
+pub(crate) const DEFAULT_SUBAGENT_ROLE: &str = "subagent";
+
+/// A title is one line; a command can be a page.
+pub(crate) const TITLE_CHARS: usize = 200;
+
+/// The first line of `text`, short enough for a title.
+pub(crate) fn one_line(text: &str) -> String {
+    let line = text.trim().lines().next().unwrap_or_default().trim_end();
+    let mut title: String = line.chars().take(TITLE_CHARS).collect();
+    if line.chars().count() > TITLE_CHARS {
+        title.push('…');
+    }
+    title
+}
+
 /// A subagent an agent started inside its own process. It has no process and
 /// no conversation of its own: the runner tells its output apart by `key`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,6 +239,21 @@ impl RunnerOutput {
     }
 }
 
+pub(crate) fn event(body: EventBody) -> RunnerOutput {
+    RunnerOutput::Event(body)
+}
+
+/// An event of the subagent `owner`, or of the lead when there is none.
+pub(crate) fn event_of(owner: &Option<String>, body: EventBody) -> RunnerOutput {
+    match owner {
+        Some(key) => RunnerOutput::SubagentEvent {
+            key: key.clone(),
+            body,
+        },
+        None => event(body),
+    }
+}
+
 /// Which of the plan's windows ran out, as far as the CLI said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LimitReached {
@@ -338,9 +369,10 @@ pub enum RunnerError {
 /// `SubagentStarted`, then reports what the subagent does as `SubagentEvent`
 /// (and `PermissionRequest` with the subagent's key) and closes it with
 /// `SubagentEnded`. A subagent may start subagents of its own; they end
-/// before it does. The item of the call that started a subagent belongs to
-/// the caller and completes after the `SubagentEnded`, unless the call
-/// returned at once and left the subagent running in the background.
+/// before it does, unless it left them running in the background. The item
+/// of the call that started a subagent belongs to the caller and completes
+/// after the `SubagentEnded`, unless the call returned at once and left the
+/// subagent running in the background.
 ///
 /// A subagent's items complete before its `SubagentEnded`. A subagent that
 /// runs in the foreground ends before the `TurnEnded` of the turn that

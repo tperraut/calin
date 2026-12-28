@@ -890,7 +890,7 @@ a Claude session starts in it, with the agent's name in the message. The default
 steps of the main way of working: the lead of a session is the planner and dispatches the others.
 A workflow file's own `agent` nodes still name a runner and a model, not a role.
 
-Subagents that Claude Code runs inside its own process are shown as agents of their own too.
+Subagents that Claude Code or Codex runs inside its own process are shown as agents of their own too.
 Child sessions appear in the session list, nested under their parent.
 
 The **Graph** panel draws agents, repos and you as nodes, with edges for spawned, messaged,

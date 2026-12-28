@@ -1,0 +1,35 @@
+{"native_session":{"id":"uuid-0001","model":"gpt-6-luna"}}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/echo_task","agentThreadId":"uuid-0004","completedAtMs":null,"id":"call_e8c30e567aac493e8943740f52383794","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452367079,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"echo_task","tool_kind":"task"},"id":"codex-1-call_e8c30e567aac493e8943740f52383794","status":"running"},"type":"item_started"}}
+{"event":{"item":{"content":{"input":{"agentPath":"/root/echo_task","agentThreadId":"uuid-0004","completedAtMs":1798452367079,"id":"call_e8c30e567aac493e8943740f52383794","kind":"started","model":"gpt-6-luna","reasoningEffort":"medium","startedAtMs":1798452367079,"type":"subAgentActivity"},"kind":"tool","locations":[],"name":"spawn_agent","output":null,"title":"echo_task","tool_kind":"task"},"id":"codex-1-call_e8c30e567aac493e8943740f52383794","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":0,"cache_write":0,"cost_usd":0.0,"tokens_in":13998,"tokens_out":48,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14046}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"subagent_started":{"description":"echo_task","item_id":"codex-1-call_e8c30e567aac493e8943740f52383794","key":"uuid-0005","parent":null,"role":"subagent"}}
+{"event":{"item":{"content":{"input":{"agentsStates":{},"completedAtMs":null,"id":"call_91e51c55bc2247b3b7f268d389231718","model":null,"prompt":null,"reasoningEffort":null,"receiverThreadIds":[],"senderThreadId":"uuid-0001","startedAtMs":1798452368597,"status":"inProgress","tool":"wait","type":"collabAgentToolCall"},"kind":"tool","locations":[],"name":"wait","output":null,"title":"","tool_kind":"other"},"id":"codex-1-call_91e51c55bc2247b3b7f268d389231718","status":"running"},"type":"item_started"}}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'echo from-the-subagent'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":null,"title":"/bin/bash -lc 'echo from-the-subagent'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0006","status":"running"},"type":"item_started"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"item":{"content":{"input":{"command":"/bin/bash -lc 'echo from-the-subagent'","cwd":"/work"},"kind":"tool","locations":[],"name":"shell","output":"from-the-subagent\n","title":"/bin/bash -lc 'echo from-the-subagent'","tool_kind":"execute"},"id":"codex-1-exec-uuid-0006","status":"completed"},"type":"item_completed"},"key":"uuid-0005"}}
+{"event":{"cache_read":0,"cache_write":0,"cost_usd":0.0,"tokens_in":27762,"tokens_out":78,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0001","status":"running"},"type":"item_started"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"from-"},"item_id":"codex-1-msg-0001","type":"item_delta"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"the-s"},"item_id":"codex-1-msg-0001","type":"item_delta"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"ubage"},"item_id":"codex-1-msg-0001","type":"item_delta"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"delta":{"kind":"text","text":"nt"},"item_id":"codex-1-msg-0001","type":"item_delta"},"key":"uuid-0005"}}
+{"subagent_event":{"event":{"item":{"content":{"kind":"text","text":"from-the-subagent"},"id":"codex-1-msg-0001","status":"completed"},"type":"item_completed"},"key":"uuid-0005"}}
+{"event":{"cache_read":13707,"cache_write":0,"cost_usd":0.0,"tokens_in":41584,"tokens_out":86,"type":"usage"}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053913000,"used":0.0}]}
+{"subagent_ended":{"key":"uuid-0005","ok":true}}
+{"event":{"item":{"content":{"input":{"agentsStates":{},"completedAtMs":1798452371045,"id":"call_91e51c55bc2247b3b7f268d389231718","model":null,"prompt":null,"reasoningEffort":null,"receiverThreadIds":[],"senderThreadId":"uuid-0001","startedAtMs":1798452368597,"status":"completed","tool":"wait","type":"collabAgentToolCall"},"kind":"tool","locations":[],"name":"wait","output":null,"title":"","tool_kind":"other"},"id":"codex-1-call_91e51c55bc2247b3b7f268d389231718","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":27702,"cache_write":0,"cost_usd":0.0,"tokens_in":55652,"tokens_out":108,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14090}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"codex-1-msg-0002","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"from-"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"the-s"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ubage"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nt"},"item_id":"codex-1-msg-0002","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"from-the-subagent"},"id":"codex-1-msg-0002","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":41767,"cache_write":0,"cost_usd":0.0,"tokens_in":69807,"tokens_out":116,"type":"usage"}}
+{"event":{"categories":[],"details":[],"estimated":false,"max_tokens":258400,"type":"context_usage","used_tokens":14163}}
+{"limits":[{"name":"seven_day","refused":false,"resets_at":1799053914000,"used":0.0}]}
+"turn_ended"

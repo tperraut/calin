@@ -5,10 +5,14 @@
 //! per user message and turns the server's notifications into
 //! [`RunnerOutput`]s. Approval requests become permission requests. It does
 //! no I/O, so recorded transcripts replay through it unchanged. What is
-//! handled here was recorded from codex-cli 0.172.0 (see `fixtures/codex/`)
-//! or read from the schema that CLI prints, as each comment says.
+//! handled here was recorded from codex-cli 0.172.0 to 0.179.0 (see
+//! `fixtures/codex/`) or read from the schema that CLI prints, as each
+//! comment says.
 
-use std::collections::HashMap;
+mod background;
+mod tokens;
+
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use calin_proto::{
@@ -19,8 +23,12 @@ use serde_json::{Value, json};
 
 use crate::process::{Protocol, Reply};
 use crate::runner::{
-    DirGrant, LimitReached, PermissionAsk, Retry, RunnerOutput, StartParams, ToolAccess,
+    COMMAND_ROLE, DirGrant, LimitReached, PermissionAsk, Retry, RunnerOutput, StartParams,
+    SubagentStart, ToolAccess, event, event_of, one_line,
 };
+
+use background::Subagents;
+use tokens::TokenMeter;
 
 /// The name the orchestrator's tool server gets in the thread's config.
 pub(crate) const TOOL_SERVER: &str = "calin";
@@ -100,6 +108,8 @@ enum Call {
 struct Pending {
     rpc_id: Value,
     kind: Approval,
+    /// The thread that asks, when it is not the agent's own.
+    thread: Option<String>,
 }
 
 #[derive(Debug)]
@@ -110,6 +120,62 @@ enum Approval {
     Permissions(Value),
     /// A tool server asks the user something; Calin's own tools never do.
     Elicitation,
+}
+
+/// An item that started and did not complete.
+#[derive(Debug)]
+struct OpenItem {
+    codex_id: String,
+    item: Item,
+    thread: String,
+    /// The key of the subagent it belongs to; `None` for the lead's.
+    owner: Option<String>,
+    /// How many model answers ended since it started, its own included.
+    answers: u32,
+}
+
+/// A command left running in the background, reported as a subagent.
+#[derive(Debug)]
+struct LeftCommand {
+    codex_id: String,
+    key: String,
+    thread: String,
+}
+
+impl OpenItem {
+    /// The command line, for a shell call.
+    fn command(&self) -> Option<&str> {
+        match &self.item.content {
+            ItemContent::Tool {
+                tool_kind: ToolKind::Execute,
+                title,
+                ..
+            } => Some(title),
+            _ => None,
+        }
+    }
+}
+
+impl Pending {
+    /// The answer to the request. Codex has no way to pass a denial's
+    /// message on to the model.
+    fn answer(self, allow: bool) -> Value {
+        let result = match (self.kind, allow) {
+            (Approval::Command | Approval::FileChange, true) => json!({ "decision": "accept" }),
+            (Approval::Command | Approval::FileChange, false) => json!({ "decision": "decline" }),
+            (Approval::Permissions(asked), true) => {
+                json!({ "permissions": asked, "scope": "turn" })
+            }
+            (Approval::Permissions(_), false) => json!({ "permissions": {}, "scope": "turn" }),
+            (Approval::Elicitation, true) => {
+                json!({ "action": "accept", "content": {}, "_meta": null })
+            }
+            (Approval::Elicitation, false) => {
+                json!({ "action": "decline", "content": null, "_meta": null })
+            }
+        };
+        json!({ "id": self.rpc_id, "result": result })
+    }
 }
 
 /// Translates one app-server process's output. Create one per process.
@@ -129,8 +195,14 @@ pub(crate) struct Codex {
     prompt: Option<String>,
     /// An interrupt asked for before the turn had an id.
     interrupt_waiting: bool,
-    /// Items that started and did not complete, by Codex item id, oldest first.
-    open: Vec<(String, Item)>,
+    /// Oldest first.
+    open: Vec<OpenItem>,
+    /// Codex ids of items completed here before Codex said they were over.
+    cut: HashSet<String>,
+    /// Oldest first.
+    commands: Vec<LeftCommand>,
+    subagents: Subagents,
+    tokens: TokenMeter,
     /// Files each file-change item touches, for its permission request.
     patches: HashMap<String, Vec<PathBuf>>,
     pending: HashMap<String, Pending>,
@@ -156,6 +228,10 @@ impl Codex {
             prompt: None,
             interrupt_waiting: false,
             open: Vec::new(),
+            cut: HashSet::new(),
+            commands: Vec::new(),
+            subagents: Subagents::default(),
+            tokens: TokenMeter::default(),
             patches: HashMap::new(),
             pending: HashMap::new(),
             turn_error: None,
@@ -314,6 +390,7 @@ impl Codex {
     fn turn_named(&mut self, turn: &Value) {
         if let Some(id) = turn["id"].as_str() {
             self.turn = Some(id.to_owned());
+            self.tokens.turn_started(id);
         }
     }
 
@@ -326,12 +403,16 @@ impl Codex {
         }
     }
 
-    fn notification(&mut self, method: &str, params: &Value, out: &mut Vec<RunnerOutput>) {
+    fn notification(&mut self, method: &str, params: &Value, reply: &mut Reply) {
+        let out = &mut reply.outputs;
         if self.foreign(params) {
-            return;
+            return self.subagent_notification(method, params, out);
         }
-        if let Some(make) = delta_kind(method) {
-            return self.delta(params, make, out);
+        if method == "thread/tokenUsage/updated" {
+            self.answered_once_more(&None, out);
+            out.push(event(self.tokens.reading(params)));
+            out.extend(context_usage(params));
+            return;
         }
         if let Some(reported) = report(method, params) {
             self.remember_windows(&reported);
@@ -341,11 +422,180 @@ impl Codex {
             "item/completed" if params["item"]["type"] == "contextCompaction" => {
                 out.push(RunnerOutput::observed_compaction());
             }
-            "item/started" => self.item_started(&params["item"], out),
-            "item/completed" => self.item_completed(&params["item"], out),
-            "item/reasoning/summaryPartAdded" => self.part_added(params, out),
+            "turn/completed" => {
+                reply.writes.extend(self.decline_subagents());
+                self.turn_completed(&params["turn"], out);
+            }
+            _ if self.item_event(method, params, &None, out) => {}
             _ => self.turn_event(method, params, out),
         }
+    }
+
+    /// What another thread says. A thread that runs no known subagent is
+    /// heard only on what it spends and on the commands it left running.
+    fn subagent_notification(&mut self, method: &str, params: &Value, out: &mut Vec<RunnerOutput>) {
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        let owner = self.subagents.key_of(thread).map(str::to_owned);
+        match method {
+            "turn/started" => {
+                if let Some(turn) = params["turn"]["id"].as_str() {
+                    self.tokens.turn_started(turn);
+                    self.subagents.turn_started(thread, turn, out);
+                }
+            }
+            "turn/completed" => self.subagent_over(thread, &params["turn"], out),
+            "thread/closed" => self.thread_gone(thread, out),
+            "thread/status/changed" if params["status"]["type"] == "notLoaded" => {
+                self.thread_gone(thread, out);
+            }
+            "thread/tokenUsage/updated" => {
+                if owner.is_some() {
+                    self.answered_once_more(&owner, out);
+                }
+                out.push(event(self.tokens.reading(params)));
+            }
+            _ if owner.is_some() => {
+                self.item_event(method, params, &owner, out);
+            }
+            "item/completed" => {
+                self.late_completion(&params["item"], out);
+            }
+            _ => {}
+        }
+    }
+
+    /// An item of the lead or of the subagent `owner` starts, grows or
+    /// completes. False when the notification is about something else.
+    fn item_event(
+        &mut self,
+        method: &str,
+        params: &Value,
+        owner: &Option<String>,
+        out: &mut Vec<RunnerOutput>,
+    ) -> bool {
+        if let Some(make) = delta_kind(method) {
+            self.delta(params, make, out);
+            return true;
+        }
+        match method {
+            "item/started" => self.item_started(params, owner, out),
+            "item/completed" => self.item_completed(&params["item"], owner, out),
+            "item/reasoning/summaryPartAdded" => self.part_added(params, out),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The model of `owner` finished an answer. The answer a command was
+    /// called in is the first to finish after it started; a second one means
+    /// the call returned and left the command running.
+    fn answered_once_more(&mut self, owner: &Option<String>, out: &mut Vec<RunnerOutput>) {
+        for open in self.open.iter_mut().filter(|open| open.owner == *owner) {
+            open.answers += 1;
+        }
+        self.leave_running(owner, 2, out);
+    }
+
+    /// Reports the open commands of `owner` that saw at least `answers`
+    /// model answers end as left running in the background.
+    fn leave_running(&mut self, owner: &Option<String>, answers: u32, out: &mut Vec<RunnerOutput>) {
+        let open = std::mem::take(&mut self.open);
+        for item in &open {
+            if item.owner == *owner && item.answers >= answers {
+                self.leave(item, out);
+            }
+        }
+        self.open = open;
+    }
+
+    /// Reports `open` as left running, once, when it is a command.
+    fn leave(&mut self, open: &OpenItem, out: &mut Vec<RunnerOutput>) {
+        let Some(command) = open.command() else {
+            return;
+        };
+        if self.has_left(&open.codex_id) {
+            return;
+        }
+        self.commands.push(LeftCommand {
+            codex_id: open.codex_id.clone(),
+            key: open.item.id.clone(),
+            thread: open.thread.clone(),
+        });
+        out.push(RunnerOutput::SubagentStarted(SubagentStart {
+            key: open.item.id.clone(),
+            parent: None,
+            role: COMMAND_ROLE.to_owned(),
+            description: one_line(command),
+            item_id: Some(open.item.id.clone()),
+        }));
+    }
+
+    /// Ends the command left running that `item` is about, if it is one.
+    /// True when the item itself was completed here before.
+    fn late_completion(&mut self, item: &Value, out: &mut Vec<RunnerOutput>) -> bool {
+        let Some(codex_id) = item["id"].as_str() else {
+            return false;
+        };
+        if let Some(index) = self
+            .commands
+            .iter()
+            .position(|command| command.codex_id == codex_id)
+        {
+            out.push(RunnerOutput::SubagentEnded {
+                key: self.commands.remove(index).key,
+                ok: item_status(item) == ItemStatus::Completed,
+            });
+        }
+        self.cut.remove(codex_id)
+    }
+
+    fn has_left(&self, codex_id: &str) -> bool {
+        self.commands
+            .iter()
+            .any(|command| command.codex_id == codex_id)
+    }
+
+    /// Nothing more comes from a subagent's thread.
+    fn thread_gone(&mut self, thread: &str, out: &mut Vec<RunnerOutput>) {
+        self.subagent_over(thread, &Value::Null, out);
+        let gone = self
+            .commands
+            .extract_if(.., |command| command.thread == thread);
+        out.extend(gone.map(|command| RunnerOutput::SubagentEnded {
+            key: command.key,
+            ok: false,
+        }));
+    }
+
+    /// The turn a subagent ran is over.
+    fn subagent_over(&mut self, thread: &str, turn: &Value, out: &mut Vec<RunnerOutput>) {
+        self.pending
+            .retain(|_, pending| pending.thread.as_deref() != Some(thread));
+        let Some(key) = self.subagents.turn_over(thread) else {
+            return;
+        };
+        let ok = turn["status"] == "completed";
+        let owner = Some(key.clone());
+        self.close_turn(&owner, ok, out);
+        if let Some(message) = error_text(&turn["error"]) {
+            out.push(event_of(&owner, EventBody::Error { message }));
+        }
+        out.push(RunnerOutput::SubagentEnded { key, ok });
+    }
+
+    /// Answers the requests subagents wait on when the turn ends, which
+    /// voids them: a subagent that never got an answer would wait forever.
+    fn decline_subagents(&mut self) -> Vec<Value> {
+        let mut waiting: Vec<_> = self
+            .pending
+            .drain()
+            .filter(|(_, pending)| pending.thread.is_some())
+            .collect();
+        waiting.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        waiting
+            .into_iter()
+            .map(|(_, pending)| pending.answer(false))
+            .collect()
     }
 
     /// A turn started, failed with an error, or completed.
@@ -370,7 +620,6 @@ impl Codex {
                     self.turn_error = Some(error.clone());
                 }
             }
-            "turn/completed" => self.turn_completed(&params["turn"], out),
             _ => {}
         }
     }
@@ -386,10 +635,21 @@ impl Codex {
         }
     }
 
-    fn item_started(&mut self, item: &Value, out: &mut Vec<RunnerOutput>) {
+    fn item_started(
+        &mut self,
+        params: &Value,
+        owner: &Option<String>,
+        out: &mut Vec<RunnerOutput>,
+    ) {
+        let item = &params["item"];
         let Some(codex_id) = item["id"].as_str() else {
             return;
         };
+        // Only a new answer of the model says something: the calls of the
+        // answer before it have returned.
+        if matches!(item["type"].as_str(), Some("agentMessage" | "reasoning")) {
+            self.leave_running(owner, 1, out);
+        }
         let Some(content) = self.content(item) else {
             return;
         };
@@ -401,41 +661,68 @@ impl Codex {
             status: ItemStatus::Running,
             content,
         };
-        out.push(event(EventBody::ItemStarted {
-            item: started.clone(),
-        }));
-        self.open.push((codex_id.to_owned(), started));
+        out.push(event_of(
+            owner,
+            EventBody::ItemStarted {
+                item: started.clone(),
+            },
+        ));
+        self.subagents
+            .assigned(item, owner.as_deref(), &started.id, out);
+        self.open.push(OpenItem {
+            codex_id: codex_id.to_owned(),
+            item: started,
+            thread: str_of(params, "threadId"),
+            owner: owner.clone(),
+            answers: 0,
+        });
     }
 
-    fn item_completed(&mut self, item: &Value, out: &mut Vec<RunnerOutput>) {
+    fn item_completed(
+        &mut self,
+        item: &Value,
+        owner: &Option<String>,
+        out: &mut Vec<RunnerOutput>,
+    ) {
+        if self.late_completion(item, out) {
+            return;
+        }
         let Some(codex_id) = item["id"].as_str() else {
             return;
         };
         let Some(content) = self.content(item) else {
             return;
         };
-        let started = match self.open.iter().position(|(id, _)| id == codex_id) {
-            Some(index) => Some(self.open.remove(index).1),
-            None => None,
-        };
+        let started = self.open.iter().position(|open| open.codex_id == codex_id);
         let id = self.item_id(codex_id);
+        let owner = match started {
+            Some(index) => self.open.remove(index).owner,
+            None => owner.clone(),
+        };
         if started.is_none() {
             // Some items only ever complete; they still get their start.
-            out.push(event(EventBody::ItemStarted {
+            out.push(event_of(
+                &owner,
+                EventBody::ItemStarted {
+                    item: Item {
+                        id: id.clone(),
+                        status: ItemStatus::Running,
+                        content: content.clone(),
+                    },
+                },
+            ));
+        }
+        out.push(event_of(
+            &owner,
+            EventBody::ItemCompleted {
                 item: Item {
                     id: id.clone(),
-                    status: ItemStatus::Running,
-                    content: content.clone(),
+                    status: item_status(item),
+                    content,
                 },
-            }));
-        }
-        out.push(event(EventBody::ItemCompleted {
-            item: Item {
-                id,
-                status: item_status(item),
-                content,
             },
-        }));
+        ));
+        self.subagents.assigned(item, owner.as_deref(), &id, out);
     }
 
     fn delta(
@@ -448,13 +735,19 @@ impl Codex {
         else {
             return;
         };
-        if text.is_empty() || !self.open.iter().any(|(id, _)| id == codex_id) {
+        let Some(open) = self.open.iter().find(|open| open.codex_id == codex_id) else {
+            return;
+        };
+        if text.is_empty() {
             return;
         }
-        out.push(event(EventBody::ItemDelta {
-            item_id: self.item_id(codex_id),
-            delta: make(text.to_owned()),
-        }));
+        out.push(event_of(
+            &open.owner,
+            EventBody::ItemDelta {
+                item_id: open.item.id.clone(),
+                delta: make(text.to_owned()),
+            },
+        ));
     }
 
     /// What an item shows, or `None` for items the transcript leaves out:
@@ -472,8 +765,7 @@ impl Codex {
     }
 
     fn turn_completed(&mut self, turn: &Value, out: &mut Vec<RunnerOutput>) {
-        self.close_open(out);
-        self.pending.clear();
+        self.close_turn(&None, turn["status"] == "completed", out);
         self.turn = None;
         self.interrupt_waiting = false;
         let earlier = self.turn_error.take().unwrap_or_default();
@@ -516,12 +808,44 @@ impl Codex {
         }
     }
 
-    /// Completes every open item: a tool call cut short failed, text keeps
-    /// what was written.
-    fn close_open(&mut self, out: &mut Vec<RunnerOutput>) {
-        for (_, mut item) in self.open.drain(..) {
+    /// Completes what `owner` has open as its turn ends: a tool call cut
+    /// short failed, text keeps what was written. A command still open runs
+    /// on in the background, after an interrupt too (recorded in
+    /// `interrupt-command`); its call returned unless the turn was cut.
+    fn close_turn(&mut self, owner: &Option<String>, finished: bool, out: &mut Vec<RunnerOutput>) {
+        let (own, others): (Vec<OpenItem>, Vec<OpenItem>) = std::mem::take(&mut self.open)
+            .into_iter()
+            .partition(|open| open.owner == *owner);
+        self.open = others;
+        for open in own {
+            let returned = open.command().is_some() && (finished || self.has_left(&open.codex_id));
+            self.leave(&open, out);
+            let mut item = open.item;
+            item.status = if returned {
+                ItemStatus::Completed
+            } else {
+                crate::runner::cut_status(&item.content)
+            };
+            self.cut.insert(open.codex_id);
+            out.push(event_of(owner, EventBody::ItemCompleted { item }));
+        }
+    }
+
+    /// The process is gone and everything it ran with it.
+    fn close_everything(&mut self, out: &mut Vec<RunnerOutput>) {
+        for command in self.commands.drain(..) {
+            out.push(RunnerOutput::SubagentEnded {
+                key: command.key,
+                ok: false,
+            });
+        }
+        for open in self.open.drain(..) {
+            let mut item = open.item;
             item.status = crate::runner::cut_status(&item.content);
-            out.push(event(EventBody::ItemCompleted { item }));
+            out.push(event_of(&open.owner, EventBody::ItemCompleted { item }));
+        }
+        for key in self.subagents.all_over() {
+            out.push(RunnerOutput::SubagentEnded { key, ok: false });
         }
     }
 
@@ -567,13 +891,25 @@ impl Codex {
             item_id: params["itemId"].as_str().map(|id| self.item_id(id)),
             ..request
         };
-        self.pending.insert(request_id, Pending { rpc_id, kind });
+        let thread = self.foreign(params).then(|| str_of(params, "threadId"));
+        let subagent = thread
+            .as_deref()
+            .and_then(|thread| self.subagents.key_of(thread))
+            .map(str::to_owned);
+        self.pending.insert(
+            request_id,
+            Pending {
+                rpc_id,
+                kind,
+                thread,
+            },
+        );
         reply
             .outputs
             .push(RunnerOutput::PermissionRequest(PermissionAsk {
                 request,
                 access,
-                subagent: None,
+                subagent,
             }));
     }
 
@@ -621,7 +957,7 @@ impl Protocol for Codex {
             (Some(_), Some(_)) => self.server_request(&message, &mut reply),
             (Some(_), None) => self.response(&message, &mut reply),
             (None, Some(method)) => {
-                self.notification(method, &message["params"], &mut reply.outputs);
+                self.notification(method, &message["params"], &mut reply);
             }
             (None, None) => {}
         }
@@ -666,22 +1002,7 @@ impl Protocol for Codex {
             self.granted
                 .extend(grants.iter().filter(|g| g.write).map(|g| g.dir.clone()));
         }
-        // Codex has no way to pass a denial's message on to the model.
-        let result = match (pending.kind, allow) {
-            (Approval::Command | Approval::FileChange, true) => json!({ "decision": "accept" }),
-            (Approval::Command | Approval::FileChange, false) => json!({ "decision": "decline" }),
-            (Approval::Permissions(asked), true) => {
-                json!({ "permissions": asked, "scope": "turn" })
-            }
-            (Approval::Permissions(_), false) => json!({ "permissions": {}, "scope": "turn" }),
-            (Approval::Elicitation, true) => {
-                json!({ "action": "accept", "content": {}, "_meta": null })
-            }
-            (Approval::Elicitation, false) => {
-                json!({ "action": "decline", "content": null, "_meta": null })
-            }
-        };
-        Some(json!({ "id": pending.rpc_id, "result": result }))
+        Some(pending.answer(allow))
     }
 
     fn interrupt(&mut self) -> Vec<Value> {
@@ -690,7 +1011,7 @@ impl Protocol for Codex {
 
     fn finish(&mut self) -> Vec<RunnerOutput> {
         let mut out = Vec::new();
-        self.close_open(&mut out);
+        self.close_everything(&mut out);
         self.pending.clear();
         out
     }
@@ -738,8 +1059,22 @@ fn delta_kind(method: &str) -> Option<fn(String) -> ItemDelta> {
     })
 }
 
-/// What a notification about the whole agent reports: its plan, its tokens,
-/// the plan's limits. `None` for any other notification.
+/// How full the context is. The newest model call carried the whole
+/// conversation, so its size is the context's. Codex names no parts of it:
+/// no categories.
+fn context_usage(params: &Value) -> Option<RunnerOutput> {
+    let usage = &params["tokenUsage"];
+    Some(event(EventBody::ContextUsage {
+        used_tokens: usage["last"]["totalTokens"].as_u64()?,
+        max_tokens: usage["modelContextWindow"].as_u64()?,
+        categories: Vec::new(),
+        details: Vec::new(),
+        estimated: false,
+    }))
+}
+
+/// What a notification about the whole agent reports: its plan or the
+/// plan's limits. `None` for any other notification.
 fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
     match method {
         "turn/plan/updated" => {
@@ -748,33 +1083,6 @@ fn report(method: &str, params: &Value) -> Option<Vec<RunnerOutput>> {
                 .map(|steps| steps.iter().filter_map(plan_entry).collect())
                 .unwrap_or_default();
             Some(vec![event(EventBody::PlanUpdated { entries })])
-        }
-        "thread/tokenUsage/updated" => {
-            let total = &params["tokenUsage"]["total"];
-            let mut reports = vec![event(EventBody::Usage {
-                // A ChatGPT plan has no price per call; Codex reports none.
-                cost_usd: 0.0,
-                cache_read: total["cachedInputTokens"].as_u64(),
-                cache_write: total["cacheWriteInputTokens"].as_u64(),
-                tokens_in: total["inputTokens"].as_u64().unwrap_or(0),
-                tokens_out: total["outputTokens"].as_u64().unwrap_or(0),
-            })];
-            // The newest model call carried the whole conversation, so its size is the
-            // context's. Codex names no parts of it: no categories.
-            let usage = &params["tokenUsage"];
-            if let (Some(used), Some(max)) = (
-                usage["last"]["totalTokens"].as_u64(),
-                usage["modelContextWindow"].as_u64(),
-            ) {
-                reports.push(event(EventBody::ContextUsage {
-                    used_tokens: used,
-                    max_tokens: max,
-                    categories: Vec::new(),
-                    details: Vec::new(),
-                    estimated: false,
-                }));
-            }
-            Some(reports)
         }
         "account/rateLimits/updated" => {
             let windows = limit_windows(&params["rateLimits"]);
@@ -836,10 +1144,26 @@ fn tool_content(kind: &str, cwd: &Path, item: &Value) -> Option<ItemContent> {
             None,
             Vec::new(),
         ),
-        "collabAgentToolCall" => tool(
+        "collabAgentToolCall" if background::gives_task(item) => tool(
             "spawn_agent",
             ToolKind::Task,
             str_of(item, "prompt"),
+            item.clone(),
+            None,
+            Vec::new(),
+        ),
+        "collabAgentToolCall" => tool(
+            item["tool"].as_str().unwrap_or("agent"),
+            ToolKind::Other,
+            str_of(item, "prompt"),
+            item.clone(),
+            None,
+            Vec::new(),
+        ),
+        "subAgentActivity" if background::gives_task(item) => tool(
+            "spawn_agent",
+            ToolKind::Task,
+            background::description(item),
             item.clone(),
             None,
             Vec::new(),
@@ -1117,10 +1441,6 @@ fn rpc_text(id: &Value) -> String {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     }
-}
-
-fn event(body: EventBody) -> RunnerOutput {
-    RunnerOutput::Event(body)
 }
 
 #[cfg(test)]
