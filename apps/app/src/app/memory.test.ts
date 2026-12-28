@@ -59,6 +59,19 @@ describe("the use of the machine as text", () => {
     expect(memoryTip({ ...use, children_count: 1 })).toContain("1 process.");
   });
 
+  it("shows Calin's memory alone for an older server, whose answer has no machine fields", () => {
+    const old = JSON.parse(
+      `{"server_bytes":${142 * MB},"children_bytes":${158 * MB},"children_count":2}`,
+    ) as SystemMemory;
+    expect(cpuText(old)).toBeUndefined();
+    expect(memoryPercent(old)).toBeUndefined();
+    expect(memoryText(old, false)).toBe("300 MB");
+    expect(memoryTip(old)).toBe(
+      "Memory used by Calin and everything it started: 300 MB. " +
+        "Of it, the server: 142 MB; agents, terminals and git: 158 MB, 2 processes.",
+    );
+  });
+
   it("leaves out what the server could not read", () => {
     expect(
       memoryTip({
