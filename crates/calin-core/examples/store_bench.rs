@@ -11,13 +11,15 @@ use tokio::task::JoinSet;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 const HELP: &str = r#"Use an existing throwaway DIR only. Never use a server home.
-All times are wall-clock nanoseconds. Store only, no subscribers during append.
+Times are nanoseconds. CPU times are process-wide user + system deltas from
+getrusage(RUSAGE_SELF), sampled just outside each wall-clock interval. Store
+only, no subscribers during append.
 
 store_bench rebuild --home DIR
   Remove calin.db and SQLite sidecars before timing Store::open through index
   catch-up. Sample process peak RSS (Linux VmHWM in KiB) immediately at return.
   Exclude validation, store close and final WAL checkpoint. Peak is null
-  outside Linux.
+  outside Linux. Reports rebuild_ns and rebuild_cpu_ns.
 store_bench append --home DIR --count N
   One open store. Create one new mock session and append N times, then create
   ten new sessions and append N times per session concurrently, one outstanding
@@ -25,11 +27,48 @@ store_bench append --home DIR --count N
   log write and index commit. Prepare each UserMessage ("store bench", no
   attachments, agent or parent) before timing. Pool samples per phase. Median
   averages the two middle ranks for even counts. P99 uses rank ceil(0.99*n).
+  In each of one and ten, median_ns and p99_ns are per-call wall latencies.
+  wall_ns and cpu_ns cover the whole phase from launching writers through
+  collecting all samples, excluding session creation and sorting.
   Leaves 11 sessions in DIR. Restore the input before repeating.
 store_bench read --home DIR
   After opening the store, time one Store::sessions call. Select the largest
   events.ndjson by bytes (greatest session ID on ties) outside the timer.
-  Time one Store::subscribe(id, 0) through the fully decoded backlog."#;
+  Time one Store::subscribe(id, 0) through the fully decoded backlog.
+  Reports list_ns, list_cpu_ns, replay_ns and replay_cpu_ns."#;
+
+#[cfg(unix)]
+fn process_cpu_ns() -> Result<i64> {
+    use nix::sys::resource::{UsageWho, getrusage};
+    use nix::sys::time::TimeValLike;
+
+    let usage = getrusage(UsageWho::RUSAGE_SELF)?;
+    Ok(usage.user_time().num_nanoseconds() + usage.system_time().num_nanoseconds())
+}
+
+#[cfg(not(unix))]
+fn process_cpu_ns() -> Result<i64> {
+    Err("store_bench requires getrusage on Unix".into())
+}
+
+struct Timer {
+    cpu_ns: i64,
+    wall: Instant,
+}
+
+impl Timer {
+    fn start() -> Result<Self> {
+        Ok(Self {
+            cpu_ns: process_cpu_ns()?,
+            wall: Instant::now(),
+        })
+    }
+
+    fn elapsed(self) -> Result<(u128, i64)> {
+        let wall_ns = self.wall.elapsed().as_nanos();
+        Ok((wall_ns, process_cpu_ns()? - self.cpu_ns))
+    }
+}
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
@@ -110,16 +149,19 @@ fn peak_kib() -> Result<Option<u64>> {
 
 async fn rebuild(home: Home) -> Result<Value> {
     remove_index(&home)?;
-    let start = Instant::now();
+    let start = Timer::start()?;
     let store = Store::open(home).await?;
-    let elapsed = start.elapsed().as_nanos();
+    let (elapsed, cpu) = start.elapsed()?;
     let peak = peak_kib()?;
     let sessions = store.sessions().await?;
     let home = store.home().clone();
     store.close().await;
     let count = sessions.len();
     let events = tokio::task::spawn_blocking(move || verify(&home, &sessions)).await??;
-    Ok(json!({"rebuild_ns": elapsed, "peak_kib": peak, "sessions": count, "events": events}))
+    Ok(
+        json!({"rebuild_ns": elapsed, "rebuild_cpu_ns": cpu, "peak_kib": peak,
+              "sessions": count, "events": events}),
+    )
 }
 
 fn verify(home: &Home, sessions: &[calin_proto::Session]) -> Result<u64> {
@@ -143,24 +185,25 @@ fn verify(home: &Home, sessions: &[calin_proto::Session]) -> Result<u64> {
 }
 
 async fn read(store: &Store) -> Result<Value> {
-    let start = Instant::now();
+    let start = Timer::start()?;
     let sessions = store.sessions().await?;
-    let list = start.elapsed().as_nanos();
+    let (list, list_cpu) = start.elapsed()?;
     let mut logs = Vec::new();
     for session in &sessions {
         let bytes = fs::metadata(store.home().log_path(&session.id))?.len();
         logs.push((bytes, &session.id, session.head_seq));
     }
     let (bytes, id, expected) = logs.into_iter().max().ok_or("no sessions")?;
-    let start = Instant::now();
+    let start = Timer::start()?;
     let replay = store.subscribe(id, 0).await?;
-    let elapsed = start.elapsed().as_nanos();
+    let (elapsed, replay_cpu) = start.elapsed()?;
     let events = replay.backlog.len();
     if events as u64 != expected {
         return Err("incomplete replay".into());
     }
     Ok(
-        json!({"list_ns": list, "replay_ns": elapsed, "sessions": sessions.len(),
+        json!({"list_ns": list, "list_cpu_ns": list_cpu, "replay_ns": elapsed,
+              "replay_cpu_ns": replay_cpu, "sessions": sessions.len(),
               "log_bytes": bytes, "events": events}),
     )
 }
@@ -203,6 +246,7 @@ async fn append(store: &Store, writers: usize, count: usize) -> Result<Value> {
         ids.push(store.create_session(session()).await?.id);
     }
     let mut jobs = JoinSet::new();
+    let phase = Timer::start()?;
     for id in ids {
         let store = store.clone();
         jobs.spawn(async move {
@@ -223,7 +267,11 @@ async fn append(store: &Store, writers: usize, count: usize) -> Result<Value> {
     while let Some(job) = jobs.join_next().await {
         times.extend(job??);
     }
-    Ok(latency(times))
+    let (wall, cpu) = phase.elapsed()?;
+    let mut stats = latency(times);
+    stats["wall_ns"] = json!(wall);
+    stats["cpu_ns"] = json!(cpu);
+    Ok(stats)
 }
 
 fn latency(mut times: Vec<u128>) -> Value {
@@ -254,6 +302,8 @@ mod tests {
         let store = Store::open(home.clone()).await.unwrap();
         let stats = append(&store, 10, 4).await.unwrap();
         assert_eq!(stats["samples"], 40);
+        assert!(stats["wall_ns"].as_u64().unwrap() > 0);
+        assert!(stats["cpu_ns"].as_u64().unwrap() > 0);
         let sessions = store.sessions().await.unwrap();
         assert_eq!(sessions.len(), 10);
         assert!(sessions.iter().all(|s| s.head_seq == 4));
@@ -263,10 +313,13 @@ mod tests {
         let rebuilt = rebuild(home.clone()).await.unwrap();
         assert_eq!(rebuilt["events"], 41);
         assert_eq!(rebuilt["sessions"], 10);
+        assert!(rebuilt["rebuild_cpu_ns"].as_u64().unwrap() > 0);
         let store = Store::open(home).await.unwrap();
         let stats = read(&store).await.unwrap();
         assert_eq!(stats["events"], 5);
         assert_eq!(stats["sessions"], 10);
+        assert!(stats["list_cpu_ns"].as_u64().unwrap() > 0);
+        assert!(stats["replay_cpu_ns"].as_u64().unwrap() > 0);
         store.close().await;
     }
 

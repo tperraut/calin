@@ -3,6 +3,8 @@
 Pass a frozen, private copy of sessions/*/{session.json,events.ndjson}. Each
 side gets a fresh temporary home beside the snapshot. One warm-up pair precedes
 the measured Rust/Go pairs. The default inherits the caller's CPU affinity.
+CPU spreads show process user + system time. Append wall_ns and cpu_ns are
+phase totals, while median_ns and p99_ns are per-call wall latencies.
 """
 
 import argparse
@@ -62,18 +64,22 @@ def measure(command, home, count, expected):
     append = run("append", "--count", str(count))
     values = {
         "rebuild_ns": rebuild["rebuild_ns"],
+        "rebuild_cpu_ns": rebuild["rebuild_cpu_ns"],
         "peak_kib": rebuild["peak_kib"],
         "list_ns": read["list_ns"],
+        "list_cpu_ns": read["list_cpu_ns"],
         "replay_ns": read["replay_ns"],
+        "replay_cpu_ns": read["replay_cpu_ns"],
     }
     for phase, writers in (("one", 1), ("ten", 10)):
         check(append[phase], samples=writers * count)
-        for stat in ("median_ns", "p99_ns"):
+        for stat in ("median_ns", "p99_ns", "wall_ns", "cpu_ns"):
             values[f"{phase}_{stat}"] = append[phase][stat]
     for key, value in values.items():
         if value is None and key == "peak_kib":
             continue
-        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or value < 0 or (value == 0 and not key.endswith("_cpu_ns"))):
             raise ValueError(f"invalid {key} in benchmark result")
     return values
 
