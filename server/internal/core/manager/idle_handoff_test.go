@@ -566,4 +566,5 @@ func TestASubagentAtWorkInTheBackgroundKeepsTheLeadsConversationOpen(t *testing.
 	f.send(id, "stay")
 	old.wantInput(t, agents.UserMessage("stay"))
 	f.wantNoStart()
+	equal(t, len(f.idleReturns(id)), 0)
 }

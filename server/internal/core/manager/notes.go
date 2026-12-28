@@ -22,7 +22,7 @@ type NoteState int
 const (
 	// NoteDelivered is a note the other agent gets as its next input.
 	NoteDelivered NoteState = iota
-	// NoteUnread is a note to a session that is over: recorded, and read if the user goes on with it.
+	// NoteUnread is a note to a session that is over: recorded, and nobody will act on it.
 	NoteUnread
 	// NoteShown is a note for the user.
 	NoteShown
