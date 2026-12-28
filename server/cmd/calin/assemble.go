@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +26,7 @@ func run(ctx context.Context, cfg config, stdout io.Writer) error {
 	if err != nil {
 		return caused{"cannot open the data directory " + cfg.home.Root(), err}
 	}
+	collectOften()
 	err = serveData(ctx, cfg, registry, data, stdout)
 	if closed := data.Close(); closed != nil {
 		if err == nil {
@@ -35,6 +38,14 @@ func run(ctx context.Context, cfg config, stdout io.Writer) error {
 		slog.Info("server stopped")
 	}
 	return err
+}
+
+// collectOften keeps the server's memory near Rust's under load (Go server spec, section 5). Not
+// before the index is caught up, which it would slow down by a quarter.
+func collectOften() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(50)
+	}
 }
 
 func serveData(ctx context.Context, cfg config, registry *agents.Registry, data *store.Store, stdout io.Writer) error {
