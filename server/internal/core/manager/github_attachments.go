@@ -67,6 +67,9 @@ func (m *Manager) download(id git.AttachmentID) *download {
 		case all.slots <- struct{}{}:
 			defer func() { <-all.slots }()
 		}
+		if m.budget.paused() {
+			return
+		}
 		if data, ok := m.github.Attachment(ctx, id); ok {
 			d.data = data
 			d.kind = imageType(data)

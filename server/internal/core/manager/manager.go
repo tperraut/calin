@@ -47,6 +47,8 @@ type Manager struct {
 	retrying     retrying
 	endpoint     toolEndpoint
 	githubStatus githubStatus
+	budget       githubBudget
+	opened       openedChecks
 	downloads    downloads
 	githubSlots  chan struct{}
 	// worktreeSlots holds one value per read of a session's worktrees.
@@ -101,12 +103,19 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 	m.workflows.Reload(inEffect.HomeRepo)
 	// Uploads left from before a restart never wait for the next upload to be swept.
 	m.attachments.Sweep(time.Now())
+	if err := m.recoverOpened(ctx); err != nil {
+		m.Shutdown()
+		return nil, err
+	}
 	if err := m.recover(ctx); err != nil {
 		m.Shutdown()
 		return nil, err
 	}
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
+	if !m.registry.DryRun() {
+		m.background.start(m.watchGitHub)
+	}
 	slog.Warn("some features are not ported to the Go server yet", "missing", unported)
 	return m, nil
 }

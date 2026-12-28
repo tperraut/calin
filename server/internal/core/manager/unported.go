@@ -6,7 +6,6 @@ var unported = []string{
 	"workflow runs",
 	"automations",
 	"shipping and pull requests",
-	"links to GitHub work",
 	"the work watcher",
 	"clean-up of merged work",
 	"freeing build folders",

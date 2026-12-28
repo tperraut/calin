@@ -178,14 +178,25 @@ func (m *Manager) openPullRequests(ctx context.Context, repoID string) ([]git.Pu
 	if err != nil {
 		return nil, err
 	}
+
+	var items []git.PullRequestItem
 	if m.registry.DryRun() {
-		return samplePullRequests(repo.Name), nil
+		items = samplePullRequests(repo.Name)
+	} else {
+		if err := m.checkGitHub(ctx, repo); err != nil {
+			return nil, err
+		}
+		items, err = m.github.ListOpenPullRequests(ctx, repo.Path, triggerWindow)
+		if err != nil {
+			return nil, fromGitHub(err)
+		}
 	}
-	if err := m.checkGitHub(ctx, repo); err != nil {
-		return nil, err
+	for _, p := range items {
+		if p.Branch != nil {
+			m.linkSeen(ctx, seenPullRequest{repo.ID, p.Number, p.URL, p.Title, *p.Branch})
+		}
 	}
-	items, err := m.github.ListOpenPullRequests(ctx, repo.Path, triggerWindow)
-	return items, fromGitHub(err)
+	return items, nil
 }
 
 func (m *Manager) pullRequestItem(ctx context.Context, repoID string, number uint32) (*git.PullRequestItem, error) {
