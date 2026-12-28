@@ -35,17 +35,41 @@ func Unmarshal[T any](data []byte) (T, error) {
 	var v T
 	d := newDecoder(data)
 	defer d.release()
-	if into, ok := any(&v).(decodable); ok {
-		into.decode(d)
-	} else if !decodeUnion(&v, d) {
-		panic(fmt.Sprintf("proto: %T is not a wire type", v))
-	}
+	readAny(&v, d)
 	d.end()
 	if d.err != nil {
 		var zero T
 		return zero, d.err
 	}
 	return v, nil
+}
+
+// MarshalList returns the JSON array of items.
+func MarshalList[T Message](items []T) ([]byte, error) {
+	e := encoder{}
+	writeList(&items, &e, func(item *T, e *encoder) { (*item).encode(e) })
+	return e.buf, e.err
+}
+
+// UnmarshalList reads a JSON array of the wire type T, a union included.
+func UnmarshalList[T any](data []byte) ([]T, error) {
+	var items []T
+	d := newDecoder(data)
+	defer d.release()
+	readList(&items, d, readAny)
+	d.end()
+	if d.err != nil {
+		return nil, d.err
+	}
+	return items, nil
+}
+
+func readAny[T any](v *T, d *decoder) {
+	if into, ok := any(v).(decodable); ok {
+		into.decode(d)
+	} else if !decodeUnion(v, d) {
+		panic(fmt.Sprintf("proto: %T is not a wire type", v))
+	}
 }
 
 func marshalTo(enc *jsontext.Encoder, m Message) error {

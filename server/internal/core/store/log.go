@@ -1,0 +1,110 @@
+package store
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"calin/internal/core"
+	"calin/internal/proto"
+)
+
+const readBuffer = 64 << 10
+
+func openForAppend(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		return nil, core.Storage(err)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o666)
+	return file, core.Storage(err)
+}
+
+// logSize is the length of the log in bytes; a log that does not exist is empty.
+func logSize(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, core.Storage(err)
+	}
+	return info.Size(), nil
+}
+
+type lineReader struct {
+	buffered *bufio.Reader
+	long     []byte
+}
+
+func newLineReader(r io.Reader) *lineReader {
+	return &lineReader{buffered: bufio.NewReaderSize(r, readBuffer)}
+}
+
+// next returns the next line, without its newline and valid until the following call, and whether
+// a newline ended it. The error is io.EOF once nothing is left.
+func (r *lineReader) next() (line []byte, whole bool, err error) {
+	line, err = r.buffered.ReadSlice('\n')
+	if errors.Is(err, bufio.ErrBufferFull) {
+		r.long = append(r.long[:0], line...)
+		for errors.Is(err, bufio.ErrBufferFull) {
+			line, err = r.buffered.ReadSlice('\n')
+			r.long = append(r.long, line...)
+		}
+		line = r.long
+	}
+	switch {
+	case err == nil:
+		return line[:len(line)-1], true, nil
+	case !errors.Is(err, io.EOF):
+		return nil, false, core.Storage(err)
+	case len(line) == 0:
+		return nil, false, io.EOF
+	default:
+		return line, false, nil
+	}
+}
+
+// parseLine checks that a line, without its newline, is the event expected at this point.
+func parseLine(line []byte, sessionID string, expectedSeq uint64) (*proto.Event, error) {
+	event, err := proto.Unmarshal[proto.Event](line)
+	switch {
+	case err != nil:
+		return nil, core.CorruptLog(sessionID, fmt.Sprintf("line %d does not parse: %v", expectedSeq, err))
+	case event.SessionID != sessionID:
+		return nil, core.CorruptLog(sessionID,
+			fmt.Sprintf("line %d belongs to session %s", expectedSeq, event.SessionID))
+	case event.Seq != expectedSeq:
+		return nil, core.CorruptLog(sessionID, fmt.Sprintf("expected seq %d, found %d", expectedSeq, event.Seq))
+	}
+	return &event, nil
+}
+
+// readRange reads the events in bytes start to end of a log, where start is the offset of the
+// event numbered firstSeq.
+func readRange(path, sessionID string, firstSeq uint64, start, end int64) ([]*proto.Event, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, core.Storage(err)
+	}
+	defer file.Close()
+	lines := newLineReader(io.NewSectionReader(file, start, end-start))
+	var events []*proto.Event
+	for {
+		line, _, err := lines.next()
+		if err == io.EOF {
+			return events, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		event, err := parseLine(line, sessionID, firstSeq+uint64(len(events)))
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+}
