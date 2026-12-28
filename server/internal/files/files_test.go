@@ -61,6 +61,93 @@ func TestCanonicalizeRespectsSystemLinkLimit(t *testing.T) {
 	}
 }
 
+func TestRelativePathHasItsOwnLinkBudget(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux follows 40 links")
+	}
+	dir := t.TempDir()
+	check(t, os.Mkdir(dir+"/real", 0700))
+	check(t, os.Symlink(".", dir+"/real/rel"))
+	target := "real"
+	for i := 1; i <= 40; i++ {
+		name := fmt.Sprint(i)
+		check(t, os.Symlink(target, dir+"/"+name))
+		target = name
+	}
+	t.Chdir(dir + "/" + target)
+	want, err := filepath.EvalSymlinks(dir + "/real")
+	check(t, err)
+	got, err := Canonicalize("rel")
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+}
+
+func TestRemovalStopsAtFirstErrorInDirectoryOrder(t *testing.T) {
+	for _, parent := range []string{"target", "target/inner"} {
+		t.Run(parent, func(t *testing.T) {
+			root := tree(t)
+			for _, name := range []string{"z", "a", "m"} {
+				check(t, root.MkdirAll(parent+"/"+name, 0700))
+			}
+			dir, err := root.Open(parent)
+			check(t, err)
+			names, err := dir.Readdirnames(-1)
+			check(t, err)
+			check(t, dir.Close())
+			locked := parent + "/" + names[0] + "/locked"
+			check(t, root.Mkdir(locked, 0700))
+			check(t, root.WriteFile(locked+"/keep", nil, 0600))
+			denyRead(t, root, locked)
+			if err := RemoveFolder(root, "target"); !errors.Is(err, syscall.EACCES) {
+				t.Fatal(err)
+			}
+			for _, name := range names[1:] {
+				if _, err := root.Lstat(parent + "/" + name); err != nil {
+					t.Errorf("removed %s after failure in %s", name, names[0])
+				}
+			}
+		})
+	}
+}
+
+func TestRemovalOpensEvenAnEmptyChild(t *testing.T) {
+	root := tree(t)
+	check(t, root.MkdirAll("target/inner", 0700))
+	denyRead(t, root, "target/inner")
+	if err := RemoveFolder(root, "target"); !errors.Is(err, syscall.EACCES) {
+		t.Errorf("removal returned %v", err)
+	}
+	_, err := root.Lstat("target/inner")
+	check(t, err)
+}
+
+func TestRemovalVisitsEveryEntryInLargeFolders(t *testing.T) {
+	root := tree(t)
+	for i := range 140 {
+		check(t, root.WriteFile(fmt.Sprintf("real/file%d", i), nil, 0600))
+	}
+	if runtime.GOOS == "linux" {
+		check(t, root.Mkdir("real/\xff", 0700))
+	}
+	check(t, RemoveFolder(root, "real"))
+	if _, err := root.Lstat("real"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func denyRead(t *testing.T, root *os.Root, path string) {
+	t.Helper()
+	check(t, root.Chmod(path, 0))
+	t.Cleanup(func() { _ = root.Chmod(path, 0700) })
+	if f, err := root.Open(path); err == nil {
+		_ = f.Close()
+		t.Skip("this process can read mode 000 folders")
+	} else if !errors.Is(err, syscall.EACCES) {
+		t.Fatal(err)
+	}
+}
+
 func tree(t *testing.T) *os.Root {
 	t.Helper()
 	dir := t.TempDir()
