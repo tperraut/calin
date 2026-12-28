@@ -69,6 +69,13 @@ func teamMember(db *database, s *proto.Session, cost TeamCost) (proto.TeamMember
 	if s.Usage != nil {
 		member.CostUSD, member.Tokens = s.Usage.CostUSD, s.Usage.Tokens
 	}
+	if s.Status == proto.SessionStatusFailed {
+		_, err := db.queryOne(`SELECT ts FROM session_states WHERE session_id = ?1 AND status = 'failed' 
+             ORDER BY seq DESC LIMIT 1`, func(r *row) { member.FailedAt = r.optionalInteger(0) }, text(s.ID))
+		if err != nil {
+			return member, err
+		}
+	}
 	agents, err := readAgents(db, s.ID)
 	if err != nil {
 		return member, err
@@ -129,13 +136,27 @@ func activityOfTree(db *database, root string) (map[string]*proto.AgentActivity,
 	if err != nil {
 		return nil, err
 	}
-	err = db.query("SELECT agent_id, start_ts FROM spans WHERE "+inTree+
-		" AND kind = 'turn' AND end_ts IS NULL", func(r *row) bool {
-		of(r.text(0)).TurnStartedAt = r.optionalInteger(1)
-		return true
-	}, text(root))
-	if err != nil {
-		return nil, err
+	for _, moment := range []struct {
+		sql string
+		set func(*proto.AgentActivity, *int64)
+	}{
+		{"SELECT agent_id, start_ts FROM spans WHERE " + inTree + " AND kind = 'turn' AND end_ts IS NULL",
+			func(a *proto.AgentActivity, at *int64) { a.TurnStartedAt = at }},
+		{"SELECT agent_id, MAX(end_ts) FROM spans WHERE " + inTree + ` 
+             AND id >= 'turn:' AND id < 'turn;' AND end_ts IS NOT NULL GROUP BY agent_id`,
+			func(a *proto.AgentActivity, at *int64) { a.LastTurnEndedAt = at }},
+		{"SELECT agent_id, MAX(ts) FROM agent_states WHERE " + inTree + ` 
+             AND status = 'failed' AND agent_id IN (SELECT id FROM agents 
+             WHERE session_id = agent_states.session_id AND status = 'failed') GROUP BY agent_id`,
+			func(a *proto.AgentActivity, at *int64) { a.FailedAt = at }},
+	} {
+		err = db.query(moment.sql, func(r *row) bool {
+			moment.set(of(r.text(0)), r.optionalInteger(1))
+			return true
+		}, text(root))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return all, addWaits(db, root, all)
 }

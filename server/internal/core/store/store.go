@@ -316,6 +316,11 @@ func (s *Store) TreeUsage(ctx context.Context, sessionID string) (proto.SessionU
 	return call(ctx, s, func() (proto.SessionUsage, error) { return treeUsage(s.db, sessionID) })
 }
 
+// ReportedTokens are the totals an agent last reported; zero before its first report.
+func (s *Store) ReportedTokens(ctx context.Context, sessionID, agentID string) (TokenTotals, error) {
+	return call(ctx, s, func() (TokenTotals, error) { return reportedTokens(s.db, sessionID, agentID) })
+}
+
 // SetModelPrices replaces the prices of each provider the catalog has usable ones for. It fails
 // without OpenAI's, which the cost estimates need, so that the caller asks again soon.
 func (s *Store) SetModelPrices(ctx context.Context, catalog []byte) error {

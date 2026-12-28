@@ -508,6 +508,29 @@ func (now counters) since(before counters) counters {
 	return counters{max(now.cost-before.cost, 0), now.in - before.in, now.out - before.out}
 }
 
+// lastReport is what the agent's newest usage event before seq said.
+func lastReport(db *database, session, agent, seq value) (said counters, cacheRead, cacheWrite *uint64, err error) {
+	_, err = db.queryOne(`SELECT reported_cost, reported_in, reported_out, reported_read, reported_write 
+         FROM usage WHERE session_id = ?1 AND agent_id = ?2 AND seq < ?3 ORDER BY seq DESC LIMIT 1`,
+		func(r *row) {
+			said = countersAt(r)
+			cacheRead, cacheWrite = r.optionalUnsigned(3), r.optionalUnsigned(4)
+		}, session, agent, seq)
+	return said, cacheRead, cacheWrite, err
+}
+
+// TokenTotals are token counts as `usage` events carry them; the cache counts are nil when the
+// runner did not say.
+type TokenTotals struct {
+	Input, Output         uint64
+	CacheRead, CacheWrite *uint64
+}
+
+func reportedTokens(db *database, sessionID, agentID string) (TokenTotals, error) {
+	said, read, written, err := lastReport(db, text(sessionID), text(agentID), integer(int64(math.MaxInt64)))
+	return TokenTotals{said.in, said.out, read, written}, err
+}
+
 func indexUsage(db *database, event *proto.Event, body *proto.EventUsage) error {
 	if event.AgentID == nil {
 		return nil
@@ -517,14 +540,7 @@ func indexUsage(db *database, event *proto.Event, body *proto.EventUsage) error 
 	if err != nil {
 		return err
 	}
-	var before counters
-	var readBefore, writtenBefore *uint64
-	_, err = db.queryOne(`SELECT reported_cost, reported_in, reported_out, reported_read, reported_write 
-         FROM usage WHERE session_id = ?1 AND agent_id = ?2 AND seq < ?3 ORDER BY seq DESC LIMIT 1`,
-		func(r *row) {
-			before = countersAt(r)
-			readBefore, writtenBefore = r.optionalUnsigned(3), r.optionalUnsigned(4)
-		}, session, agent, integer(event.Seq))
+	before, readBefore, writtenBefore, err := lastReport(db, session, agent, integer(event.Seq))
 	if err != nil {
 		return err
 	}

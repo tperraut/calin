@@ -2,7 +2,8 @@ package core
 
 import (
 	"errors"
-	"syscall"
+
+	"calin/internal/text"
 )
 
 // ErrorKind says what went wrong; the server answers each with one HTTP status.
@@ -87,18 +88,10 @@ func EncodingFailure(err error) error {
 	return wrap(Encoding, "encoding: ", err)
 }
 
+// wrap leaves the path out of a file error: these messages reach clients.
 func wrap(kind ErrorKind, prefix string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return &Error{Kind: kind, Message: prefix + describe(err), cause: err}
-}
-
-// describe leaves the path out of a file error: these messages reach clients.
-func describe(err error) string {
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		return errno.Error()
-	}
-	return err.Error()
+	return &Error{Kind: kind, Message: prefix + text.OSError(err), cause: err}
 }

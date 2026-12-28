@@ -708,3 +708,59 @@ func TestAnAgentActivityHasItsOpenToolsItsLastOutputAndTheSessionsItWaitsFor(t *
 		}
 	}
 }
+
+func TestAFailureAndTheEndOfATurnAreDatedAndSurviveAReindex(t *testing.T) {
+	s := open(t, t.TempDir())
+	root := create(s, "plan")
+	r := root.ID
+	turnsTo := func(id string, to proto.AgentStatus) int64 {
+		tick()
+		return add(s, r, id, agentStatus(to)).TS
+	}
+	add(s, r, "", status(proto.SessionStatusRunning))
+	add(s, r, "", spawned(agent("L", r)))
+	for _, id := range []string{"cmd", "retried"} {
+		add(s, r, "", helper(id, r, "L", "shell"))
+	}
+	child := must(s.CreateSession(ctx, newChild(root))).ID
+	add(s, child, "", status(proto.SessionStatusRunning))
+	sessionFailures := func() map[string]*int64 {
+		failures := make(map[string]*int64)
+		for _, member := range must(s.Team(ctx, r, DisplayCost)) {
+			failures[member.SessionID] = member.FailedAt
+		}
+		return failures
+	}
+	none := map[string]*int64{r: nil, child: nil}
+	same(t, sessionFailures(), none)
+	same(t, leadActivity(t, s, r).LastTurnEndedAt, nil)
+
+	// A command has no output: only its own end says when it failed.
+	ended := turnsTo("L", proto.AgentStatusIdle)
+	commandFailed := turnsTo("cmd", proto.AgentStatusFailed)
+	turnsTo("retried", proto.AgentStatusFailed)
+	turnsTo("retried", proto.AgentStatusRunning)
+	childFailed := add(s, child, "", status(proto.SessionStatusFailed)).TS
+	// The next turn runs: the last one that ended is still the first.
+	turnsTo("L", proto.AgentStatusRunning)
+
+	wantDates := func() {
+		t.Helper()
+		same(t, sessionFailures(), map[string]*int64{r: nil, child: &childFailed})
+		lead := leadActivity(t, s, r)
+		if lead.TurnStartedAt == nil {
+			t.Error("the lead's turn does not run")
+		}
+		graph := graphOf(s, r)
+		command, retried := nodeOf(t, graph, "agent:cmd").Activity, nodeOf(t, graph, "agent:retried").Activity
+		same(t, []*int64{lead.LastTurnEndedAt, lead.FailedAt, command.LastTurnEndedAt, command.FailedAt, retried.FailedAt},
+			[]*int64{&ended, nil, &commandFailed, &commandFailed, nil})
+	}
+	wantDates()
+	s = rebuilt(t, s)
+	wantDates()
+
+	// Continued, the child has no failure any more.
+	add(s, child, "", status(proto.SessionStatusRunning))
+	same(t, sessionFailures(), none)
+}
