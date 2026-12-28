@@ -432,3 +432,12 @@ func hidden(t *testing.T, v any, secrets ...string) {
 		}
 	}
 }
+
+func TestRemovalThatWasNotSaved(t *testing.T) {
+	s, _ := fixture(t)
+	a := subscribe(t, s, "a", "x")
+	s.write = func(string, []byte) error { return os.ErrPermission }
+	removed, err := s.Remove("a", a.ID)
+	equal(t, removed, false)
+	equal(t, err != nil, true)
+}
