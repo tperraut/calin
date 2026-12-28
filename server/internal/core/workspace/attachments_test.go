@@ -203,6 +203,28 @@ func TestUploadRemovalRequiresDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestUploadCleanupRefusesLinks(t *testing.T) {
+	h := core.NewHome(t.TempDir())
+	s := NewAttachmentStore(h)
+	if err := os.Mkdir(h.UploadsDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var ids core.IDs
+	id := ids.Next()
+	path := h.UploadsDir() + "/" + id
+	target := t.TempDir()
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Unstage(id); !core.IsKind(err, core.IO) {
+		t.Errorf("unstage: %v", err)
+	}
+	s.Sweep(time.Now().Add(25 * time.Hour))
+	if got, err := os.Readlink(path); err != nil || got != target {
+		t.Fatal(got, err)
+	}
+}
+
 func TestAttachmentLinks(t *testing.T) {
 	h := core.NewHome(t.TempDir())
 	s := NewAttachmentStore(h)

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/proto"
 	"calin/internal/text"
 	"calin/internal/workflow"
@@ -33,7 +34,7 @@ func canonical(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	real, err := core.CanonicalPath(dir)
+	real, err := files.Canonicalize(dir)
 	if err != nil {
 		return ""
 	}

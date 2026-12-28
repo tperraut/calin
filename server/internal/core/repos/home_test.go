@@ -15,7 +15,7 @@ import (
 
 const rustHome = "../../../../crates/calin-core/src/home_init/"
 
-var files = []string{".calin/repos.yaml", ".calin/workflows/implement-and-check.yaml", ".calin/workflows/implement-review-ship.yaml", ".calin/workflows/cross-review.yaml", "scripts/link-claude.sh", "README.md", "skills/.gitkeep", "agents/.gitkeep", "commands/.gitkeep"}
+var homeFiles = []string{".calin/repos.yaml", ".calin/workflows/implement-and-check.yaml", ".calin/workflows/implement-review-ship.yaml", ".calin/workflows/cross-review.yaml", "scripts/link-claude.sh", "README.md", "skills/.gitkeep", "agents/.gitkeep", "commands/.gitkeep"}
 
 func read(t *testing.T, path string) string {
 	t.Helper()
@@ -54,7 +54,7 @@ func snapshot(t *testing.T, root string) map[string]string {
 func TestEmptyHome(t *testing.T) {
 	dir := t.TempDir() + "/home"
 	r := initAt(t, dir)
-	if !r.Initialized || r.Root != dir || !slices.Equal(r.Created, files) || len(r.Kept) != 0 || gitCmd(t, dir, "symbolic-ref", "HEAD") != "refs/heads/main" {
+	if !r.Initialized || r.Root != dir || !slices.Equal(r.Created, homeFiles) || len(r.Kept) != 0 || gitCmd(t, dir, "symbolic-ref", "HEAD") != "refs/heads/main" {
 		t.Fatal(r)
 	}
 	info, e := git.InspectClone(t.Context(), dir)
@@ -62,7 +62,7 @@ func TestEmptyHome(t *testing.T) {
 	if info.Head != nil {
 		t.Fatal(info)
 	}
-	for _, name := range files[1:6] {
+	for _, name := range homeFiles[1:6] {
 		got := read(t, dir+"/"+name)
 		if got != read(t, rustHome+"files/"+filepath.Base(name)) {
 			t.Fatal(name)
@@ -73,7 +73,7 @@ func TestEmptyHome(t *testing.T) {
 			}
 		}
 	}
-	src := read(t, dir+"/"+files[0])
+	src := read(t, dir+"/"+homeFiles[0])
 	if len(parse(t, src).Repos) != 0 {
 		t.Fatal(src)
 	}
@@ -81,12 +81,12 @@ func TestEmptyHome(t *testing.T) {
 	if len(example) != 2 || example[0].Name != "api" || example[1].Name != "web" || !slices.Equal(example[0].Checks, []string{"cargo test"}) {
 		t.Fatal(example)
 	}
-	script, e := os.Stat(dir + "/" + files[4])
+	script, e := os.Stat(dir + "/" + homeFiles[4])
 	must(t, e)
 	if script.Mode().Perm() != 0755 || !strings.Contains(read(t, dir+"/README.md"), "Settings") {
 		t.Fatal(script)
 	}
-	for _, name := range files[6:] {
+	for _, name := range homeFiles[6:] {
 		if read(t, dir+"/"+name) != "" {
 			t.Fatal(name)
 		}
@@ -95,12 +95,12 @@ func TestEmptyHome(t *testing.T) {
 func TestExisting(t *testing.T) {
 	dir := committed(t, t.TempDir()+"/home")
 	write(t, dir+"/README", "original")
-	write(t, dir+"/"+files[1], "mine: true\n")
+	write(t, dir+"/"+homeFiles[1], "mine: true\n")
 	write(t, dir+"/skills/tool.md", "a skill\n")
 	head := gitCmd(t, dir, "rev-parse", "HEAD")
 	before := snapshot(t, dir)
 	r := initAt(t, dir)
-	if r.Initialized || gitCmd(t, dir, "rev-parse", "HEAD") != head || !slices.Equal(r.Created, []string{files[0], files[2], files[3], files[4], files[7], files[8]}) || !slices.Equal(r.Kept, []string{"README", files[1], "skills/"}) {
+	if r.Initialized || gitCmd(t, dir, "rev-parse", "HEAD") != head || !slices.Equal(r.Created, []string{homeFiles[0], homeFiles[2], homeFiles[3], homeFiles[4], homeFiles[7], homeFiles[8]}) || !slices.Equal(r.Kept, []string{"README", homeFiles[1], "skills/"}) {
 		t.Fatal(r)
 	}
 	after := snapshot(t, dir)
@@ -121,7 +121,7 @@ func TestRepeat(t *testing.T) {
 	before := snapshot(t, dir)
 	r := initAt(t, dir)
 	s := Summary(r, "http://127.0.0.1:4680")
-	if len(r.Created) != 0 || r.Initialized || !slices.Equal(r.Kept, []string{"README.md", files[0], files[1], files[2], files[3], files[4], "skills/", "agents/", "commands/"}) || !reflect.DeepEqual(before, snapshot(t, dir)) || !strings.Contains(s, "Kept as they were:") || strings.Contains(s, "Created:") {
+	if len(r.Created) != 0 || r.Initialized || !slices.Equal(r.Kept, []string{"README.md", homeFiles[0], homeFiles[1], homeFiles[2], homeFiles[3], homeFiles[4], "skills/", "agents/", "commands/"}) || !reflect.DeepEqual(before, snapshot(t, dir)) || !strings.Contains(s, "Kept as they were:") || strings.Contains(s, "Created:") {
 		t.Fatal(r)
 	}
 }
@@ -181,7 +181,7 @@ func TestPlan(t *testing.T) {
 	dir := t.TempDir() + "/home"
 	p, e := Plan(dir)
 	must(t, e)
-	if _, e := os.Stat(dir); !os.IsNotExist(e) || p.Exists || !p.GitInit || !slices.Equal(p.Create, files) || len(p.Keep) > 0 {
+	if _, e := os.Stat(dir); !os.IsNotExist(e) || p.Exists || !p.GitInit || !slices.Equal(p.Create, homeFiles) || len(p.Keep) > 0 {
 		t.Fatal(p)
 	}
 	if r := initAt(t, dir); !slices.Equal(r.Created, p.Create) {
@@ -189,7 +189,7 @@ func TestPlan(t *testing.T) {
 	}
 	p, e = Plan(dir)
 	must(t, e)
-	if !p.Exists || p.GitInit || len(p.Create) > 0 || len(p.Keep) != len(files) {
+	if !p.Exists || p.GitInit || len(p.Create) > 0 || len(p.Keep) != len(homeFiles) {
 		t.Fatal(p)
 	}
 	if _, e = Plan("relative"); !core.IsKind(e, core.Invalid) {

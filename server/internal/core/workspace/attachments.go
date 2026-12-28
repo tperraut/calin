@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
@@ -121,7 +122,7 @@ func (s *AttachmentStore) open(dir string, create bool) (*os.Root, string, error
 	if err != nil {
 		return nil, "", core.GitFailure(err)
 	}
-	base, err := core.CanonicalPath(s.home.Root())
+	base, err := files.Canonicalize(s.home.Root())
 	if err != nil {
 		return nil, "", core.Storage(err)
 	}
@@ -187,7 +188,7 @@ func (s *AttachmentStore) Sweep(now time.Time) {
 	entries, _ := fs.ReadDir(root.FS(), dir)
 	for _, entry := range entries {
 		if meta, e := entry.Info(); e == nil && now.Sub(meta.ModTime()) > 24*time.Hour {
-			_ = removeFolder(root, filepath.Join(dir, entry.Name()))
+			_ = files.RemoveFolder(root, filepath.Join(dir, entry.Name()))
 		}
 	}
 }
@@ -200,21 +201,11 @@ func (s *AttachmentStore) Unstage(id string) error {
 		return missing(id)
 	}
 	defer root.Close()
-	err = removeFolder(root, filepath.Join(dir, id))
+	err = files.RemoveFolder(root, filepath.Join(dir, id))
 	if os.IsNotExist(err) {
 		return missing(id)
 	}
 	return core.Storage(err)
-}
-func removeFolder(root *os.Root, path string) error {
-	info, err := root.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-		return syscall.ENOTDIR
-	}
-	return root.RemoveAll(path)
 }
 func (s *AttachmentStore) Staged(ids []string) ([]proto.Attachment, error) {
 	if len(ids) > MaxMessageFiles {
@@ -308,7 +299,7 @@ func (s *AttachmentStore) Delete(session, id string) error {
 		return e
 	}
 	defer root.Close()
-	return core.Storage(removeFolder(root, filepath.Join(dir, id)))
+	return core.Storage(files.RemoveFolder(root, filepath.Join(dir, id)))
 }
 func (s *AttachmentStore) List(session string) []proto.Attachment {
 	if !validSession(session) {

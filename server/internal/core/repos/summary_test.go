@@ -34,7 +34,7 @@ func TestCount(t *testing.T) {
 	}
 }
 func TestSummary(t *testing.T) {
-	r := Report{Root: "/home/u/home", Initialized: true, Created: []string{HomeFilePath, "README.md", "skills/.gitkeep"}, Kept: []string{files[1], "agents/"}, ScanRoots: []string{"/code", "/more code"}, Repos: []Found{found("api")}, Notes: []string{"skipped /code/x: not a clone"}}
+	r := Report{Root: "/home/u/home", Initialized: true, Created: []string{HomeFilePath, "README.md", "skills/.gitkeep"}, Kept: []string{homeFiles[1], "agents/"}, ScanRoots: []string{"/code", "/more code"}, Repos: []Found{found("api")}, Notes: []string{"skipped /code/x: not a clone"}}
 	if s := Summary(r, server); s != golden(t, "Initialized a git repository in /home/u/home.") {
 		t.Fatal(s)
 	}

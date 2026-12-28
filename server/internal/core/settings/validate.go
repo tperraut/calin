@@ -2,6 +2,7 @@ package settings
 
 import (
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
@@ -111,7 +112,7 @@ func paths(ctx context.Context, v *proto.Settings) error {
 		if !filepath.IsAbs(root) {
 			return core.Errorf(core.Invalid, "the path of a scan root must be absolute")
 		}
-		real, err := core.CanonicalPath(root)
+		real, err := files.Canonicalize(root)
 		if info, e := os.Stat(real); err != nil || e != nil || !info.IsDir() {
 			return core.Errorf(core.Invalid, "the scan root %s is not an existing directory", root)
 		}

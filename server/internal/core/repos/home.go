@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
@@ -65,7 +66,7 @@ func inspect(path string) (proto.HomeSetupPlan, error) {
 	return p, nil
 }
 func checked(path string) (string, error) {
-	dir, err := core.CanonicalPath(path)
+	dir, err := files.Canonicalize(path)
 	if err != nil {
 		return "", ioSentence(err, "read", path)
 	}
@@ -131,7 +132,7 @@ func scanRoots(roots []string) ([]string, error) {
 		if err := Absolute(path); err != nil {
 			return nil, err
 		}
-		real, e := core.CanonicalPath(path)
+		real, e := files.Canonicalize(path)
 		if e != nil || !isDir(real) {
 			return nil, core.Errorf(core.Invalid, "The scan directory %s does not exist or is not a directory.", path)
 		}

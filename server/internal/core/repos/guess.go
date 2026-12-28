@@ -2,6 +2,7 @@ package repos
 
 import (
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
@@ -53,7 +54,7 @@ func Scan(ctx context.Context, roots []string, home string) ([]Found, []string, 
 			if strings.HasPrefix(name, ".") || !holdsGit(path) {
 				continue
 			}
-			real, err := core.CanonicalPath(path)
+			real, err := files.Canonicalize(path)
 			if err != nil || known[real] {
 				continue
 			}

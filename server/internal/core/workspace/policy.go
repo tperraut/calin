@@ -10,7 +10,7 @@ import (
 	"syscall"
 
 	"calin/internal/agents"
-	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/proto"
 )
 
@@ -142,7 +142,7 @@ func real(path string, left int) string {
 	clean := filepath.Clean(path)
 	for ancestor := clean; ; ancestor = filepath.Dir(ancestor) {
 		rest, _ := filepath.Rel(ancestor, clean)
-		if resolved, err := core.CanonicalPath(ancestor); err == nil {
+		if resolved, err := files.Canonicalize(ancestor); err == nil {
 			return filepath.Join(resolved, rest)
 		} else if errors.Is(err, syscall.ELOOP) {
 			return ""

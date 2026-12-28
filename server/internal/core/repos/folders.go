@@ -2,6 +2,7 @@ package repos
 
 import (
 	"calin/internal/core"
+	"calin/internal/files"
 	"calin/internal/proto"
 	"calin/internal/text"
 	"cmp"
@@ -38,7 +39,7 @@ func ListFolders(path *string, hidden bool) (proto.FolderListing, error) {
 	var result proto.FolderListing
 	home, _ := os.UserHomeDir()
 	if filepath.IsAbs(home) {
-		home, _ = core.CanonicalPath(home)
+		home, _ = files.Canonicalize(home)
 	} else {
 		home = ""
 	}
@@ -49,7 +50,7 @@ func ListFolders(path *string, hidden bool) (proto.FolderListing, error) {
 	if err := Absolute(*path); err != nil {
 		return result, err
 	}
-	folder, err := core.CanonicalPath(*path)
+	folder, err := files.Canonicalize(*path)
 	if os.IsNotExist(err) {
 		return result, core.Errorf(core.Missing, "%s does not exist.", *path)
 	}
