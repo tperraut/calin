@@ -1,0 +1,38 @@
+#!/bin/sh
+root=$(dirname "$0")
+repo=$(basename "$PWD")
+printf '%s|%s\n' "$repo" "$*" >> "$root/log"
+limited() { if [ -f "$root/limit" ]; then cat "$root/limit" >&2; exit 1; fi; }
+case "$1 $2" in
+"auth status") test ! -e "$root/unsigned" ;;
+"api user") echo octocat ;;
+"api --include") limited; while [ -e "$root/wait" ]; do sleep 0.02; done; cat "$root/attachment" ;;
+"api rate_limit") if [ -f "$root/rate-fail" ]; then exit 1; fi; cat "$root/rate_limit.json" ;;
+"issue list")
+  limited
+  if [ -f "$root/fail-$repo" ]; then cat "$root/fail-$repo" >&2; exit 1; fi
+  case "$*" in *--assignee*) f="mine-$repo.json" ;; *) f="issues-$repo.json" ;; esac
+  if [ -f "$root/$f" ]; then cat "$root/$f"; else echo '[]'; fi ;;
+"pr list")
+  limited
+  if [ -f "$root/prs.json" ]; then cat "$root/prs.json"; else echo '[]'; fi ;;
+"pr view") limited; cat "$root/pr-$3.json" ;;
+"pr ready") cp "$root/ready.json" "$root/pr-$3.json" ;;
+"run list") limited; echo '[]' ;;
+"api graphql")
+  limited
+  case "$*" in
+  *MissingPulls*) cat "$root/missing.json" ;;
+  *pullRequests*)
+    while [ -e "$root/wait" ]; do sleep 0.02; done
+    cat "$root/my-pulls.json" ;;
+  *archived:false*)
+    case "$*" in
+    *projectItems*) if [ -f "$root/scope-fail" ]; then cat "$root/scope-fail" >&2; exit 1; fi ;;
+    esac
+    cat "$root/mine.json" ;;
+  *login=*) echo '{"data":{"organization":{"projectV2":{"title":"SPRINTS"}}}}' ;;
+  *) echo '{"data":{"search":{"nodes":[]}}}' ;;
+  esac ;;
+*) echo "unexpected: $*" >&2; exit 2 ;;
+esac

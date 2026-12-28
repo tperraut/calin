@@ -8,13 +8,9 @@ import (
 
 	"calin/internal/core"
 	"calin/internal/core/briefing"
+	"calin/internal/git"
 	"calin/internal/proto"
 )
-
-// issue is one issue of a repo with its text and comments.
-func (m *Manager) issue(_ context.Context, _ string, _ uint32) (*proto.IssueDetail, error) {
-	return nil, notPorted("starting from an issue")
-}
 
 // issuesAsked are the issues a request names, in order: `issue` first, then `issues`, each once.
 func issuesAsked(request *proto.CreateSessionRequest) ([]proto.FromIssue, error) {
@@ -109,4 +105,180 @@ func (m *Manager) linkStartedFrom(ctx context.Context, sessionID string, issues 
 		}
 	}
 	return nil
+}
+
+const (
+	maxIssues     = 50
+	triggerWindow = 100
+)
+
+func (m *Manager) Issue(ctx context.Context, repoID string, number uint32) (*proto.IssueDetail, error) {
+	return m.issue(ctx, repoID, number)
+}
+
+func (m *Manager) issue(ctx context.Context, repoID string, number uint32) (*proto.IssueDetail, error) {
+	repo, err := m.issueRepo(repoID)
+	if err != nil {
+		return nil, err
+	}
+	if m.registry.DryRun() {
+		for _, item := range m.sampleIssues(*repo) {
+			if item.Issue.Number == number {
+				return &item, nil
+			}
+		}
+		return nil, missing("%s has no issue #%d", repo.Name, number)
+	}
+	if err := m.checkGitHub(ctx, repo); err != nil {
+		return nil, err
+	}
+	item, err := m.github.Issue(ctx, repo.Path, number)
+	if err != nil {
+		return nil, named(fromGitHub(err), repo)
+	}
+	return &item, nil
+}
+
+func (m *Manager) ListIssues(ctx context.Context, repoID string, state proto.IssueState, q *string) ([]proto.Issue, error) {
+	if q != nil && isBlank(*q) {
+		q = nil
+	}
+	items, err := m.findIssues(ctx, repoID, git.IssueQuery{State: state, Search: q, Limit: maxIssues})
+	if err != nil {
+		return nil, err
+	}
+	issues := make([]proto.Issue, len(items))
+	for i, item := range items {
+		issues[i] = item.Issue
+	}
+	return issues, nil
+}
+
+func (m *Manager) openIssues(ctx context.Context, repoID string, label *string) ([]proto.IssueDetail, error) {
+	return m.findIssues(ctx, repoID, git.IssueQuery{State: proto.IssueStateOpen, Label: label, Limit: triggerWindow})
+}
+
+func (m *Manager) findIssues(ctx context.Context, repoID string, query git.IssueQuery) ([]proto.IssueDetail, error) {
+	repo, err := m.issueRepo(repoID)
+	if err != nil {
+		return nil, err
+	}
+	if m.registry.DryRun() {
+		return filteredSamples(m.sampleIssues(*repo), query), nil
+	}
+	if err := m.checkGitHub(ctx, repo); err != nil {
+		return nil, err
+	}
+	found, err := m.github.ListIssues(ctx, repo.Path, query)
+	return found, named(fromGitHub(err), repo)
+}
+
+func (m *Manager) openPullRequests(ctx context.Context, repoID string) ([]git.PullRequestItem, error) {
+	repo, err := m.issueRepo(repoID)
+	if err != nil {
+		return nil, err
+	}
+	if m.registry.DryRun() {
+		return samplePullRequests(repo.Name), nil
+	}
+	if err := m.checkGitHub(ctx, repo); err != nil {
+		return nil, err
+	}
+	items, err := m.github.ListOpenPullRequests(ctx, repo.Path, triggerWindow)
+	return items, fromGitHub(err)
+}
+
+func (m *Manager) pullRequestItem(ctx context.Context, repoID string, number uint32) (*git.PullRequestItem, error) {
+	repo, err := m.issueRepo(repoID)
+	if err != nil {
+		return nil, err
+	}
+	if m.registry.DryRun() {
+		for _, item := range samplePullRequests(repo.Name) {
+			if item.Number == number {
+				return &item, nil
+			}
+		}
+		return nil, missing("%s has no pull request #%d", repo.Name, number)
+	}
+	if err := m.checkGitHub(ctx, repo); err != nil {
+		return nil, err
+	}
+	item, err := m.github.PullRequestItem(ctx, repo.Path, number)
+	if err != nil {
+		return nil, named(fromGitHub(err), repo)
+	}
+	return &item, nil
+}
+
+func (m *Manager) issueRepo(id string) (*proto.Repo, error) {
+	repo := m.repos.Get(id)
+	if repo == nil {
+		name := core.LowerASCII(id)
+		for _, candidate := range m.repos.List() {
+			if (name != "" && repoSlug(candidate) == name) || (m.registry.DryRun() && core.LowerASCII(sampleRepository(candidate)) == name) {
+				repo = &candidate
+				if candidate.Available {
+					break
+				}
+			}
+		}
+	}
+	if repo == nil {
+		return nil, missing("unknown repo %s", id)
+	}
+	if !repo.Available || repo.Path == "" {
+		return nil, conflict("%s has no clone on this machine to ask GitHub about", repo.Name)
+	}
+	return repo, nil
+}
+
+func repoSlug(repo proto.Repo) string {
+	url := repo.RemoteURL
+	if url == nil {
+		url = repo.URL
+	}
+	path := strings.TrimRight(strings.TrimSpace(orEmpty(url)), "/")
+	for strings.HasSuffix(path, ".git") {
+		path = strings.TrimSuffix(path, ".git")
+	}
+	last := strings.LastIndexAny(path, ":/")
+	if last < 0 {
+		return ""
+	}
+	owner := path[:last]
+	return core.LowerASCII(owner[strings.LastIndexAny(owner, ":/")+1:] + "/" + path[last+1:])
+}
+
+func (m *Manager) checkGitHub(ctx context.Context, repo *proto.Repo) error {
+	if reason := m.githubProblem(ctx, true); reason != "" {
+		return conflict("GitHub cannot be asked about %s: %s", repo.Name, reason)
+	}
+	return nil
+}
+
+func fromGitHub(err error) error {
+	switch e := err.(type) {
+	case nil:
+		return nil
+	case *git.NotFoundError:
+		if strings.HasPrefix(e.What, "issue #") || strings.HasPrefix(e.What, "pull request #") {
+			return missing("there is no %s", e.What)
+		}
+	case *git.ConflictError:
+		return conflict("%s", e.Why)
+	case *git.IOError:
+		return core.Errorf(core.Git, "this machine could not start a process: %s", e)
+	}
+	return conflict("GitHub could not be asked: %s", err)
+}
+
+func named(err error, repo *proto.Repo) error {
+	if core.IsKind(err, core.Missing) {
+		return missing("%s on %s", err, repo.Name)
+	}
+	if core.IsKind(err, core.Conflict) {
+		return conflict("%s: %s", repo.Name, err)
+	}
+	return err
 }

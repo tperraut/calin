@@ -47,6 +47,8 @@ type Manager struct {
 	retrying     retrying
 	endpoint     toolEndpoint
 	githubStatus githubStatus
+	downloads    downloads
+	githubSlots  chan struct{}
 	// worktreeSlots holds one value per read of a session's worktrees.
 	worktreeSlots chan struct{}
 }
@@ -86,6 +88,8 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		drivers:     drivers{live: map[string]*driverHandle{}},
 		background:  newBackground(),
 
+		downloads:     downloads{active: map[git.AttachmentID]*download{}, slots: make(chan struct{}, 4)},
+		githubSlots:   make(chan struct{}, githubParallel),
 		worktreeSlots: make(chan struct{}, worktreeReads),
 	}
 	inEffect := m.settings.Get()
