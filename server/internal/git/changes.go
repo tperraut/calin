@@ -44,7 +44,7 @@ func Changes(ctx context.Context, dir, base string) ([]proto.ChangedFile, error)
 	if err != nil {
 		return nil, err
 	}
-	untracked, err := readGit(dir, "ls-files", "--others", "--exclude-standard", "-z").run(ctx)
+	untracked, err := readGit(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z").run()
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +85,8 @@ func CommittedChanges(ctx context.Context, clone, base, branch string) ([]proto.
 	if err != nil {
 		return nil, err
 	}
-	out, err := readGit(clone, "diff-tree", "-r", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames",
-		"--no-ext-diff", "--no-textconv", base, tip, "--").run(ctx)
+	out, err := readGit(ctx, clone, "diff-tree", "-r", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames",
+		"--no-ext-diff", "--no-textconv", base, tip, "--").run()
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +118,8 @@ func trackedChanges(ctx context.Context, dir, base string) (changedPaths, error)
 	// `--numstat` its line counts. The plumbing command, not `git diff`: that one rewrites the
 	// index to refresh it, whatever `GIT_OPTIONAL_LOCKS` says, and an agent's `git add` at the
 	// same moment would fail on `index.lock`.
-	out, err := readGit(dir, "diff-index", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames",
-		"--no-ext-diff", "--no-textconv", base, "--").run(ctx)
+	out, err := readGit(ctx, dir, "diff-index", "--raw", "--numstat", "-z", "--no-abbrev", "--find-renames",
+		"--no-ext-diff", "--no-textconv", base, "--").run()
 	if err != nil {
 		return nil, err
 	}
@@ -155,11 +155,11 @@ const hashBatch = 64
 func sameAsBlob(ctx context.Context, dir string, suspects []*changedPath) ([]string, error) {
 	var same []string
 	for batch := range slices.Chunk(suspects, hashBatch) {
-		git := readGit(dir, "hash-object", "--")
+		git := readGit(ctx, dir, "hash-object", "--")
 		for _, one := range batch {
 			git.arg(one.file.Path)
 		}
-		done, err := git.exec(ctx)
+		done, err := git.exec()
 		if err != nil {
 			return nil, err
 		}
@@ -179,11 +179,11 @@ func sameAsBlob(ctx context.Context, dir string, suspects []*changedPath) ([]str
 
 func (c changedPaths) compareDropped(ctx context.Context, dir string, dropped *changedPath) error {
 	path := dropped.file.Path
-	out, err := readGit(dir).literalPathspecs().arg(
+	out, err := readGit(ctx, dir).literalPathspecs().arg(
 		// Keeps this porcelain command from refreshing, and so locking, the index.
 		"-c", "diff.autoRefreshIndex=false",
 		"diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", dropped.oldBlob, "--", path,
-	).run(ctx)
+	).run()
 	if err != nil {
 		return err
 	}

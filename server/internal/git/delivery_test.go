@@ -3,6 +3,8 @@ package git
 import (
 	"testing"
 	"time"
+
+	"calin/internal/text"
 )
 
 const (
@@ -20,9 +22,7 @@ type delivery struct {
 func newDelivery(t *testing.T) delivery {
 	t.Helper()
 	s := newSandbox(t)
-	git(t, s.root, "clone", "-q", "--bare", s.repo("seed"), "remote.git")
-	remote := s.path("remote.git")
-	clone := s.clone(remote, "clone")
+	remote, clone := s.cloned()
 	worktree := s.path("session/clone")
 	must(CreateWorktree(t.Context(), clone, worktree, deliveredBranch, nil))(t)
 	return delivery{t, s, remote, clone, worktree}
@@ -147,7 +147,8 @@ func TestMissingRemoteOrBranchIsNotFound(t *testing.T) {
 	fails[*NotFoundError](t, d.push("origin", "calin/never-made", ampleLimit))
 	fails[*NotFoundError](t, d.push("upstream", deliveredBranch, ampleLimit))
 	for _, odd := range []string{"", "-f", "+calin/x", "a:b"} {
-		fails[*CommandError](t, d.push("origin", odd, ampleLimit), odd)
+		err := fails[*CommandError](t, d.push("origin", odd, ampleLimit), odd)
+		equal(t, *err, CommandError{"git check-ref-format", text.Quote(odd) + " is not a valid branch name"})
 	}
 	equal(t, d.remoteTip(deliveredBranch), "")
 	git(t, d.clone, "config", "remote.-f.url", d.remote)

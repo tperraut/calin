@@ -20,6 +20,44 @@ func DefaultBranchTip(ctx context.Context, dir, remote string) (string, error) {
 	return targetCommit(ctx, dir, remote, branch)
 }
 
+// TaskStartPoint is the commit a new task's branch starts at: the tip of the default branch the
+// clone records for remote (workspace spec, section 2, "Where a task starts"). A branch that
+// exists was made by an attempt that was cut short before any work, and keeps its commit. "" when
+// no default branch is recorded or it has no commit.
+func TaskStartPoint(ctx context.Context, dir, remote, branch string) (string, error) {
+	dir, err := workDir(dir)
+	if err != nil {
+		return "", err
+	}
+	ref, err := localRef(branch)
+	if err != nil {
+		return "", err
+	}
+	if made, err := resolveCommit(ctx, dir, ref); err != nil || made != "" {
+		return made, err
+	}
+	defaultBranch, err := remoteHeadBranch(ctx, dir, remote)
+	if err != nil || defaultBranch == "" {
+		return "", err
+	}
+	tip, err := targetCommit(ctx, dir, remote, defaultBranch)
+	if err != nil || tip == "" {
+		return "", err
+	}
+	defaultRef, err := localRef(defaultBranch)
+	if err != nil {
+		return "", err
+	}
+	local, err := resolveCommit(ctx, dir, defaultRef)
+	if err != nil || local == "" {
+		return tip, err
+	}
+	if holdsTip, err := isAncestor(ctx, dir, tip, local); err != nil || !holdsTip {
+		return tip, err
+	}
+	return local, nil
+}
+
 func targetCommit(ctx context.Context, dir, remote, target string) (string, error) {
 	local, err := localRef(target)
 	if err != nil {
@@ -41,19 +79,23 @@ func ComparisonBranches(ctx context.Context, dir, remote string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	tracking := trackingRef(remote, "")
-	refs, err := readGit(dir, "for-each-ref", "--format=%(refname)", "refs/heads/", tracking).run(ctx)
+	return branchesIn(ctx, dir, "refs/heads/", trackingRef(remote, ""))
+}
+
+// branchesIn lists the branches whose refs are under prefixes, each a full ref path ending in `/`.
+func branchesIn(ctx context.Context, dir string, prefixes ...string) ([]string, error) {
+	refs, err := readGit(ctx, dir, "for-each-ref", "--format=%(refname)").arg(prefixes...).run()
 	if err != nil {
 		return nil, err
 	}
 	branches := []string{}
 	for name := range strings.SplitSeq(string(refs), "\n") {
-		branch, known := strings.CutPrefix(name, "refs/heads/")
-		if !known {
-			branch, known = strings.CutPrefix(name, tracking)
+		under := slices.IndexFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
+		if under < 0 || !utf8.ValidString(name) {
+			continue
 		}
-		_, err := localRef(branch)
-		if known && err == nil && branch != "HEAD" && utf8.ValidString(name) {
+		branch := name[len(prefixes[under]):]
+		if _, err := localRef(branch); err == nil && branch != "HEAD" {
 			branches = append(branches, branch)
 		}
 	}
@@ -92,7 +134,7 @@ func TargetMergeBase(ctx context.Context, dir, remote, target string, tip Tip) (
 	if err != nil || ours == "" {
 		return "", err
 	}
-	base, _, err := readGit(dir, "merge-base", commit, ours).probe(ctx)
+	base, _, err := readGit(ctx, dir, "merge-base", commit, ours).probe()
 	return base, err
 }
 

@@ -22,19 +22,23 @@ type CleanRun struct {
 // before and after. A file that had changes before and was changed again keeps its status line,
 // so it is not seen.
 func RunClean(ctx context.Context, dir, command string, limit time.Duration) (CleanRun, error) {
+	op, err := begin(ctx)
+	if err != nil {
+		return CleanRun{}, err
+	}
 	root, err := workDir(dir)
 	if err != nil {
 		return CleanRun{}, err
 	}
-	before, err := trackedStatus(ctx, root)
+	before, err := trackedStatus(op, root)
 	if err != nil {
 		return CleanRun{}, err
 	}
-	ran, err := RunSetup(ctx, root, command, limit, nil)
+	ran, err := RunSetup(op, root, command, limit, nil)
 	if err != nil {
 		return CleanRun{}, err
 	}
-	after, err := trackedStatus(context.WithoutCancel(ctx), root)
+	after, err := trackedStatus(op, root)
 	if err != nil {
 		return CleanRun{}, err
 	}
@@ -56,7 +60,7 @@ func RunClean(ctx context.Context, dir, command string, limit time.Duration) (Cl
 type statusEntry struct{ status, path string }
 
 func trackedStatus(ctx context.Context, root string) (map[statusEntry]bool, error) {
-	listing, err := readGit(root, "status", "--porcelain", "-z", "--untracked-files=no").run(ctx)
+	listing, err := readGit(ctx, root, "status", "--porcelain", "-z", "--untracked-files=no").run()
 	if err != nil {
 		return nil, err
 	}

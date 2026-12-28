@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"slices"
+	"syscall"
 	"testing"
 )
 
@@ -154,7 +155,7 @@ func TestFolderWhoseParentBecameALinkAfterTheWalkIsNotDeleted(t *testing.T) {
 	check(t, os.Rename(repo+"/zz", repo+"/zz.real"))
 	symlink(t, elsewhere, repo, "zz")
 	isTrue(t, !unchanged(repo, "zz/target", found, at))
-	isTrue(t, at.removeAll() != nil)
+	isTrue(t, at.removeFolder(must(begin(t.Context()))(t)) != nil)
 	isTrue(t, exists(elsewhere, "target/precious.txt"))
 }
 
@@ -195,4 +196,87 @@ func TestFolderThatCannotBeDeletedIsKeptWithTheReason(t *testing.T) {
 		{"target", "it could not be deleted: Permission denied (os error 13)"},
 	}})
 	isTrue(t, exists(repo, "target/locked/f"))
+}
+
+func TestOnlyARealFolderIsDeleted(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	write(t, s.root, "file", "keep")
+	write(t, s.root, "real/inner/file", "x")
+	symlink(t, "real", s.root, "link")
+	op := must(begin(t.Context()))(t)
+	for _, name := range []string{"file", "link", "gone"} {
+		isTrue(t, resolved{s.root, s.path(name), name}.removeFolder(op) != nil, name)
+	}
+	isTrue(t, exists(s.path("file")) && exists(s.path("link/inner/file")))
+	check(t, resolved{s.root, s.path("real"), "real"}.removeFolder(op))
+	isTrue(t, !exists(s.path("real")))
+}
+
+func TestWhatTookAnEmptiedFoldersPlaceIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	s := newSandbox(t)
+	write(t, s.root, "file", "keep")
+	s.dir("empty")
+	symlink(t, "empty", s.root, "link")
+	dir := must(os.OpenRoot(s.root))(t)
+	defer dir.Close()
+	isTrue(t, removeEmpty(dir, "file") != nil && removeEmpty(dir, "link") != nil)
+	isTrue(t, exists(s.path("file")) && isSymlink(t, s.path("link")) && exists(s.path("empty")))
+	check(t, removeEmpty(dir, "empty"))
+	isTrue(t, !exists(s.path("empty")))
+}
+
+func TestSecretNamesIgnoreTheCaseOfASCIILettersOnly(t *testing.T) {
+	isTrue(t, looksSecret("Server.KEY"))
+	isTrue(t, !looksSecret("server.\u212aey"))
+}
+
+func TestIgnoredFileIsMentionedOnlyUnderTheNameOfABuildFolder(t *testing.T) {
+	t.Parallel()
+	repo := newSandbox(t).repo("app")
+	write(t, repo, ".gitignore", "target\nother\n")
+	commitAll(t, repo, "ignore")
+	write(t, repo, ".GIT/target", "x")
+	write(t, repo, ".GIT/other", "x")
+	write(t, repo, ".GIT/plain", "x")
+	equal(t, must(FreeBuildFolders(t.Context(), repo))(t), BuildFolders{Kept: []KeptFolder{
+		{".GIT/target", "invalid path \".GIT/target\": `.git` is off limits"},
+	}})
+}
+
+func TestWhatTookTheListedFoldersPlaceIsNamed(t *testing.T) {
+	t.Parallel()
+	repo := newSandbox(t).repo("app")
+	symlink(t, ".", repo, "target")
+	write(t, repo, "web/target", "a file")
+	for rel, why := range map[string]string{
+		"target": "it is a link", "web/target": "it is not a folder", "gone/target": "it is not a folder",
+	} {
+		found, _, err := lookAt(repo, rel, true)
+		check(t, err)
+		equal(t, found.decide().reason, why, rel)
+	}
+}
+
+func TestOnlyAFileWithAReadableNameCountsAsASecret(t *testing.T) {
+	t.Parallel()
+	repo := newSandbox(t).repo("app")
+	write(t, repo, "target/.env/activate", "x")
+	if err := os.WriteFile(repo+"/target/\xff.key", nil, 0o644); err != nil {
+		t.Log("this filesystem takes no such name:", err)
+	}
+	found, _, err := lookAt(repo, "target", true)
+	check(t, err)
+	equal(t, found.secret, "")
+}
+
+func TestPipeIsNoCacheTagWhateverItHolds(t *testing.T) {
+	t.Parallel()
+	path := newSandbox(t).path("CACHEDIR.TAG")
+	check(t, syscall.Mkfifo(path, 0o644))
+	pipe := must(os.OpenFile(path, os.O_RDWR, 0))(t)
+	defer pipe.Close()
+	must(pipe.WriteString(cacheSignature))(t)
+	isTrue(t, !hasSignature(path))
 }

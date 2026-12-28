@@ -127,15 +127,13 @@ func askProject[T any](ctx context.Context, g GitHub, project ProjectRef, comman
 }
 
 func (g GitHub) MoveItem(ctx context.Context, project, field, item, option string) error {
-	_, err := g.projectCall(ctx, writeProjects, "project", "item-edit",
+	return g.changeProject(ctx, "project", "item-edit",
 		"--id="+item, "--project-id="+project, "--field-id="+field, "--single-select-option-id="+option)
-	return err
 }
 
 func (g GitHub) AddItem(ctx context.Context, project ProjectRef, url string) error {
-	_, err := g.projectCall(ctx, writeProjects, "project", "item-add",
+	return g.changeProject(ctx, "project", "item-add",
 		decimal(project.Number), project.ownerFlag(), "--url="+url, "--format=json")
-	return err
 }
 
 // titleQuery asks for the project's title, by an owner that is an organization or a user. One
@@ -171,6 +169,15 @@ func (g GitHub) ProjectTitle(ctx context.Context, project ProjectRef) (string, e
 		}
 	}
 	return "", notFound
+}
+
+func (g GitHub) changeProject(ctx context.Context, args ...string) error {
+	op, err := begin(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = g.projectCall(op, writeProjects, args...)
+	return err
 }
 
 func (g GitHub) projectCall(ctx context.Context, access projectAccess, args ...string) (string, error) {

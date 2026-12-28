@@ -6,7 +6,6 @@ import (
 	"iter"
 	"math"
 	"os"
-	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -72,7 +71,7 @@ func (s *survey) add(ctx context.Context, folder string) (inner []string, inTime
 		}
 		s.holdsGit = s.holdsGit || isDotGit(entry.Name())
 		if entry.IsDir() {
-			inner = append(inner, filepath.Join(folder, entry.Name()))
+			inner = append(inner, joinFrom(folder, entry.Name()))
 		} else if entry.Type().IsRegular() {
 			if info, err := entry.Info(); err == nil {
 				s.bytes += min(uint64(info.Size()), math.MaxUint64-s.bytes)

@@ -18,9 +18,18 @@
 //
 // # Contexts
 //
-// A context that is done kills the command that runs, with whatever it started, and the call
-// fails with an [IOError] that wraps the context's error. A command that changes a repository
-// stops where it stands, so give those a context that outlives a request.
+// What only reads follows its caller: a context that is done kills the command that runs, with
+// whatever it started, and the call fails with an [IOError] that wraps the context's error. So do
+// [RunSetup] and [RunCheck], whose commands a user may stop; they then end as [Cancelled].
+//
+// What changes something runs to its end, or to its own time limit, whoever waits for it. It only
+// refuses to start when the context is done already. In a repository: [CloneRepo],
+// [InitRepository], [PrepareWorktreesDir], [CreateWorktree], [RemoveWorktree], [CommitAll],
+// [CommitFile], [PushBranch], [FetchBranch], [DeleteSessionBranch], [RefreshDefaultBranch],
+// [SetDefaultBranch], [PullHome], [FreeBuildFolders] and [RunClean]. On GitHub: [GitHub.CreatePullRequest], [GitHub.EditBody],
+// [GitHub.Comment], [GitHub.MarkReady], [GitHub.RequestReview], [GitHub.SetIssueState],
+// [GitHub.RerunFailed], [GitHub.Merge], [GitHub.MoveItem] and [GitHub.AddItem]. [WriteFile] takes
+// no context.
 //
 // # Paths
 //

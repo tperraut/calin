@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -84,7 +83,7 @@ func ListDir(ctx context.Context, dir, path string) ([]proto.TreeEntry, error) {
 	slices.SortFunc(entries, func(a, b proto.TreeEntry) int {
 		return cmp.Or(
 			falseFirst(a.Kind != proto.EntryKindDir, b.Kind != proto.EntryKindDir),
-			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			strings.Compare(lowercase(a.Name), lowercase(b.Name)),
 			strings.Compare(a.Name, b.Name),
 		)
 	})
@@ -106,7 +105,7 @@ func ignoredPaths(ctx context.Context, root string, paths []string) (map[string]
 		return nil, nil
 	}
 	input := []byte(strings.Join(paths, "\x00") + "\x00")
-	done, err := readGit(root, "check-ignore", "-z", "--stdin").stdin(input).exec(ctx)
+	done, err := readGit(ctx, root, "check-ignore", "-z", "--stdin").stdin(input).exec()
 	if err != nil {
 		return nil, err
 	}
@@ -189,11 +188,4 @@ func requireFile(path string, info fs.FileInfo) error {
 		return &InvalidPathError{path, errNotRegular.Error()}
 	}
 	return nil
-}
-
-func joinFrom(dir, path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(dir, path)
 }

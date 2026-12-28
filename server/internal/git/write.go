@@ -75,7 +75,7 @@ func checkExpected(at resolved, path string, expected *string, exists bool) erro
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(current.hash, *expected) {
+	if !sameName(current.hash, *expected) {
 		return conflict("%s changed since it was read", at.rel)
 	}
 	return nil

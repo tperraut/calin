@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +201,7 @@ func TestRemoteThatNeverAnswersIsCutOffAtTheLimit(t *testing.T) {
 	silent.expectGone(t)
 }
 
-func TestRebaseOfACancelledPullIsAborted(t *testing.T) {
+func TestRebaseOfAPullCutOffAtTheLimitIsAborted(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	h.commitLocally("local.txt", "l\n")
@@ -212,9 +211,7 @@ func TestRebaseOfACancelledPullIsAborted(t *testing.T) {
 	hook := newHanging(t, h.home+"/.git/hooks/prepare-commit-msg")
 	git(t, h.home, "config", "rebase.forceRebase", "true")
 	git(t, h.home, "config", "pull.rebase", "merges")
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	outcome := PullHome(ctx, h.home, ampleLimit)
+	outcome := PullHome(t.Context(), h.home, 2*time.Second)
 	if !exists(hook.pidFile) {
 		t.Fatalf("the rebase was not stopped halfway: %+v", outcome)
 	}

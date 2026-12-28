@@ -85,7 +85,7 @@ func (c creation) made(address printedAddress) bool {
 		// `gh pr create` and `gh issue create` print the address, not JSON.
 		return !address.json
 	}
-	return strings.EqualFold(address.Repository, c.repository)
+	return sameName(address.Repository, c.repository)
 }
 
 type printedAddress struct {
@@ -162,7 +162,7 @@ func PullRequestsIn(text string) []PullRequestRef {
 		digits := len(parts[3]) - len(strings.TrimLeft(parts[3], "0123456789"))
 		address := "https://github.com/" + strings.Join(parts[:3], "/") + "/" + parts[3][:digits]
 		kind, repository, number, ok := ParseWorkURL(address)
-		one := PullRequestRef{strings.ToLower(repository), number}
+		one := PullRequestRef{asciiLower(repository), number}
 		if ok && kind == proto.WorkKindPullRequest && !slices.Contains(found, one) {
 			found = append(found, one)
 		}
@@ -264,7 +264,7 @@ func readAPICall(args []string) apiCall {
 	}
 	call.posts = sendsFields
 	if method != nil {
-		call.posts = strings.EqualFold(*method, "POST")
+		call.posts = sameName(*method, "POST")
 	}
 	return call
 }

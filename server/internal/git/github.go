@@ -74,10 +74,15 @@ type ghRan struct {
 }
 
 func (g GitHub) gh(ctx context.Context, dir, what string, args ...string) (string, error) {
-	return g.ghWithInput(ctx, dir, what, nil, args...)
+	return g.inClone(ctx, dir, what, nil, args...)
 }
 
-func (g GitHub) ghWithInput(ctx context.Context, dir, what string, stdin []byte, args ...string) (string, error) {
+// send runs a command that changes something on GitHub.
+func (g GitHub) send(op operation, dir, what string, stdin []byte, args ...string) (string, error) {
+	return g.inClone(op, dir, what, stdin, args...)
+}
+
+func (g GitHub) inClone(ctx context.Context, dir, what string, stdin []byte, args ...string) (string, error) {
 	dir, err := workDir(dir)
 	if err != nil {
 		return "", err

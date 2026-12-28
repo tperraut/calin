@@ -154,7 +154,7 @@ func CommitsAfter(ctx context.Context, clone, remote, branch, head string) (*uin
 	if len(tips) == 0 {
 		return new(uint32(0)), nil
 	}
-	out, err := readGit(dir, "rev-list", "--count").arg(tips...).arg("--not", head).text(ctx)
+	out, err := readGit(ctx, dir, "rev-list", "--count").arg(tips...).arg("--not", head).text()
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func CommitInBranch(ctx context.Context, clone, commit, branch string) (*bool, e
 }
 
 func isAncestor(ctx context.Context, dir, commit, of string) (bool, error) {
-	_, is, err := readGit(dir, "merge-base", "--is-ancestor", commit, of).probe(ctx)
+	_, is, err := readGit(ctx, dir, "merge-base", "--is-ancestor", commit, of).probe()
 	return is, err
 }
 

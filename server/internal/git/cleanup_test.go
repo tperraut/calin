@@ -17,9 +17,7 @@ type merged struct {
 func newMerged(t *testing.T) merged {
 	t.Helper()
 	s := newSandbox(t)
-	git(t, s.root, "clone", "-q", "--bare", s.repo("seed"), "origin.git")
-	origin := s.path("origin.git")
-	clone := s.clone(origin, "clone")
+	origin, clone := s.cloned()
 	worktree := s.path("clone/.worktrees/fix-abc123")
 	made := must(CreateWorktree(t.Context(), clone, worktree, mergedBranch, nil))(t)
 	write(t, worktree, "fix.txt", "fixed\n")
@@ -326,17 +324,34 @@ func TestOriginAheadOfTheLocalBranchIsSaidAndKeptThere(t *testing.T) {
 	equal(t, git(t, m.origin, "rev-parse", mergedBranch), theirs)
 }
 
-func TestCancelledDeletionKeepsTheLocalBranch(t *testing.T) {
+func TestBranchThatMovesDuringThePushIsNotDeleted(t *testing.T) {
 	t.Parallel()
 	m := newMerged(t)
 	tip := m.push()
-	silent := newHanging(t, m.sandbox.path("silent-receive-pack"))
-	git(t, m.clone, "config", "remote.origin.receivepack", silent.path)
+	write(t, m.worktree, "later.txt", "later\n")
+	later := commitAll(t, m.worktree, "later")
 	m.removeWorktree()
-	ctx, cancel := cancelOnce(t, silent)
-	defer cancel()
-	_, err := DeleteSessionBranch(ctx, BranchDeletion{m.clone, "origin", mergedBranch, tip, &tip}, ampleLimit)
-	fails[*IOError](t, err)
-	isTrue(t, m.localExists() && m.remoteExists())
-	silent.expectGone(t)
+	git(t, m.clone, "update-ref", "refs/heads/"+mergedBranch, tip)
+	mkdir(t, m.clone+"/.git/hooks")
+	writeExecutable(t, m.clone+"/.git/hooks/pre-push",
+		"#!/bin/sh\nexec git update-ref refs/heads/"+mergedBranch+" "+later+"\n")
+	refusedDeletion(t, second(m.deleteBranch(tip, &tip)), mergedBranch+" was not deleted")
+	equal(t, m.tip(), later)
+}
+
+func TestUnknownRemoteOnlyMattersForABranchThatIsThere(t *testing.T) {
+	t.Parallel()
+	m := newMerged(t)
+	tip := m.tip()
+	m.removeWorktree()
+	refusedDeletion(t, second(m.delete(BranchDeletion{m.clone, "nope", mergedBranch, tip, &tip})), "there is no remote nope")
+	isTrue(t, m.localExists())
+	equal(t, must(m.delete(BranchDeletion{m.clone, "nope", mergedBranch, tip, nil}))(t), RemoteDeletion{State: RemoteNotAsked})
+	isTrue(t, !m.localExists())
+}
+
+func TestRemoteMessageIsCutOnlyWhenItReachesTheLimit(t *testing.T) {
+	short := strings.Repeat("é", RemoteMessageLimit-1)
+	equal(t, remoteMessage(short), short)
+	equal(t, remoteMessage(short+"é"), short+"…")
 }

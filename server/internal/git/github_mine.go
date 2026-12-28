@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strings"
 
 	"calin/internal/proto"
 )
@@ -127,7 +126,7 @@ func (g GitHub) MyPullRequests(ctx context.Context) ([]MyPullRequest, error) {
 			return nil, err
 		}
 		mine = append(mine, MyPullRequest{
-			Repository: strings.ToLower(repository),
+			Repository: asciiLower(repository),
 			Number:     number,
 			URL:        raw.URL,
 			Title:      raw.Title,

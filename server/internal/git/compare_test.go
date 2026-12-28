@@ -20,9 +20,14 @@ func newComparedSession(t *testing.T) comparedSession {
 
 func (c comparedSession) land(file string) string {
 	c.t.Helper()
-	write(c.t, c.clone, file, "landed\n")
-	commit := commitAll(c.t, c.clone, "landed")
-	git(c.t, c.clone, "update-ref", "refs/remotes/origin/main", commit)
+	return land(c.t, c.clone, file)
+}
+
+func land(t *testing.T, clone, file string) string {
+	t.Helper()
+	write(t, clone, file, "landed\n")
+	commit := commitAll(t, clone, "landed")
+	git(t, clone, "update-ref", "refs/remotes/origin/main", commit)
 	return commit
 }
 
@@ -137,4 +142,80 @@ func TestComparisonBranchesAreTheLocalAndTheRemoteOnesOnce(t *testing.T) {
 	git(t, c.clone, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	equal(t, must(ComparisonBranches(t.Context(), c.clone, "origin"))(t), []string{"calin/s", "main", "theirs"})
 	equal(t, must(DefaultBranchTip(t.Context(), c.clone, "origin"))(t), c.started)
+}
+
+// checkedOutElsewhere is a clone on another branch, with `origin/main` one commit ahead of the
+// `main` it was cloned at. ahead is that newer commit.
+func checkedOutElsewhere(t *testing.T) (clone, ahead string) {
+	t.Helper()
+	_, clone = newSandbox(t).cloned()
+	ahead = land(t, clone, "theirs.txt")
+	git(t, clone, "reset", "-q", "--hard", "HEAD~1")
+	git(t, clone, "checkout", "-q", "-b", "feature")
+	write(t, clone, "feature.txt", "f\n")
+	commitAll(t, clone, "feature work")
+	return clone, ahead
+}
+
+func taskStart(t *testing.T, clone string) string {
+	t.Helper()
+	return must(TaskStartPoint(t.Context(), clone, "origin", "calin/new"))(t)
+}
+
+func TestTaskStartsAtTheRemoteTipOfTheDefaultBranchWhateverIsCheckedOut(t *testing.T) {
+	t.Parallel()
+	clone, ahead := checkedOutElsewhere(t)
+	equal(t, taskStart(t, clone), ahead)
+}
+
+func TestTaskStartsAtTheLocalTipOnlyWhenItHoldsTheRemoteOne(t *testing.T) {
+	t.Parallel()
+	clone, ahead := checkedOutElsewhere(t)
+	git(t, clone, "checkout", "-q", "main")
+	write(t, clone, "mine.txt", "m\n")
+	commitAll(t, clone, "diverged")
+	equal(t, taskStart(t, clone), ahead)
+
+	git(t, clone, "reset", "-q", "--hard", ahead)
+	write(t, clone, "mine.txt", "m\n")
+	unpushed := commitAll(t, clone, "unpushed")
+	git(t, clone, "checkout", "-q", "feature")
+	equal(t, taskStart(t, clone), unpushed)
+}
+
+func TestCloneWithNoRemoteNamesNoStart(t *testing.T) {
+	t.Parallel()
+	equal(t, taskStart(t, newSandbox(t).repo("repo")), "")
+}
+
+func TestDivergedCheckoutIsNotTakenForTheDefaultBranch(t *testing.T) {
+	t.Parallel()
+	_, clone := newSandbox(t).cloned()
+	git(t, clone, "checkout", "-q", "-b", "feature")
+	write(t, clone, "pushed.txt", "p\n")
+	commitAll(t, clone, "pushed")
+	git(t, clone, "push", "-q", "origin", "feature")
+	git(t, clone, "reset", "-q", "--hard", "HEAD~1")
+	write(t, clone, "local.txt", "l\n")
+	commitAll(t, clone, "only here")
+	git(t, clone, "remote", "set-head", "origin", "--delete")
+	equal(t, taskStart(t, clone), "")
+}
+
+func TestDefaultBranchWithNoCommitHereIsNoStart(t *testing.T) {
+	t.Parallel()
+	_, clone := newSandbox(t).cloned()
+	git(t, clone, "checkout", "-q", "-b", "feature")
+	git(t, clone, "branch", "-q", "-D", "main")
+	git(t, clone, "update-ref", "-d", "refs/remotes/origin/main")
+	equal(t, taskStart(t, clone), "")
+}
+
+func TestBranchMadeBeforeKeepsItsCommitWhenTheBaseChanged(t *testing.T) {
+	t.Parallel()
+	clone, ahead := checkedOutElsewhere(t)
+	git(t, clone, "branch", "calin/new", "HEAD")
+	made := git(t, clone, "rev-parse", "calin/new")
+	isTrue(t, made != ahead)
+	equal(t, taskStart(t, clone), made)
 }

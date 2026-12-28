@@ -56,21 +56,25 @@ type Worktree struct {
 // Registrations of worktrees whose directory was deleted by hand are pruned when they hold path
 // or branch; their branches stay.
 func CreateWorktree(ctx context.Context, clone, path, branch string, start *string) (Worktree, error) {
-	request, err := newWorktreeRequest(ctx, clone, path, branch, start)
+	op, err := begin(ctx)
 	if err != nil {
 		return Worktree{}, err
 	}
-	worktrees, err := request.registered(ctx)
+	request, err := newWorktreeRequest(op, clone, path, branch, start)
+	if err != nil {
+		return Worktree{}, err
+	}
+	worktrees, err := request.registered(op)
 	if err != nil {
 		return Worktree{}, err
 	}
 	if there := registeredAt(worktrees, request.target); there != nil {
-		return request.alreadyPresent(ctx, there)
+		return request.alreadyPresent(op, there)
 	}
 	if err := request.checkFree(worktrees); err != nil {
 		return Worktree{}, err
 	}
-	return request.add(ctx)
+	return request.add(op)
 }
 
 type worktreeRequest struct {
@@ -109,7 +113,7 @@ func newWorktreeRequest(ctx context.Context, clone, path, branch string, start *
 }
 
 func checkBranchName(ctx context.Context, clone, branch, ref string) error {
-	check, err := readGit(clone, "check-ref-format", ref).exec(ctx)
+	check, err := readGit(ctx, clone, "check-ref-format", ref).exec()
 	if err != nil {
 		return err
 	}
@@ -120,18 +124,18 @@ func checkBranchName(ctx context.Context, clone, branch, ref string) error {
 	return nil
 }
 
-func (r *worktreeRequest) registered(ctx context.Context) ([]registration, error) {
-	worktrees, err := listWorktrees(ctx, r.clone)
+func (r *worktreeRequest) registered(op operation) ([]registration, error) {
+	worktrees, err := listWorktrees(op, r.clone)
 	if err != nil {
 		return nil, err
 	}
 	for _, worktree := range worktrees {
 		if worktree.prunable && (samePath(worktree.path, r.target) || worktree.ref == r.ref) {
 			// A deleted directory still holds its path and its branch until pruned.
-			if err := pruneWorktrees(ctx, r.clone); err != nil {
+			if err := pruneWorktrees(op, r.clone); err != nil {
 				return nil, err
 			}
-			return listWorktrees(ctx, r.clone)
+			return listWorktrees(op, r.clone)
 		}
 	}
 	return worktrees, nil
@@ -171,10 +175,10 @@ func (r *worktreeRequest) checkFree(worktrees []registration) error {
 	return nil
 }
 
-func (r *worktreeRequest) add(ctx context.Context) (Worktree, error) {
+func (r *worktreeRequest) add(op operation) (Worktree, error) {
 	made := Worktree{Branch: r.branch, BaseRef: r.start, Outcome: WorktreeCreated}
-	add := writeGit(r.clone, "worktree", "add")
-	tip, err := resolveCommit(ctx, r.clone, r.ref)
+	add := writeGit(op, r.clone, "worktree", "add")
+	tip, err := resolveCommit(op, r.clone, r.ref)
 	if err != nil {
 		return Worktree{}, err
 	}
@@ -187,11 +191,11 @@ func (r *worktreeRequest) add(ctx context.Context) (Worktree, error) {
 		// refs/heads.
 		add.arg(r.target, r.branch)
 		made.Outcome = WorktreeResumed
-		if made.BaseRef, err = r.mergeBase(ctx); err != nil {
+		if made.BaseRef, err = r.mergeBase(op); err != nil {
 			return Worktree{}, err
 		}
 	}
-	if _, err := add.run(ctx); err != nil {
+	if _, err := add.run(); err != nil {
 		return Worktree{}, err
 	}
 	if made.Path, err = canonicalize(r.target); err != nil {
@@ -201,7 +205,7 @@ func (r *worktreeRequest) add(ctx context.Context) (Worktree, error) {
 }
 
 func (r *worktreeRequest) mergeBase(ctx context.Context) (string, error) {
-	base, found, err := readGit(r.clone, "merge-base", r.ref, r.start).probe(ctx)
+	base, found, err := readGit(ctx, r.clone, "merge-base", r.ref, r.start).probe()
 	if !found {
 		return r.start, err
 	}
@@ -229,7 +233,11 @@ func isOccupied(path string) (bool, error) {
 // A worktree that is already gone is not an error. A [ConflictError] when path is the clone
 // itself, or a directory that is not a worktree of this clone: nothing is deleted then.
 func RemoveWorktree(ctx context.Context, clone, path string) error {
-	clone, err := workDir(clone)
+	op, err := begin(ctx)
+	if err != nil {
+		return err
+	}
+	clone, err = workDir(clone)
 	if err != nil {
 		return err
 	}
@@ -237,7 +245,7 @@ func RemoveWorktree(ctx context.Context, clone, path string) error {
 	if err != nil {
 		return err
 	}
-	worktrees, err := listWorktrees(ctx, clone)
+	worktrees, err := listWorktrees(op, clone)
 	if err != nil {
 		return err
 	}
@@ -249,11 +257,11 @@ func RemoveWorktree(ctx context.Context, clone, path string) error {
 		return err
 	}
 	if !registered.prunable {
-		if _, err := writeGit(clone, "worktree", "remove", "--force", target).run(ctx); err != nil {
+		if _, err := writeGit(op, clone, "worktree", "remove", "--force", target).run(); err != nil {
 			return err
 		}
 	}
-	return pruneWorktrees(ctx, clone)
+	return pruneWorktrees(op, clone)
 }
 
 func checkGone(clone, target string) error {
@@ -267,8 +275,8 @@ func checkGone(clone, target string) error {
 	return conflict("%s exists but is not a worktree of %s", target, clone)
 }
 
-func pruneWorktrees(ctx context.Context, clone string) error {
-	_, err := writeGit(clone, "worktree", "prune").run(ctx)
+func pruneWorktrees(op operation, clone string) error {
+	_, err := writeGit(op, clone, "worktree", "prune").run()
 	return err
 }
 
@@ -312,7 +320,7 @@ func (r *registration) refuseMain(target string) error {
 }
 
 func listWorktrees(ctx context.Context, clone string) ([]registration, error) {
-	out, err := readGit(clone, "worktree", "list", "--porcelain", "-z").run(ctx)
+	out, err := readGit(ctx, clone, "worktree", "list", "--porcelain", "-z").run()
 	if err != nil {
 		return nil, err
 	}

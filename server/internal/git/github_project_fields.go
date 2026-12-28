@@ -3,7 +3,6 @@ package git
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"calin/internal/proto"
 )
@@ -125,7 +124,7 @@ type rawChoice struct {
 // is ignores case: GitHub logins are not case sensitive.
 func (p rawItemProject) is(project ProjectRef) bool {
 	return p.Number == project.Number && p.Owner != nil && p.Owner.Login != nil &&
-		strings.EqualFold(*p.Owner.Login, project.Owner)
+		sameName(*p.Owner.Login, project.Owner)
 }
 
 func (raw rawIssueFields) fieldsIn(project ProjectRef) *ProjectFields {

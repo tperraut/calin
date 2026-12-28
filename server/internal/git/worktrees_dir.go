@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -28,17 +29,17 @@ func SessionWorktreePath(clone, folder string) (string, error) {
 	if !plain {
 		return "", &InvalidPathError{folder, "not a plain folder name for a worktree"}
 	}
-	return filepath.Join(clone, WorktreesDir, folder), nil
+	return joinFrom(joinFrom(clone, WorktreesDir), folder), nil
 }
 
 func InWorktreesDir(clone, path string) bool {
-	path = strings.TrimRight(path, "/")
-	folder, ok := strings.CutPrefix(path, filepath.Join(clone, WorktreesDir)+"/")
-	if !ok {
+	parts := components(path)
+	if len(parts) == 0 {
 		return false
 	}
-	_, err := SessionWorktreePath(clone, folder)
-	return err == nil
+	last := len(parts) - 1
+	_, err := SessionWorktreePath(clone, parts[last])
+	return err == nil && slices.Equal(parts[:last], components(joinFrom(clone, WorktreesDir)))
 }
 
 // PrepareWorktreesDir makes `<clone>/.worktrees` and keeps it out of git: `/.worktrees/` is added
@@ -46,7 +47,11 @@ func InWorktreesDir(clone, path string) bool {
 // checkout that cannot hold the folder is an error that names it: nothing falls back to another
 // place.
 func PrepareWorktreesDir(ctx context.Context, clone string) error {
-	clone, err := workDir(clone)
+	op, err := begin(ctx)
+	if err != nil {
+		return err
+	}
+	clone, err = workDir(clone)
 	if err != nil {
 		return err
 	}
@@ -58,11 +63,11 @@ func PrepareWorktreesDir(ctx context.Context, clone string) error {
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return &IOError{"creating " + dir + " for the session's worktrees (is the checkout read-only?)", err}
 	}
-	return exclude(ctx, clone)
+	return exclude(op, clone)
 }
 
-func exclude(ctx context.Context, clone string) error {
-	name, err := readGit(clone, "rev-parse", "--git-path", "info/exclude").text(ctx)
+func exclude(op operation, clone string) error {
+	name, err := readGit(op, clone, "rev-parse", "--git-path", "info/exclude").text()
 	if err != nil {
 		return err
 	}

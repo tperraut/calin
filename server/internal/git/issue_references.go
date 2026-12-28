@@ -28,7 +28,7 @@ func IssueReferences(repository string, number uint32, closing []proto.IssueRefe
 			reference.Repository = repository
 		}
 		same := func(one proto.IssueReference) bool {
-			return one.Number == reference.Number && strings.EqualFold(one.Repository, reference.Repository)
+			return one.Number == reference.Number && sameName(one.Repository, reference.Repository)
 		}
 		own := same(proto.IssueReference{Repository: repository, Number: number})
 		if reference.Repository != "" && !own && !slices.ContainsFunc(found, same) && len(found) < maxReferences {
@@ -105,7 +105,7 @@ func linkReference(text string) (reference proto.IssueReference, length int, ok 
 }
 
 func hasPrefixFold(text, prefix string) bool {
-	return len(text) >= len(prefix) && strings.EqualFold(text[:len(prefix)], prefix)
+	return len(text) >= len(prefix) && sameName(text[:len(prefix)], prefix)
 }
 
 func hashReferences(text string) []proto.IssueReference {

@@ -69,3 +69,12 @@ func TestFileNamedWithATrailingSlashIsNotClonedOver(t *testing.T) {
 	isTrue(t, err != nil)
 	equal(t, read(t, s.root, "taken"), "keep")
 }
+
+func TestFileThatAppearsWhereAFailedCloneWasGoingIsKept(t *testing.T) {
+	s := newSandbox(t)
+	upstream, dest := s.repo("upstream"), s.path("taken")
+	t.Setenv("GIT_TRACE", dest)
+	_, err := CloneRepo(t.Context(), upstream, dest)
+	fails[*CommandError](t, err)
+	contains(t, read(t, s.root, "taken"), "clone")
+}

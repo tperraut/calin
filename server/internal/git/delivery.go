@@ -18,14 +18,18 @@ import (
 // ([DefaultBranch]): a session delivers through a pull request, never by pushing to the branch it
 // would be merged into. A [NotFoundError] when there is no such remote or no such branch.
 func PushBranch(ctx context.Context, worktree, remote, branch string, limit time.Duration) error {
-	dir, ref, err := sessionBranch(ctx, worktree, remote, branch, "is never pushed to")
+	op, err := begin(ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := requireCommit(ctx, dir, ref); err != nil {
+	dir, ref, err := sessionBranch(op, worktree, remote, branch, "is never pushed to")
+	if err != nil {
 		return err
 	}
-	return overNetwork(ctx, limit, writeGit(dir, "push", "--set-upstream", remote, ref+":"+ref))
+	if _, err := requireCommit(op, dir, ref); err != nil {
+		return err
+	}
+	return overNetwork(op, limit, dir, "push", "--set-upstream", remote, ref+":"+ref)
 }
 
 // FetchBranch makes the local branch what remote has under that name, when there is no local
@@ -33,14 +37,18 @@ func PushBranch(ctx context.Context, worktree, remote, branch string, limit time
 // branch. Never forced, and an existing local branch is left as it is. Killed after limit. A
 // [NotFoundError] when there is no such remote.
 func FetchBranch(ctx context.Context, clone, remote, branch string, limit time.Duration) error {
-	dir, ref, err := sessionBranch(ctx, clone, remote, branch, "")
+	op, err := begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tip, err := resolveCommit(ctx, dir, ref); err != nil || tip != "" {
+	dir, ref, err := sessionBranch(op, clone, remote, branch, "")
+	if err != nil {
 		return err
 	}
-	return overNetwork(ctx, limit, writeGit(dir, "fetch", "--no-tags", remote, ref+":"+ref))
+	if tip, err := resolveCommit(op, dir, ref); err != nil || tip != "" {
+		return err
+	}
+	return overNetwork(op, limit, dir, "fetch", "--no-tags", remote, ref+":"+ref)
 }
 
 func sessionBranch(ctx context.Context, dir, remote, branch, never string) (string, string, error) {
@@ -55,7 +63,7 @@ func sessionBranch(ctx context.Context, dir, remote, branch, never string) (stri
 	if !known {
 		return "", "", &NotFoundError{"remote " + remote}
 	}
-	ref, err := localRef(branch)
+	ref, err := pushRef(branch)
 	if err != nil {
 		return "", "", err
 	}
@@ -72,14 +80,11 @@ func sessionBranch(ctx context.Context, dir, remote, branch, never string) (stri
 	return dir, ref, nil
 }
 
-func overNetwork(ctx context.Context, limit time.Duration, c *command) error {
-	limited, cancel := context.WithTimeout(ctx, limit)
+func overNetwork(op operation, limit time.Duration, dir string, args ...string) error {
+	limited, cancel := op.within(limit)
 	defer cancel()
-	done, err := noSSHPrompt(c).execWithin(limited, limit)
-	if err != nil {
-		return err
-	}
-	return done.succeeded()
+	_, err := noSSHPrompt(writeGit(limited, dir, args...)).runWithin(limit)
+	return err
 }
 
 func HasRemote(ctx context.Context, dir, remote string) (bool, error) {
@@ -170,12 +175,12 @@ func IsDirty(ctx context.Context, dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	status, err := readGit(dir, "status", "--porcelain", "-z", "--untracked-files=normal").run(ctx)
+	status, err := readGit(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=normal").run()
 	return len(status) > 0, err
 }
 
 func countCommits(ctx context.Context, dir, commits string) (uint32, error) {
-	out, err := readGit(dir, "rev-list", "--count", commits).text(ctx)
+	out, err := readGit(ctx, dir, "rev-list", "--count", commits).text()
 	if err != nil {
 		return 0, err
 	}
@@ -183,8 +188,19 @@ func countCommits(ctx context.Context, dir, commits string) (uint32, error) {
 }
 
 func localRef(branch string) (string, error) {
-	if branch == "" || branch[0] == '-' || branch[0] == '+' || strings.ContainsAny(branch, "\n: ") {
-		return "", &CommandError{"git push", text.Quote(branch) + " is not a valid branch name"}
+	if branch == "" || branch[0] == '-' || strings.ContainsAny(branch, "\n: ") {
+		return "", invalidBranch(branch)
 	}
 	return "refs/heads/" + branch, nil
+}
+
+func pushRef(branch string) (string, error) {
+	if strings.HasPrefix(branch, "+") {
+		return "", invalidBranch(branch)
+	}
+	return localRef(branch)
+}
+
+func invalidBranch(branch string) error {
+	return &CommandError{"git check-ref-format", text.Quote(branch) + " is not a valid branch name"}
 }

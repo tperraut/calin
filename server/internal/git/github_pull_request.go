@@ -60,13 +60,17 @@ func (g GitHub) FindOpenPullRequest(ctx context.Context, dir, branch string) (*P
 // CreatePullRequest opens a pull request in the repository dir is a clone of, and gives it as
 // GitHub then shows it. The head branch must already be pushed.
 func (g GitHub) CreatePullRequest(ctx context.Context, dir string, wanted NewPullRequest) (PullRequestInfo, error) {
+	op, err := begin(ctx)
+	if err != nil {
+		return PullRequestInfo{}, err
+	}
 	args := []string{
 		"pr", "create", "--base=" + wanted.Base, "--head=" + wanted.Head, "--title=" + wanted.Title, "--body-file=-",
 	}
 	if wanted.Draft {
 		args = append(args, "--draft")
 	}
-	out, err := g.ghWithInput(ctx, dir, "pr create", []byte(wanted.Body), args...)
+	out, err := g.send(op, dir, "pr create", []byte(wanted.Body), args...)
 	if err != nil {
 		return PullRequestInfo{}, err
 	}
@@ -77,11 +81,15 @@ func (g GitHub) CreatePullRequest(ctx context.Context, dir string, wanted NewPul
 		return PullRequestInfo{}, unexpected("pr create",
 			fmt.Sprintf("expected the pull request's URL, got %s", text.Quote(out)))
 	}
-	return g.viewReference(ctx, dir, url)
+	return g.viewReference(op, dir, url)
 }
 
 func (g GitHub) EditBody(ctx context.Context, dir string, number uint32, body string) error {
-	_, err := g.ghWithInput(ctx, dir, "pr edit", []byte(body), "pr", "edit", decimal(number), "--body-file=-")
+	op, err := begin(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = g.send(op, dir, "pr edit", []byte(body), "pr", "edit", decimal(number), "--body-file=-")
 	return err
 }
 

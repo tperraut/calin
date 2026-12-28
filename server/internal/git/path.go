@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -98,7 +99,7 @@ func cleanRel(rel string) (string, error) {
 }
 
 // isDotGit ignores case because the filesystems of macOS and Windows do.
-func isDotGit(name string) bool { return strings.EqualFold(name, ".git") }
+func isDotGit(name string) bool { return sameName(name, ".git") }
 
 func contain(root string, parts []string, rel string) (string, error) {
 	for existing := len(parts); existing >= 0; existing-- {
@@ -168,6 +169,10 @@ func canonicalize(path string) (string, error) {
 		// Not filepath.Join: `link/..` means the parent of the link's target.
 		path = here + "/" + path
 	}
+	// filepath follows up to 255 links, the system fewer: past its limit, Rust's canonicalize fails.
+	if _, err := os.Stat(path); err != nil {
+		return "", err
+	}
 	real, err := filepath.EvalSymlinks(path)
 	if _, known := text.Errno(err); err != nil && !known {
 		// filepath says "too many links" in words of its own.
@@ -204,4 +209,28 @@ func absolutize(path string) (string, error) {
 	return path, nil
 }
 
-func samePath(a, b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
+func samePath(a, b string) bool { return slices.Equal(components(a), components(b)) }
+
+// components are the names a path is made of, as Rust's Path compares them: `..` stays, for what
+// it leads to depends on the links before it.
+func components(path string) []string {
+	var parts []string
+	if strings.HasPrefix(path, "/") {
+		parts = append(parts, "/")
+	}
+	for i, part := range strings.Split(path, "/") {
+		if part != "" && (part != "." || i == 0) {
+			parts = append(parts, part)
+		}
+	}
+	return parts
+}
+
+// joinFrom is path seen from dir. It does not clean the path, as [filepath.Join] does: `link/..`
+// is the parent of the link's target.
+func joinFrom(dir, path string) string {
+	if dir == "" || filepath.IsAbs(path) {
+		return path
+	}
+	return strings.TrimSuffix(dir, "/") + "/" + path
+}

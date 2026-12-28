@@ -63,3 +63,17 @@ func TestCheckoutThatCannotHoldTheFolderSaysSo(t *testing.T) {
 		contains(t, err.Error(), "read-only")
 	}
 }
+
+func TestSessionsFolderIsKnownHoweverItsPathIsWritten(t *testing.T) {
+	for path, in := range map[string]bool{
+		"/c/.worktrees/a":      true,
+		"/c/.worktrees/a/.":    true,
+		"/c/./.worktrees//a/":  true,
+		"/c/.worktrees/a/..":   false,
+		"/c/.worktrees/a/b":    false,
+		"/c/.worktrees":        false,
+		"/c/x/../.worktrees/a": false,
+	} {
+		equal(t, InWorktreesDir("/c", path), in, path)
+	}
+}
