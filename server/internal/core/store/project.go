@@ -157,11 +157,11 @@ func indexSessionStatus(db *database, event *proto.Event, body *proto.EventSessi
 func waitingTitle(reason *string) string {
 	if reason != nil {
 		switch *reason {
-		case waitingForPermission:
+		case WaitingForPermission:
 			return "Waiting for permission"
-		case waitingForAnswer:
+		case WaitingForAnswer:
 			return "Waiting for an answer"
-		case waitingAtGate:
+		case WaitingAtGate:
 			return "Waiting at a gate"
 		}
 	}
