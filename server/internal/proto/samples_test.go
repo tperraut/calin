@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"flag"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -33,8 +34,43 @@ func roundTrip(name string, input []byte) (output string, err error) {
 	return string(b), err
 }
 
-func TestEveryTypeAnswersAsSerdeDoes(t *testing.T) {
-	file, err := os.Open("testdata/serde.jsonl")
+const samples = "testdata/samples.jsonl"
+
+var record = flag.String("record", "", "write the answers to the inputs in this file, what `go run ./gen -cases` prints, as the new samples")
+
+func recordSamples(t *testing.T, inputs string) {
+	t.Helper()
+	given, err := os.ReadFile(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	for line := range bytes.Lines(given) {
+		var asked [2]string
+		if err := json.Unmarshal(line, &asked); err != nil {
+			t.Fatal(err)
+		}
+		answer := []any{asked[0], asked[1], nil, nil}
+		if output, err := roundTrip(asked[0], []byte(asked[1])); err != nil {
+			answer[3] = err.Error()
+		} else {
+			answer[2] = output
+		}
+		if err := json.MarshalWrite(&out, answer); err != nil {
+			t.Fatal(err)
+		}
+		out.WriteByte('\n')
+	}
+	if err := os.WriteFile(samples, out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryTypeAnswersAsRecorded(t *testing.T) {
+	if *record != "" {
+		recordSamples(t, *record)
+	}
+	file, err := os.Open(samples)
 	if err != nil {
 		t.Fatal(err)
 	}

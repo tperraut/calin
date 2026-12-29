@@ -2,8 +2,6 @@
 // WebSocket frames and session events. The TypeScript twins in packages/client/src/gen and the
 // JSON codec in codec_gen.go are generated from the declarations here; package gen documents the
 // tags and directives they carry.
-//
-// The JSON is what serde reads and writes for the Rust types of the same names.
 package proto
 
 //go:generate go run ./gen

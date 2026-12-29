@@ -412,7 +412,7 @@ func (d *driver) reported(sessionRepoID *string, path string) (remember func()) 
 
 // subagentStarted follows a subagent the agent started inside its process: it becomes an agent of
 // the session, spawned by the tool call that started it (the "Subagents" semantics in
-// `calin-proto/src/api.rs`).
+// `internal/proto/api.go`).
 func (d *driver) subagentStarted(start agents.SubagentStart) error {
 	if d.lead == nil {
 		return nil

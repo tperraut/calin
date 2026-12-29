@@ -12,13 +12,13 @@ import (
 	"unicode/utf8"
 )
 
-// maxDepth is serde_json's recursion limit: a value nested this deep is refused.
+// A value nested maxDepth deep is refused.
 const maxDepth = 128
 
-// DecodeError says why JSON was refused, in serde_json's words. Clients see this text.
+// DecodeError says why JSON was refused. Clients see this text.
 type DecodeError struct {
 	Message string
-	// Line and Column are 1-based; Line is 0 when serde_json gives no position.
+	// Line and Column are 1-based; Line is 0 for an error without a position.
 	Line, Column int
 	// Union is the offset of the tagged union the error is in, 0 for none or the whole input.
 	Union int
@@ -31,8 +31,8 @@ func (e *DecodeError) Error() string {
 	return fmt.Sprintf("%s at line %d column %d", e.Message, e.Line, e.Column)
 }
 
-// serde reads a tagged union into a buffer before its variant, so an error in there has no
-// position of its own and takes that of the nearest object read directly.
+// An error in a tagged union has no position of its own and takes that of the nearest object that is
+// not in one.
 type decoder struct {
 	buf           []byte
 	pos           int
@@ -365,8 +365,7 @@ func (d *decoder) unknownTag(name []byte, variants []string) {
 	d.buffered++
 }
 
-// serde reads the whole object before it looks at the variant, so a syntax error or a second tag
-// further on wins over a refused value.
+// A syntax error or a second tag further on in the object wins over a refused value.
 func (d *decoder) closeUnion(start int, tag string) {
 	d.depth--
 	if d.err == nil {
@@ -487,7 +486,7 @@ func (d *decoder) mismatch(expected string) {
 		d.literal("false")
 		found = "boolean `false`"
 	case '"':
-		found = "string " + rustDebug(d.quoted())
+		found = "string " + quotedForError(d.quoted())
 	case '[':
 		found = "sequence"
 	case '{':
@@ -502,7 +501,7 @@ func (d *decoder) mismatch(expected string) {
 	d.refuse("invalid type: " + found + ", expected " + expected)
 }
 
-func rustDebug(s []byte) string {
+func quotedForError(s []byte) string {
 	out := []byte{'"'}
 	for _, r := range string(s) {
 		switch {
@@ -547,7 +546,7 @@ func (d *decoder) null() bool {
 	return d.err == nil
 }
 
-// skip passes over a value of no interest, with only the checks serde_json does then.
+// skip passes over a value of no interest, which is checked less than one that is kept.
 func (d *decoder) skip() {
 	if d.err != nil {
 		return
@@ -905,8 +904,8 @@ func (d *decoder) pointHere() bool { return d.pos < len(d.buf) && d.buf[d.pos] =
 
 const invalidNumber = "invalid number"
 
-// number parses the way serde_json does without its float_roundtrip feature: the result can be
-// one unit in the last place off the nearest float64, and logs hold what it gave.
+// number can give one unit in the last place off the nearest float64. It must stay so: logs hold
+// what it gave.
 func (d *decoder) number() number {
 	positive := d.buf[d.pos] != '-'
 	if !positive {

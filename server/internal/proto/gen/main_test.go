@@ -30,7 +30,7 @@ func TestTheSamplesCoverEveryType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := os.Open(filepath.Join("..", "testdata", "serde.jsonl"))
+	file, err := os.Open(filepath.Join("..", "testdata", "samples.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +43,6 @@ func TestTheSamplesCoverEveryType(t *testing.T) {
 		}
 	}
 	if samples.PeekKind() != jsontext.KindInvalid {
-		t.Error("testdata/serde.jsonl holds more samples than there are cases: run `make go-samples`")
+		t.Error("testdata/samples.jsonl holds more samples than there are cases: run `make go-samples`")
 	}
 }

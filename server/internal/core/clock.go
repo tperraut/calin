@@ -18,7 +18,7 @@ func (c *ManualClock) Set(ms int64)        { c.now.Store(ms) }
 func (c *ManualClock) Advance(ms int64)    { c.now.Add(ms) }
 func (c *ManualClock) NowMS() int64        { return c.now.Load() }
 
-// jiff::Timestamp::MIN and MAX, in milliseconds.
+// The first and the last moment of the calendar, in milliseconds.
 func ValidTimestamp(ms int64) bool { return ms >= -377705023201000 && ms <= 253402207200999 }
 
 // LocalDate represents a civil date as midnight UTC, even when local midnight does not exist.

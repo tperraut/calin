@@ -153,7 +153,7 @@ func (d *driver) handMidTurn(next input) error {
 // nothing else holds it: written while a tool call of the agent's own runs, it is read when that
 // call returns, the agent's next step. Until one runs Calin holds it, so that the user can still
 // take a message back; written after the call returned, it would be read only at the call after
-// (the "Messages" semantics in `calin-proto/src/api.rs`).
+// (the "Messages" semantics in `internal/proto/api.go`).
 func (d *driver) handWaiting() error {
 	// Not for an agent being stopped either: its handle is gone already.
 	if !d.handsMidTurn() || d.agent.handle == nil {

@@ -15,7 +15,7 @@ import (
 	"calin/internal/workflow"
 )
 
-// The two answers a gate takes (the "gate" semantics in `calin-proto/src/api.rs`).
+// The two answers a gate takes (the "gate" semantics in `internal/proto/api.go`).
 const (
 	gateApprove = "approve"
 	gateReject  = "reject"
@@ -407,7 +407,7 @@ func (w *workflowState) asked(questionID string) (answerWait, bool) {
 }
 
 // checkAnswer refuses an answer a gate cannot take (the "gate" semantics in
-// `calin-proto/src/api.rs`). Any other question takes any answer.
+// `internal/proto/api.go`). Any other question takes any answer.
 func (w *workflowState) checkAnswer(questionID, answer string) error {
 	if waits, ok := w.asked(questionID); !ok || !waits.gate || answer == gateApprove || answer == gateReject {
 		return nil

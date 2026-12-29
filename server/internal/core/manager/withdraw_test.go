@@ -9,7 +9,7 @@ import (
 	"calin/internal/proto"
 )
 
-// Taking back a message that still waits (the "Messages" semantics in `calin-proto/src/api.rs`):
+// Taking back a message that still waits (the "Messages" semantics in `internal/proto/api.go`):
 // never handed after that, `input_withdrawn` on record, the text as typed and its files given back;
 // refused once the agent has it.
 

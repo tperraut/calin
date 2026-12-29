@@ -110,4 +110,4 @@ async function load(server) {
     conversation_ms: stats(conversation), html_ms: stats(html), replay_ms: stats(replay), replay_events: session.head_seq, replay_bytes: bytes };
 }
 
-console.log(JSON.stringify(await withServer(binary, "local", load), null, 2));
+console.log(JSON.stringify(await withServer(binary, load), null, 2));

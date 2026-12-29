@@ -57,7 +57,6 @@ func emptyFolder(folder *os.Root) error {
 	}
 	defer dir.Close()
 	for {
-		// Rust stops at the first error in directory order. fs.ReadDir sorts.
 		names, err := dir.Readdirnames(128)
 		for _, name := range names {
 			info, err := folder.Lstat(name)

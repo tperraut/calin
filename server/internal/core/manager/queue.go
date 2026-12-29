@@ -6,7 +6,7 @@ import (
 	"sync"
 )
 
-// queue is the session queue (the "queue" semantics in `calin-proto/src/api.rs`): at most
+// queue is the session queue (the "queue" semantics in `internal/proto/api.go`): at most
 // `Settings::max_parallel` root sessions prepare or run at a time. A session's driver takes a slot
 // before it sets either status and gives it back with any other; a driver that finds none waits
 // here, oldest session first. Child sessions never come here: they have a limit of their own.

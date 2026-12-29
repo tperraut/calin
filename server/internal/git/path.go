@@ -187,8 +187,8 @@ func absolutize(path string) (string, error) {
 
 func samePath(a, b string) bool { return slices.Equal(components(a), components(b)) }
 
-// components are the names a path is made of, as Rust's Path compares them: `..` stays, for what
-// it leads to depends on the links before it.
+// components are the names a path is made of: `..` stays, for what it leads to depends on the links
+// before it.
 func components(path string) []string {
 	var parts []string
 	if strings.HasPrefix(path, "/") {

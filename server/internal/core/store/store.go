@@ -265,8 +265,7 @@ func (s *Store) RepoInUse(ctx context.Context, repoID string) (bool, error) {
 	return call(ctx, s, func() (bool, error) { return repoInUse(s.db, repoID) })
 }
 
-// ImportedWorktree is the worktree an imported session has of a repo, and the branch it holds there
-// (Go server spec, section 4).
+// ImportedWorktree is the worktree an imported session has of a repo, and the branch it holds there.
 type ImportedWorktree struct{ RepoID, Path, Branch string }
 
 // ImportedWorktrees lists them, whether or not they are still on disk.

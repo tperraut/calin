@@ -19,7 +19,7 @@ type answerInner struct {
 	Login string `json:"login"`
 }
 
-// As serde reads a struct: a field it knows may come once, any other as often as it likes.
+// A known field may come once, any other as often as it likes.
 func TestFieldGivenTwiceIsRefusedAndAnUnknownOneIsNot(t *testing.T) {
 	for _, twice := range []string{
 		`{"name":"a","name":"a","map":{}}`,
@@ -36,8 +36,7 @@ func TestFieldGivenTwiceIsRefusedAndAnUnknownOneIsNot(t *testing.T) {
 	equal(t, must(decodeAnswer[answerInside](`{"":null,"login":"a"}`))(t).Login, "a")
 }
 
-// Each value is what jiff 1.0.3, which the Rust server reads dates with, gives for the text.
-func TestDatesAreReadAsTheRustServerReadsThem(t *testing.T) {
+func TestDates(t *testing.T) {
 	for at, want := range map[string]int64{
 		"2025-01-02T03:04:05Z":                         1_735_787_045_000,
 		"2025-01-02 03:04:05Z":                         1_735_787_045_000,

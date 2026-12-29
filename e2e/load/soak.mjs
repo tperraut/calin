@@ -24,7 +24,7 @@ async function soak(server) {
 
   async function turnEnds(id, after) {
     await until("turn of " + id, async () => {
-      const { session } = await s.poll("/sessions/" + id);
+      const { session } = await s.get("/sessions/" + id);
       return session.head_seq > after && session.status === "review" && session;
     });
     count.turns++;
@@ -75,4 +75,4 @@ async function soak(server) {
   console.log(JSON.stringify({ at: "end", ...usage(server.pid), ...count }));
 }
 
-await withServer(binary, "local", soak);
+await withServer(binary, soak);

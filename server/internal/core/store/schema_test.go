@@ -21,7 +21,7 @@ func TestTheSchemaChangesOnlyWithItsVersion(t *testing.T) {
 }
 
 func TestTheKindColumnMatchesTheWireTag(t *testing.T) {
-	file, err := os.Open("../../proto/testdata/serde.jsonl")
+	file, err := os.Open("../../proto/testdata/samples.jsonl")
 	check(t, err)
 	defer file.Close()
 	kinds := make(map[string]bool)

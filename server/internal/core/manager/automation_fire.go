@@ -148,7 +148,7 @@ func (m *Manager) fireAlone(ctx context.Context, id string, why firing) (automat
 }
 
 // activeSession is the automation's session that is still at work, if there is one. An imported one
-// is at work on the Rust server, if anywhere (Go server spec, section 4).
+// never works here.
 func (m *Manager) activeSession(ctx context.Context, id string) (*proto.Session, error) {
 	sessions, err := m.store.Sessions(ctx)
 	if err != nil {

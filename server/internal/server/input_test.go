@@ -10,7 +10,7 @@ import (
 	"calin/internal/proto"
 )
 
-func TestAxumJSON(t *testing.T) {
+func TestJSONBodies(t *testing.T) {
 	equal(t, jsonMediaType(`Application/problem+json; label="a = b; c"`), true)
 	const syntax = "Failed to parse the request body as JSON: "
 	const data = "Failed to deserialize the JSON body into the target type: "

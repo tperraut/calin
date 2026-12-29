@@ -16,7 +16,7 @@ func (o option) label() string {
 	return "--" + o.name + " <" + o.value + ">"
 }
 
-// usage is clap's usage line: of the whole command, or of what was used and what it needs.
+// usage is the usage line of the whole command, or of what was used and what it needs.
 func (s *spec) usage(path []string, used map[string][]string) string {
 	line := strings.Join(path, " ")
 	switch {

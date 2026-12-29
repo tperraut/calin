@@ -38,7 +38,7 @@ func TestValuesAreReadInBothSpellings(t *testing.T) {
 	}
 }
 
-func TestWhatClapRefusesIsRefused(t *testing.T) {
+func TestAWrongCommandLineIsRefusedWithItsReason(t *testing.T) {
 	cases := []struct {
 		args []string
 		says string

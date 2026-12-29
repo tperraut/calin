@@ -147,7 +147,7 @@ func TestNotes(t *testing.T) {
 		t.Fatal()
 	}
 }
-func TestRustPrompts(t *testing.T) {
+func TestPrompts(t *testing.T) {
 	for _, row := range []struct {
 		tools bool
 		child *ChildOf

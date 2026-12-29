@@ -203,7 +203,7 @@ func TestAProcessIsAskedToExitBeforeItIsKilled(t *testing.T) {
 	}
 }
 
-func TestAStatusReadsAsRustWritesIt(t *testing.T) {
+func TestTheTextOfAStatus(t *testing.T) {
 	for script, want := range map[string]string{
 		"exit 0":        "exit status: 0",
 		"exit 4":        "exit status: 4",

@@ -27,7 +27,7 @@ func GitFailure(err error) error {
 	return e
 }
 
-// ReadOnlyImport refuses to change a task copied from the Rust server (Go server spec, section 4).
+// ReadOnlyImport refuses to change a task copied from another data directory.
 func ReadOnlyImport() error {
 	return Errorf(Conflict, "this task was imported from the Rust server: it can only be read here")
 }

@@ -15,7 +15,7 @@ import (
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
-func TestRustJSON(t *testing.T) {
+func TestJSONFilesKeepTheirForm(t *testing.T) {
 	for file, data := range map[string]any{
 		"title": []string{DefaultTitle("  Fix the bug  \nmore"), DefaultTitle(strings.Repeat("é", 90)), Excerpt(strings.Repeat("é", 90))},
 		"repo_proposals": struct {

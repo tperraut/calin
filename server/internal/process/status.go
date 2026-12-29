@@ -5,7 +5,7 @@ import (
 	"syscall"
 )
 
-// Status is how a program ended. Its text is the one Rust gives an ExitStatus.
+// Status is how a program ended. Its text is shown to the user and kept in logs.
 type Status struct {
 	wait syscall.WaitStatus
 }

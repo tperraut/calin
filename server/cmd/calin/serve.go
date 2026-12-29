@@ -132,7 +132,7 @@ func parseBind(bind string) (netip.AddrPort, error) {
 	return addr, nil
 }
 
-// socketAddr accepts what Rust's SocketAddr parses: the zone of an IPv6 address is a number.
+// socketAddr takes the zone of an IPv6 address as a number only.
 func socketAddr(bind string) (netip.AddrPort, error) {
 	addr, err := netip.ParseAddrPort(bind)
 	if zone := addr.Addr().Zone(); err == nil && zone != "" {

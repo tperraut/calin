@@ -21,7 +21,7 @@ func TestArrayInsteadOfObject(t *testing.T) {
 	}
 }
 
-func TestAxumPaths(t *testing.T) {
+func TestErrorPaths(t *testing.T) {
 	a := open(t, config(t, nil))
 	const syntax = "Failed to parse the request body as JSON: "
 	const data = "Failed to deserialize the JSON body into the target type: "

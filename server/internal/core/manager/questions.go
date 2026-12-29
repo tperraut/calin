@@ -43,7 +43,7 @@ func (m *Manager) AnswerQuestion(ctx context.Context, sessionID, questionID, ans
 }
 
 // ask puts the agent's question to the user (the "Questions" semantics in
-// `calin-proto/src/api.rs`).
+// `internal/proto/api.go`).
 func (d *driver) ask(agentID string, question proto.Question) (string, error) {
 	if isClosed(d.status) {
 		return "", closedError(d.status)

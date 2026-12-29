@@ -41,10 +41,9 @@ func run(ctx context.Context, cfg config, stdout io.Writer) error {
 	return err
 }
 
-// collectOften keeps the server's memory near Rust's under load (Go server spec, section 5). Not
-// before the index is caught up, which it would slow down by a quarter. What it returns counts as
-// memory in use for the collector and takes none, since nothing writes to it: a small heap is
-// then not collected all the time.
+// collectOften keeps the server's memory small under load. Not before the index is caught up,
+// which it would slow down by a quarter. What it returns counts as memory in use for the collector
+// and takes none, since nothing writes to it: a small heap is then not collected all the time.
 func collectOften() []byte {
 	if os.Getenv("GOGC") != "" {
 		return nil

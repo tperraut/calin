@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// instant is the text jiff, which the Rust server reads dates with, takes for a timestamp: the
-// grammar of https://tc39.es/proposal-temporal/#sec-temporal-iso8601grammar with an offset.
+// instant is a timestamp with an offset, in the grammar of
+// https://tc39.es/proposal-temporal/#sec-temporal-iso8601grammar.
 var instant = func() *regexp.Regexp {
 	const (
 		fraction = `(?:[.,](\d{1,9}))?`
@@ -21,7 +21,7 @@ var instant = func() *regexp.Regexp {
 		`(?:[Zz]|([-+])` + clock + `)` + zone + note + `$`)
 }()
 
-// The first and the last second a jiff Timestamp can hold.
+// The first and the last second a date may name: outside, it is refused.
 const (
 	firstInstant = -377705023201
 	lastInstant  = 253402207200

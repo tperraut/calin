@@ -12,7 +12,7 @@ func TestCLIJSON(t *testing.T) {
 		for _, n := range []int{126, 127, 128, 129} {
 			line := strings.Repeat(pair[0], n) + "0" + strings.Repeat(pair[1], n)
 			if (parse(line) != nil) != (n < 128) {
-				t.Errorf("serde depth %s %d", pair[0], n)
+				t.Errorf("depth %s %d", pair[0], n)
 			}
 		}
 	}

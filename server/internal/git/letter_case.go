@@ -19,8 +19,8 @@ func asciiLower(s string) string {
 // (U+212A) is not a `k` in a host, a repository or a file's name.
 func sameName(a, b string) bool { return asciiLower(a) == asciiLower(b) }
 
-// lowercase is Rust's str::to_lowercase, which applies the two rules of Unicode's SpecialCasing
-// that [strings.ToLower] leaves out: `İ`, and `Σ` at the end of a word.
+// lowercase applies the two rules of Unicode's SpecialCasing that [strings.ToLower] leaves out: `İ`,
+// and `Σ` at the end of a word.
 func lowercase(s string) string {
 	var out strings.Builder
 	runes := []rune(s)

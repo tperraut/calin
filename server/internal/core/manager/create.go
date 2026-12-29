@@ -16,7 +16,7 @@ import (
 // CreateSession creates a session and returns it as soon as its prompt is recorded, with status
 // `queued`. Its repos are then prepared and its lead agent started in the background, or its
 // workflow when it names one; all of it shows up as events. With every slot taken it stays `queued`
-// until one is free (the "queue" semantics in `calin-proto/src/api.rs`). Invalid also for a
+// until one is free (the "queue" semantics in `internal/proto/api.go`). Invalid also for a
 // workflow that is unknown or does not validate.
 func (m *Manager) CreateSession(ctx context.Context, request proto.CreateSessionRequest) (*proto.SessionDetail, error) {
 	return m.create(ctx, request, nil, nil)

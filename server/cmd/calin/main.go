@@ -1,4 +1,4 @@
-// Command calin is the Go server of Calin (docs/specs/2026-12-28-go-server.md).
+// Command calin is the server of Calin.
 package main
 
 import (
@@ -49,7 +49,6 @@ type caused struct {
 func (e caused) Error() string { return e.message + ": " + e.cause.Error() }
 func (e caused) Unwrap() error { return e.cause }
 
-// describe prints an error and its cause as the Rust binary does.
 func describe(err error) string {
 	if with, ok := errors.AsType[caused](err); ok {
 		return with.message + "\n\nCaused by:\n    " + with.cause.Error()

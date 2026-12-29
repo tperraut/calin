@@ -15,8 +15,7 @@ func TestOnlyASCIILettersOfARemoteAreReadInAnyCase(t *testing.T) {
 	equal(t, runState("\u017fuccess", nil), proto.RunStateInProgress)
 }
 
-// Each value is what Rust's to_lowercase gives.
-func TestNamesAreLowercasedAsRustDoes(t *testing.T) {
+func TestNamesAreLowercasedAsUnicodeSays(t *testing.T) {
 	for name, want := range map[string]string{
 		"README.md":           "readme.md",
 		"\u0130.png":          "i\u0307.png",

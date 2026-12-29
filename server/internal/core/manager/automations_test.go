@@ -1111,7 +1111,7 @@ func TestAOnceAutomationEditedWhileItFiresFiredForGood(t *testing.T) {
 	equal(t, a.automation(id).Enabled, false)
 }
 
-func TestAutomationsAreListedInTheOrderRustGivesThem(t *testing.T) {
+func TestAutomationsAreListedInOrder(t *testing.T) {
 	a := newAutomated(t)
 	for _, name := range []string{"İzmit", "beta", "İzmir", "Izzo", "Alpha"} {
 		wanted := automation(schedule("* * * * *"), "Tidy up", true)
