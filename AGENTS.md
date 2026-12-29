@@ -1,6 +1,6 @@
 # AGENTS.md: working in this repository
 
-Calin is a self-hosted orchestrator for coding agents. One Rust server runs agent CLIs in git
+Calin is a self-hosted orchestrator for coding agents. One Go server runs agent CLIs in git
 worktrees, records everything they do as an append-only event log, and serves a SolidJS web app
 that shows sessions live. A session can span several repositories.
 
@@ -9,19 +9,21 @@ milestone is in progress and what is done.
 
 ## Commands
 
-Everything goes through `make`, which puts the toolchains on `PATH` itself. Do not call `cargo`,
-`vp` or `bun` from a bare shell and assume they resolve.
+Everything goes through `make`, which puts the toolchains on `PATH` itself. Do not call `go`,
+`vp` or `bun` from a bare shell and assume they resolve to the right version.
 
 | Command | What it does |
 | --- | --- |
-| `make check` | The validation gate: Rust format, clippy, tests, generated-type drift, shared client check and tests, then check, tests and build of the web app |
+| `make check` | The validation gate: gofmt, vet, staticcheck, the exhaustive and sum-type linters and the race-enabled tests of the server, generated-type drift, shared client check and tests, then check, tests and build of the web app. `make check-server`, `check-client` and `check-app` run one part |
 | `make ci` | `make check` without the web app build: what the CI workflow runs |
-| `make gen` | Regenerate `packages/client/src/gen/` from `crates/calin-proto` |
-| `make fmt` | Format Rust and web code |
-| `make dev-server` | Server with the mock runner on `127.0.0.1:4680` |
+| `make gen` | Regenerate the JSON codec (`codec_gen.go`) and `packages/client/src/gen/` from `server/internal/proto` |
+| `make samples` | Record again the answers the wire type and session manager tests compare with (`testdata/`). Read the diff: each line is a change of behaviour |
+| `make fmt` | Format Go and web code |
+| `make dev-server` | Server with the mock runner on `127.0.0.1:4680`, its data in `target/dev-home` |
 | `make dev-app` | The web app's dev server on port 5174, proxying `/api` to the server |
-| `make build` | Web app (`apps/app`), then the release binary that embeds it, `target/release/calin`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
-| `make e2e` | Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider, then private network mode on `[::1]`. Exit 2 means no browser was found, which is not a pass. |
+| `make build` | Web app (`apps/app`), then the release binary that embeds it, `target/go/calin`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
+| `make e2e` | `make -j3 e2e` is faster: its three scripts are independent. Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider, then private network mode on `[::1]`. Exit 2 means no browser was found, which is not a pass. |
+| `make load` | Measures the server with ten mock agents (`e2e/load/README.md`) |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
 with the same `PATH` the Makefile exports.
@@ -29,8 +31,9 @@ with the same `PATH` the Makefile exports.
 ## CI
 
 `.github/workflows/ci.yml` runs `make ci` (lint and tests, no build and no browser) on every push to
-`main` and every pull request. It installs Rust and Vite+ the way `make setup` does, so the gate
-has one definition, in the Makefile. Change a check there, not in the workflow.
+`main` and every pull request. The runner's own Go downloads the version `server/go.mod` names, as
+on a developer's machine. The gate has one definition, in the Makefile. Change a check there, not in
+the workflow.
 
 ## Merging pull requests
 
@@ -43,18 +46,20 @@ the style of `git log`.
 
 | Path | What lives there | Rules |
 | --- | --- | --- |
-| `crates/calin-proto` | Every type that crosses the network: REST bodies, WebSocket frames, events | The single source of truth. Change a shape here first, run `make gen`, then use it. Never edit `packages/client/src/gen/` by hand. New fields on existing types are optional so old logs still parse. |
-| `crates/calin-core` | Sessions, the store (SQLite index + NDJSON logs), the event bus, the session manager | No HTTP and no process spawning here. The log is the source of truth; the index must be rebuildable from it. |
-| `crates/calin-git` | Everything that runs `git` or touches a checkout: worktrees, changes, diffs, directory listings, file reads and writes | A blocking library: callers use `spawn_blocking`. Shells out to the `git` CLI. Every path from outside goes through its one path-safety function. Deletes a branch only through `delete_session_branch` (compare-and-delete, at the commit the user confirmed). |
-| `crates/calin-term` | Pseudo-terminals for the built-in terminal, and the `ps` process table reader (`processes`) the server's memory reading shares | No HTTP here; the server bridges a terminal to its socket. |
-| `crates/calin-workflow` | Workflow files: parsing, validation, templates and the engine | Pure: no I/O, no other crate of this workspace. Its rules are `docs/specs/2026-11-27-workflows.md`; change the spec first. |
-| `crates/calin-auth` | Sign-in with OpenID Connect, sessions, device tokens | The most security-sensitive code here. No web framework, no other crate of this workspace. Prefer refusing to guessing; every refusal has a test; no secret in any `Debug` or log. Its rules are `docs/specs/2026-11-27-remote-access.md`. |
-| `crates/calin-push` | Web Push: VAPID keys, subscriptions, encryption, sending | Crypto from `ring` only. An endpoint is a capability URL: log its host, never the URL. |
-| `crates/calin-install` | Renders and checks a server installation | Never changes the machine: it renders files and commands, and runs read-only probes. Rendered files have golden tests. |
-| `crates/calin-agents` | The runner interface and its implementations (`mock`, `claude`, `codex`) | Nothing runner-specific leaks past the interface. Every runner emits `calin_proto::EventBody` only. A runner is tested against recorded fixtures in `fixtures/`. |
-| `crates/calin-server` | axum routes, the WebSocket, static assets | Routes live under `/api/v1` and match the table in `calin-proto/src/api.rs` exactly. Handlers stay thin and call `calin-core`. |
-| `crates/calin-cli` | The `calin` binary | Argument parsing and wiring only. |
-| `crates/calin-testkit` | Helpers that tests of several crates share, such as whether a process is still alive | A dev-dependency only. Works on Linux and macOS alike: no `/proc` without a fallback. |
+| `server/cmd/calin` | The `calin` binary | Argument parsing and wiring only. |
+| `server/internal/proto` | Every type that crosses the network: REST bodies, WebSocket frames, events | The single source of truth. Change a shape here first, run `make gen`, then use it. Never edit `codec_gen.go` or `packages/client/src/gen/` by hand. New fields on existing types are optional so old logs still parse. |
+| `server/internal/core` | Sessions, the store (`store`: SQLite index + NDJSON logs, event feeds), the session manager (`manager`), repos, worktrees, automations, settings | No HTTP and no process spawning here. The log is the source of truth; the index must be rebuildable from it. |
+| `server/internal/git` | Everything that runs `git` or `gh`, or touches a checkout: worktrees, changes, diffs, directory listings, file reads and writes | Shells out to the CLIs. Every path from outside goes through its one path-safety check (`path.go`). Deletes a branch only through `DeleteSessionBranch` (compare-and-delete, at the commit the user confirmed). |
+| `server/internal/process` | Starts child processes, each leading its own process group, reads their output and kills what they leave | Every child process goes through it: no package waits on a program by itself. |
+| `server/internal/term` | Pseudo-terminals for the built-in terminal, and the process table reader (`processes.go`) the server's memory reading shares | No HTTP here; the server bridges a terminal to its socket. |
+| `server/internal/workflow` | Workflow files: parsing, validation, templates and the engine | Pure: no I/O, no other package of this module. Its rules are `docs/specs/2026-11-27-workflows.md`; change the spec first. |
+| `server/internal/auth` | Sign-in with OpenID Connect, sessions, device tokens, paired browsers | The most security-sensitive code here. No web framework. Prefer refusing to guessing; every refusal has a test; no secret in any log (`internal/secret` hides it when printed). Its rules are `docs/specs/2026-11-27-remote-access.md`. |
+| `server/internal/push` | Web Push: VAPID keys, subscriptions, encryption, sending | Crypto from the standard library only. An endpoint is a capability URL: log its host, never the URL. |
+| `server/internal/install` | Renders and checks a server installation | Never changes the machine: it renders files and commands, and runs read-only probes. Rendered files have golden tests. |
+| `server/internal/agents` | The runner interface and its implementations (`mock`, `claude`, `codex`) | Nothing runner-specific leaks past the interface. Every runner emits the event bodies of `internal/proto` only. A runner is tested against recorded fixtures in `fixtures/`. |
+| `server/internal/server` | HTTP routes, the WebSocket, the tool endpoint, static assets | Routes live under `/api/v1` and match the table in `internal/proto/api.go` exactly. Handlers stay thin and call `internal/core`. |
+| `server/internal/outbound`, `secret`, `files`, `text` | Shared helpers: HTTP requests to other servers, values that must not be printed, path resolution and folder removal, text for people | Look here before writing a helper. |
+| `server/internal/testkit` | Helpers that tests of several packages share: whether a process is still alive, what a test left running, a sign-in provider | Only tests and `server/tools/signin-provider` import it. Works on Linux and macOS alike: no `/proc` without a fallback. |
 | `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), imported by the web app as `@calin/client/*` | No UI code and no app state. The app imports it through a path alias; it is never built on its own. |
 | `apps/app` | The SolidJS app the binary serves (`docs/design/redesign/` is its source of truth) | See "Web app" below. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
 | `e2e` | Browser end-to-end scenarios and their harness | Runs against the real binary in dry run. A change to a user-visible flow updates its scenario in the same commit. |
@@ -82,29 +87,37 @@ the style of `git log`.
   that branch is merged. No automation, workflow, poller, retention rule or agent tool may reach
   it (`docs/specs/2026-11-29-workspace.md`, section 2, "Cleaning up merged work").
 - **Confirmed actions need the web app's page.** A route that merges, posts as the user, closes,
-  re-runs, deletes or commits for the user is `Access::Confirmed` in the route list: it redeems a
+  re-runs, deletes or commits for the user is `confirmed` in the route list: it redeems a
   single-use token bound to exactly what it does, which only a paired browser (local mode) or a
   browser session (public mode) can get (`docs/specs/2026-11-29-github-work.md`, section 7).
 - **Routes that make an agent act need a paired browser.** Starting a session, sending a message,
   answering a permission request or a question, resuming, shipping, and starting or scheduling
-  an automation are `Access::Paired`, and so are both WebSockets: in local mode only a paired
+  an automation are `paired`, and so are both WebSockets: in local mode only a paired
   browser gets through, with no token and no dialog (same spec, section 7.1). Server-side starts
   call the manager, not HTTP.
 - **Every route is guarded.** In public mode every `/api` route and both WebSocket upgrades need
   a session or a device token. Routes are registered through the one list the guard test walks;
   never add a route beside it.
-- **No OpenSSL, no C++ toolchain.** TLS is rustls on `ring`. A dependency that needs OpenSSL,
-  `aws-lc`, CMake or a C++ compiler does not go in.
+- **No OpenSSL, no C++ toolchain.** TLS and cryptography are Go's own (`crypto/...`). The only C is
+  SQLite, so a C compiler is needed. A dependency that needs OpenSSL, CMake or a C++ compiler does
+  not go in.
 
-## Rust
+## Go
 
-- Edition 2024, `unsafe` is forbidden, clippy warnings are errors.
-- Errors: `thiserror` enums in libraries, `anyhow` only in the binary. No `unwrap`/`expect`
-  outside tests, except on invariants explained in a comment.
-- Async is tokio. Blocking work (SQLite, git, file walks) goes through `spawn_blocking` or a
-  dedicated thread; never block the runtime.
-- Tests sit next to the code they cover. Anything touching disk uses `tempfile`; never the real
-  `~/.calin`. The data directory always comes from one resolver that honors `CALIN_HOME`.
+- The version is the one in `server/go.mod`. The standard library comes first: a new dependency
+  needs a reason in the pull request.
+- Errors are returned, wrapped with `%w` when the caller may look inside, and carry a kind
+  (`core.ErrorKind`) where a route turns them into a status. `panic` is for a broken invariant only.
+- Every goroutine has an owner that waits for it to end, and a way to be told to stop: a context,
+  or a channel its owner closes. The tests of a package that starts goroutines or processes run
+  through `testkit.Main`, which fails when one is left.
+- A read follows the caller's context. A call that changes a repo or a file runs to its end when the
+  caller leaves (`context.WithoutCancel`), with its own time limit.
+- A closed set of types is an interface marked `//sumtype:decl`, an enum a named type with
+  constants: the linters fail a `switch` that misses a case. Do not silence them with a `default`.
+- Tests sit next to the code they cover and run with `-race`. Anything touching disk uses
+  `t.TempDir()`; never the real `~/.calin`. The data directory always comes from one resolver that
+  honors `CALIN_HOME` (`core.ResolveHome`).
 
 ## Web app
 
@@ -148,6 +161,8 @@ what changed.
 - `docs/specs/2026-12-15-tool-output.md`: the limits on tool output Claude agents run with, and the
   `tool_output_measured` event.
 - `docs/status.md`: milestone progress.
-- `crates/calin-proto/src/api.rs`: the REST route table.
-- `crates/calin-proto/src/ws.rs`: the WebSocket protocol.
-- `crates/calin-proto/src/terminal.rs`: the terminal socket.
+- `docs/specs/2026-12-28-go-server.md`: how the server was ported from Rust, and where Go
+  breaks silently (section 2).
+- `server/internal/proto/api.go`: the REST route table.
+- `server/internal/proto/ws.go`: the WebSocket protocol.
+- `server/internal/proto/terminal.go`: the terminal socket.

@@ -7,9 +7,9 @@ export function socketUrl(location: Pick<Location, "protocol" | "host">, path: s
   return `${scheme}//${location.host}${API_BASE}${path}`;
 }
 
-/** The subprotocol the server answers on both sockets (`calin_proto::SOCKET_PROTOCOL`). */
+/** The subprotocol the server answers on both sockets (`proto.SocketProtocol`). */
 const SOCKET_PROTOCOL = "calin";
-/** Before the key in the subprotocol that carries it (`calin_proto::SOCKET_KEY_PREFIX`). */
+/** Before the key in the subprotocol that carries it (`proto.SocketKeyPrefix`). */
 const SOCKET_KEY_PREFIX = "calin-browser-key.";
 
 /**

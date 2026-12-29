@@ -26,7 +26,7 @@ export default defineConfig({
     proxy: {
       // `ws: true` carries /api/v1/ws through.
       "/api": { target: api, ws: true },
-      // Sign-in in public mode: the browser navigates to these (api.rs).
+      // Sign-in in public mode: the browser navigates to these (proto/api.go).
       "/auth": { target: api },
     },
   },

@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, screenshotDir, start } from "./harness.mjs";
 import { idleHandoff } from "./idle-handoff.mjs";
 
-const binary = resolve(process.argv[2] ?? "../target/debug/calin");
+const binary = resolve(process.argv[2] ?? "../target/go/calin");
 const shots = screenshotDir(process.argv[3]);
 
 let env;
@@ -649,7 +649,10 @@ try {
   const teamRows = await stripRows.allInnerTexts();
   check("the strip lists each dispatched agent, waiting for the user",
     teamRows.length === 2 && ["part A", "part B"].every((part) => teamRows.some((row) => row.includes(part) && row.includes("Needs you"))), teamRows.join(" | "));
-  const teamStep = await page.locator('[data-part="activity-step"]').innerText({ timeout: 2000 }).catch(() => "");
+  // The lead moves on to step 2 after it dispatched both agents.
+  const stepUnderWay = page.locator('[data-part="activity-step"]');
+  await stepUnderWay.filter({ hasText: "Step 2" }).waitFor({ timeout: 20000 }).catch(() => {});
+  const teamStep = await stepUnderWay.innerText({ timeout: 2000 }).catch(() => "");
   check("the strip names the task's step under way", /^Step 2 of 3: Implement/.test(teamStep), teamStep);
   await desk.shot("chat-strip-team");
   for (const part of ["part A", "part B"]) {

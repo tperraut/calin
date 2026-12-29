@@ -54,7 +54,7 @@ export function EditorTool(props: { task: string }) {
   createEffect(
     () => {
       const file = target();
-      // A repo attached `read` refuses every write (api.rs): its files open read only.
+      // A repo attached `read` refuses every write (proto/api.go): its files open read only.
       const readOnly = repos().some(
         (repo) => repo.id === file?.sessionRepoId && repo.mode === "read",
       );

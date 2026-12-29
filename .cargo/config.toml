@@ -1,3 +1,0 @@
-[env]
-# Where ts-rs writes the TypeScript twins of calin-proto (see `make gen`).
-TS_RS_EXPORT_DIR = { value = "packages/client/src/gen", relative = true }

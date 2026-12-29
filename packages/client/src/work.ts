@@ -17,7 +17,7 @@ export function preselectedMethod(allowed: readonly MergeMethod[] | undefined): 
   return { method, why: "This repo does not allow merge commits." };
 }
 
-/** The `reviewer` that asks GitHub Copilot for a review (`calin_proto::COPILOT_REVIEWER`). */
+/** The `reviewer` that asks GitHub Copilot for a review (`proto.CopilotReviewer`). */
 export const COPILOT_REVIEWER = "@copilot";
 
 // What GitHub calls Copilot as a reviewer: `gh` names its reviews' author with the first (read

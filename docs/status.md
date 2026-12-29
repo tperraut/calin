@@ -690,6 +690,20 @@ The server side of the validated redesign (`docs/design/redesign/`): a task is a
       Calin runs: it needs a decision on where an edit goes (the file, or a machine-local
       override) and a confirmed action
 
+## The switch to the Go server (2026-12-29, spec `docs/specs/2026-12-28-go-server.md`)
+
+Entries above this one name the crates of the Rust server; each became the package of the same name
+under `server/internal/`.
+
+- [x] The Go server in `server/` replaces the Rust one, which is deleted with its toolchain. It
+      serves `~/.calin` on `127.0.0.1:4680`
+- [x] `make check`, `build`, `gen`, `fmt`, `e2e`, `load` and `dev-server` use Go; the binary is
+      `target/go/calin`; `make dev-server` keeps its data in `target/dev-home`
+- [x] `calin import` and `CALIN_INSTANCE` are gone. Tasks already imported stay read-only
+- [ ] Recording a new Codex fixture and rewriting `*.expected.jsonl`: both were Rust tools and have no
+      Go version yet (`fixtures/README.md`)
+- [ ] The architecture diagram (`docs/specs/diagrams/calin-architecture.*`) still names Rust
+
 ## Where the design spec and the code differ
 
 Found while writing the user guide (2026-11-28). The code is the truth; the design spec has not

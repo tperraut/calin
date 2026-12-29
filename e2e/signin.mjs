@@ -1,15 +1,15 @@
 // Sign-in end to end: the real binary in public mode on loopback, a stand-in
 // OpenID Connect provider, and a browser.
 //
-// Usage: node signin.mjs <path to calin binary> <path to the test-provider example> [screenshot dir]
+// Usage: node signin.mjs <path to calin binary> <path to signin-provider> [screenshot dir]
 // Exit codes: 0 every check passed, 1 a check failed or the run broke, 2 no browser available.
 
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
-const binary = resolve(process.argv[2] ?? "../target/debug/calin");
-const providerBinary = resolve(process.argv[3] ?? "../target/debug/examples/test-provider");
+const binary = resolve(process.argv[2] ?? "../target/go/calin");
+const providerBinary = resolve(process.argv[3] ?? "../target/go/signin-provider");
 const shots = screenshotDir(process.argv[4]);
 const USER = "alice@example.com";
 

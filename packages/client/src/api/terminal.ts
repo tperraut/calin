@@ -58,7 +58,7 @@ export interface TerminalOptions {
   location?: Pick<Location, "protocol" | "host">;
 }
 
-/** Address of the terminal socket (terminal.rs). */
+/** Address of the terminal socket (proto/terminal.go). */
 export function terminalUrl(
   location: Pick<Location, "protocol" | "host">,
   request: TerminalRequest,

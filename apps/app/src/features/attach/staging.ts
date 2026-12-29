@@ -20,7 +20,7 @@ export type Staged = {
 /** A staged file as a box that outlives its page remembers it. */
 export type KeptFile = { at: number; attachment: Attachment };
 
-/** How long the server keeps an upload that was never sent (`calin-core/src/attachments.rs`). */
+/** How long the server keeps an upload that was never sent (core/workspace/attachments.go). */
 const STAGED_FOR_MS = 24 * 60 * 60 * 1000;
 
 const stagedFrom = (key: number, { at, attachment }: KeptFile): Staged => ({

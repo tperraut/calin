@@ -61,7 +61,7 @@ export type ToolPermission = { request: PermissionRequest; outcome: PermissionOu
 
 /**
  * Where a question stands. `expired`: the session ended before anyone answered
- * (event.rs), so the answer is no longer needed.
+ * (proto/event.go), so the answer is no longer needed.
  */
 export type QuestionOutcome =
   | { state: "pending" }
@@ -139,7 +139,7 @@ export type TranscriptEntry =
       key: string;
       ts: number;
       repo: SessionRepo;
-      /** Who attached it: the reader, or an agent through the tool endpoint (api.rs). */
+      /** Who attached it: the reader, or an agent through the tool endpoint (proto/api.go). */
       by: "user" | "agent";
       agentId: string | null;
     }
@@ -343,7 +343,7 @@ const pullRequestKey = (pullRequest: PullRequest, what: string): string =>
 
 /**
  * Statuses in which no turn is in progress: what was still open will not
- * finish (api.rs, Semantics). `shipping` is one: a message starts a turn from it.
+ * finish (proto/api.go, Semantics). `shipping` is one: a message starts a turn from it.
  */
 const turnOver: readonly SessionStatus[] = ["review", "shipping", "done", "failed", "cancelled"];
 
@@ -506,7 +506,7 @@ function spawnAgent(view: SessionView, event: Event, agent: Agent): SessionView 
 
 /**
  * A message that left this session or arrived in it. One id is one row: a note
- * to this session's own user is both sent and received here (event.rs).
+ * to this session's own user is both sent and received here (proto/event.go).
  */
 function putMessage(
   view: SessionView,
@@ -629,7 +629,7 @@ function applyUsage(view: SessionView, agentId: string | null, reading: Usage): 
 
 /**
  * Inserts `repo` or replaces the entry of the same repo, such as a read entry attached again in
- * write mode (api.rs, "Attaching mid-session"), keeping the primary repo first. Pure.
+ * write mode (proto/api.go, "Attaching mid-session"), keeping the primary repo first. Pure.
  */
 export function upsertRepo(list: readonly SessionRepo[], repo: SessionRepo): SessionRepo[] {
   const index = list.findIndex((one) => one.repo_id === repo.repo_id);
@@ -693,7 +693,7 @@ function requestPermission(
     ...view.pendingPermissions.filter((one) => one.request.id !== request.id),
     pending,
   ];
-  // permission.rs: `item_id` names the tool call the request is for; the two are one card.
+  // proto/permission.go: `item_id` names the tool call the request is for; the two are one card.
   const itemIndex = request.item_id === null ? -1 : findItem(view.transcript, request.item_id);
   const call = itemIndex === -1 ? undefined : view.transcript[itemIndex];
   if (call?.kind === "item" && call.item.content.kind === "tool") {
@@ -727,7 +727,7 @@ function resolvePermission(
   const entry = index === -1 ? undefined : view.transcript[index];
   // An answer to a request this log never showed has nothing to update.
   if (!entry || (entry.kind !== "permission" && entry.kind !== "item")) return view;
-  // permission.rs: `expired` is the server closing a request nobody answered.
+  // proto/permission.go: `expired` is the server closing a request nobody answered.
   const outcome: PermissionOutcome =
     body.by === "expired"
       ? { state: "lapsed", message: body.message }
@@ -759,7 +759,7 @@ function changeFile(
     sessionRepoId: body.session_repo_id,
     path: body.path,
     op: body.op,
-    // event.rs: the user's own saves carry no agent.
+    // proto/event.go: the user's own saves carry no agent.
     by: event.agent_id === null ? "user" : "agent",
     agentId: event.agent_id,
     ts: event.ts,
@@ -902,7 +902,7 @@ function attachRepo(view: SessionView, event: Event, repo: SessionRepo): Session
     key: eventKey(event),
     ts: event.ts,
     repo,
-    // api.rs: an agent's own request carries its id; the reader's carries none.
+    // proto/api.go: an agent's own request carries its id; the reader's carries none.
     by: event.agent_id === null ? "user" : "agent",
     agentId: event.agent_id,
   });
@@ -1087,7 +1087,7 @@ function applyBody(view: SessionView, event: Event): SessionView {
 /**
  * Folds one event into the view. Pure: `view` is never mutated.
  *
- * Only the event with `seq === view.seq + 1` is applied (ws.rs: delivered in
+ * Only the event with `seq === view.seq + 1` is applied (proto/ws.go: delivered in
  * `seq` order, never twice); anything else is reported and leaves `view` as is.
  */
 export function applyEvent(view: SessionView, event: Event): ApplyResult {

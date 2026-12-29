@@ -116,10 +116,10 @@ import type { HomePull } from "../gen/HomePull";
 import type { HomeStatus } from "../gen/HomeStatus";
 import { forgetBrowserKey, loadBrowserKey, saveBrowserKey } from "../storage";
 
-/** Mount point of every route in `crates/calin-proto/src/api.rs`. */
+/** Mount point of every route in `server/internal/proto/api.go`. */
 export const API_BASE = "/api/v1";
 
-/** Where a browser goes to sign in, outside `/api/v1` (api.rs). */
+/** Where a browser goes to sign in, outside `/api/v1` (proto/api.go). */
 export const AUTH_LOGIN_PATH = "/auth/login";
 const AUTH_LOGOUT_PATH = "/auth/logout";
 
@@ -488,7 +488,7 @@ export interface Api {
   /** What the session changed, one entry per attached repo. */
   getChanges(id: string, targets?: Readonly<Record<string, string>>): Promise<RepoChanges[]>;
   listBranches(id: string, sessionRepoId: string): Promise<string[]>;
-  /** Both sides of one changed file. `path` is relative to the repo root (api.rs, Semantics). */
+  /** Both sides of one changed file. `path` is relative to the repo root (proto/api.go, Semantics). */
   getDiff(id: string, sessionRepoId: string, path: string, target?: string): Promise<FileDiff>;
   /** One level of a repo's tree; an empty `path` lists the root. */
   listTree(id: string, sessionRepoId: string, path: string): Promise<TreeEntry[]>;
@@ -524,7 +524,7 @@ async function failure(response: Response): Promise<HttpError> {
   return new HttpError(response.status, message, false);
 }
 
-/** `PublicHealth` is what an unauthenticated caller gets from `/health` (api.rs). */
+/** `PublicHealth` is what an unauthenticated caller gets from `/health` (proto/api.go). */
 function isPublicHealth(value: Health | PublicHealth): value is PublicHealth {
   return "auth" in value && !("version" in value);
 }
@@ -604,14 +604,14 @@ function graphPath(id: string, at: number | undefined): string {
   return `${sessionPath(id)}/graph${at === undefined ? "" : `?at=${Math.round(at)}`}`;
 }
 
-/** api.rs: 404 is "this session runs no workflow", an answer rather than a failure. */
+/** proto/api.go: 404 is "this session runs no workflow", an answer rather than a failure. */
 function isNoWorkflow(error: unknown): boolean {
   return error instanceof HttpError && error.status === 404 && error.fromServer;
 }
 
-/** The header a confirmed action carries its token in (`calin_proto::CONFIRM_HEADER`). */
+/** The header a confirmed action carries its token in (`proto.ConfirmHeader`). */
 const CONFIRM_HEADER = "x-calin-confirm";
-/** The header this browser's pairing key travels in (`calin_proto::BROWSER_KEY_HEADER`). */
+/** The header this browser's pairing key travels in (`proto.BrowserKeyHeader`). */
 const BROWSER_KEY_HEADER = "x-calin-browser-key";
 
 type ExtraHeaders = Record<string, string>;

@@ -69,7 +69,7 @@ Implementation follows the milestones in section 11.
 Interactive version: [calin-architecture.html](diagrams/calin-architecture.html). Its nodes link to
 the other diagrams.
 
-One Rust process contains everything. It runs on the VPS, or inside the desktop app.
+One Go process contains everything. It runs on the VPS, or inside the desktop app.
 
 | Part | Responsibility |
 | --- | --- |
@@ -84,23 +84,23 @@ One Rust process contains everything. It runs on the VPS, or inside the desktop 
 
 | Layer | Choice | Reason |
 | --- | --- | --- |
-| Server | Rust, axum, tokio | One static binary and low memory. The same crate is linked into the desktop app. |
+| Server | Go, `net/http` | One binary, low memory, fast builds and tests, a wide standard library. Ported from Rust in December 2026 ([Go server](2026-12-28-go-server.md)). |
 | Index | SQLite in WAL mode | Cross-repo and graph queries without a database server |
 | Event store | One append-only NDJSON file per session | Cheap to write, trivially replayable, readable with standard tools |
-| Wire types | Defined in Rust, generated to TypeScript | The server and the web app cannot disagree; drift fails the build |
+| Wire types | Defined in Go, generated to TypeScript | The server and the web app cannot disagree; drift fails the build |
 | Web app | SolidJS 2, Vite+ (`vp`), Bun as package manager | Small bundles and fine-grained updates suit long live transcripts on a phone |
 | Styling | Tailwind v4 and Kobalte | Accessible unstyled components that exist for Solid |
 | Editor and diff | CodeMirror 6 | Works with touch input and loads on demand; Monaco is not usable on a phone |
 | Terminal | xterm.js over a server PTY | Standard, and already proven in cezar |
 | Graph | Custom Solid renderer on SVG with an incremental tree layout | See [Graph views](#5-graph-views) |
-| Desktop | Tauri 2 | Small shell; links the Rust core directly for local mode |
+| Desktop | Tauri 2 | Small shell; runs the `calin` binary for local mode |
 | Phone | PWA with web push | Installable, and no app store or relay |
 
 ### Two ways to run
 
 - **Server.** `calin serve` on the VPS, behind HTTPS. The web app is embedded in the binary.
-- **Desktop.** The Tauri app has connection profiles. *Local* starts the core inside the app
-  process on loopback. *Remote* is a window onto a Calin server. Both can be configured side by side.
+- **Desktop.** The Tauri app has connection profiles. *Local* starts the `calin` binary
+  on loopback. *Remote* is a window onto a Calin server. Both can be configured side by side.
 
 ### State on disk
 
@@ -540,7 +540,7 @@ can render more than 30 blocks. Older saved positions with only a pixel offset u
 full list on the first return. **Jump to new** reveals the unread marker on demand even
 when it falls outside the initial window.
 
-Run `node e2e/chat-open.mjs target/release/calin <sessions> <task-id> "<reply text>"`
+Run `node e2e/chat-open.mjs target/go/calin <sessions> <task-id> "<reply text>"`
 on an idle machine after building the release and installing the e2e dependencies.
 Use a private fixture directory containing one subdirectory per session in the task,
 each with its own `session.json` and `events.ndjson`. Choose a task at rest with more than
@@ -640,7 +640,7 @@ part of the first network-reachable milestone, not a later addition.
 | Autonomous mode | Kept | M4 |
 | Server install on a VPS | Kept | M5 |
 | Responsive phone UI | Kept, as a PWA with push | M5 |
-| Desktop app | Kept; embeds the core instead of managing a Node install | M5 |
+| Desktop app | Kept; ships the `calin` binary instead of managing a Node install | M5 |
 | Run on a GitHub issue, draft PRs | Kept; one PR per changed repo | M2, M6 |
 | Dashboard, usage and cost | Kept | M6 |
 | Automations: schedules and triggers | Kept | M6 |
@@ -658,17 +658,23 @@ match that; the map above is the cut.
 
 ```
 calin/
-  crates/
-    calin-proto/      wire types and events; generates TypeScript
-    calin-core/       sessions, store, event bus, queue
-    calin-git/        worktrees, diff, remotes, pull requests
-    calin-agents/     runner interface; claude, acp and mock runners
-    calin-workflow/   YAML graph engine
-    calin-server/     axum API, WebSocket, MCP endpoint, files, PTY
-    calin-cli/        the calin binary
-  apps/
-    web/              SolidJS app
-    desktop/          Tauri shell
+  server/             the Go module
+    cmd/calin/        the calin binary
+    internal/
+      proto/          wire types and events; generates TypeScript
+      core/           sessions, store, event feeds, queue, automations
+      git/            worktrees, diff, remotes, pull requests
+      process/        every child process
+      term/           pseudo-terminals
+      agents/         runner interface; claude, codex and mock runners
+      workflow/       YAML graph engine
+      auth/           sign-in, device tokens, paired browsers
+      push/           Web Push
+      install/        server installation files and checks
+      server/         HTTP API, WebSocket, MCP endpoint, files
+  packages/client/    generated wire types and the API client
+  apps/app/           SolidJS app
+  e2e/                browser end-to-end scenarios
   docs/specs/         dated specs, this file first
   fixtures/           recorded agent transcripts
   AGENTS.md

@@ -9,7 +9,7 @@ Usage:
     scripts/scrub-fixture.py RAW.jsonl OUT.jsonl --workdir /abs/path/used/as/cwd
 
 Input lines are either bare CLI output objects, or records written by
-scripts/record-claude.py or the `record_codex` example of calin-agents:
+scripts/record-claude.py or the former `record_codex` (fixtures/README.md):
 {"dir": "in" | "out", "msg": {...}}. Codex messages are JSON-RPC. Output lines are
 always {"dir": ..., "msg": ...}; a bare input line is treated as "out".
 

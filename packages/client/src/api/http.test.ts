@@ -604,7 +604,7 @@ describe("http api", () => {
       expect(calls).toEqual([
         ["GET", "/api/v1/sessions/s%201/changes", undefined],
         ["GET", "/api/v1/sessions/s%201/repos/sr%2F1/diff?path=src%2Fmain.rs", undefined],
-        // api.rs: an absent `path` lists the root.
+        // proto/api.go: an absent `path` lists the root.
         ["GET", "/api/v1/sessions/s%201/repos/sr1/tree", undefined],
         ["GET", "/api/v1/sessions/s%201/repos/sr1/tree?path=src%2Fapi", undefined],
         ["GET", "/api/v1/sessions/s%201/repos/sr1/file?path=src%2Fmain.rs", undefined],
@@ -725,7 +725,7 @@ describe("http api", () => {
       const calls = fetchFn.mock.calls.map(([input, init]) => [init?.method, input, init?.body]);
       expect(calls).toEqual([
         ["GET", "/api/v1/me", undefined],
-        // Outside /api/v1: the browser navigates to its siblings (api.rs).
+        // Outside /api/v1: the browser navigates to its siblings (proto/api.go).
         ["POST", "/auth/logout", undefined],
         ["GET", "/api/v1/auth/sessions", undefined],
         ["DELETE", "/api/v1/auth/sessions/a%2Fb", undefined],

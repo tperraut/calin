@@ -39,12 +39,12 @@ It works on a phone too:
 
 ## Try it
 
-You need git, curl and a C compiler.
+You need git, curl, a C compiler and [Go](https://go.dev/dl) 1.21 or newer.
 
 ```sh
-make setup                                  # once: Rust, Vite+ and the web dependencies
+make setup                                  # once: Vite+, the pinned Go and the web dependencies
 make build                                  # the web app, then the binary that embeds it
-CALIN_DRY_RUN=1 target/release/calin serve  # every agent is simulated: no login, no cost
+CALIN_DRY_RUN=1 target/go/calin serve       # every agent is simulated: no login, no cost
 ```
 
 Open <http://127.0.0.1:4680>. Without `CALIN_DRY_RUN`, Calin runs the `claude` or `codex` CLI it

@@ -27,20 +27,22 @@ There is no desktop app yet.
 
 ### Build
 
-You need Rust (the version in `rust-toolchain.toml`) and [Vite+](https://viteplus.dev), which
+You need a C compiler, [Go](https://go.dev/dl) 1.21 or newer (it downloads the version in
+`server/go.mod` by itself) and [Vite+](https://viteplus.dev), which
 brings its own Node and Bun. From a checkout of Calin:
 
 ```sh
 make install    # web dependencies
-make build      # the web app, then target/release/calin with the app inside it
+make build      # the web app, then target/go/calin with the app inside it
 ```
 
-A binary built with plain `cargo build` has no web app in it and says so in its log.
+Use `make build`, not plain `go build`: that one embeds the web app of the last `make build`, however
+old, or none at all, which its log then says.
 
 ### Look around in dry run
 
 ```sh
-CALIN_DRY_RUN=1 target/release/calin serve
+CALIN_DRY_RUN=1 target/go/calin serve
 ```
 
 Open <http://127.0.0.1:4680>. In dry run every agent is a built-in simulated agent: no agent CLI,
@@ -79,7 +81,7 @@ Install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and sign i
 terminal. Then start Calin without `CALIN_DRY_RUN`:
 
 ```sh
-target/release/calin serve
+target/go/calin serve
 ```
 
 When `claude` is on your `PATH` (or `CALIN_CLAUDE_BIN` names it), sessions run on Claude Code.
@@ -1648,7 +1650,7 @@ If the repo's checkout is read-only, attaching it fails and says so.
 ### The API
 
 The web app uses a REST API under `/api/v1` and one WebSocket; the route table is in
-[`crates/calin-proto/src/api.rs`](../crates/calin-proto/src/api.rs). It is not versioned for
+[`server/internal/proto/api.go`](../server/internal/proto/api.go). It is not versioned for
 outside use yet.
 
 ## 11. Limits and known gaps
@@ -1695,8 +1697,8 @@ or sign-in route.
 ### Run it
 
 ```bash
-make build && CALIN_DRY_RUN=1 target/release/calin serve   # the app at http://127.0.0.1:4680
-make dev-server   # or, while changing the app: the server with the mock runner, on 127.0.0.1:4680
+make build && CALIN_DRY_RUN=1 target/go/calin serve   # the app at http://127.0.0.1:4680
+make dev-server   # or, while changing the app: the server with the mock runner, on 127.0.0.1:4680, data in target/dev-home
 make dev-app      # and the app on http://localhost:5174, /api proxied to the server
 ```
 

@@ -32,7 +32,7 @@ read dense technical content well and want facts, not guidance.
 
 ## Product Purpose
 
-Calin is a self-hosted orchestrator for coding agents. One Rust server runs agent CLIs (Claude
+Calin is a self-hosted orchestrator for coding agents. One Go server runs agent CLIs (Claude
 Code today) in git worktrees with the user's own login, records everything as an append-only event
 log, and shows it live in the web app. Agents keep working when every client is closed.
 

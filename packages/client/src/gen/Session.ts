@@ -129,4 +129,4 @@ attention?: Attention,
 /**
  * A root covers the whole task. A child counts only its own time.
  */
-active_time?: ActiveTime, };
+active_time?: ActiveTime, imported?: boolean, };
