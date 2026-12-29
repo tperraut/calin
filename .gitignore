@@ -10,8 +10,6 @@ docs/specs/diagrams/*.delivery.json
 fixtures/raw/
 # crapper, dryer and mutator reports
 .metrics/
-# llvm-cov profiles written by instrumented test runs
-*.profraw
 # impeccable: per-developer config and run artifacts (PRODUCT.md, DESIGN.md and
 # .impeccable/design.json are tracked)
 .impeccable/config.local.json
