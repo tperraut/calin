@@ -17,7 +17,7 @@ export type Buffer = {
   readOnly: boolean;
   /** `text` once it can be edited; otherwise why it cannot be shown. */
   load: "loading" | "text" | { why: string };
-  /** The `hash` of the content `saved` came from (api.rs: sent back as `expected_hash`). */
+  /** The `hash` of the content `saved` came from (proto/api.go: sent back as `expected_hash`). */
   hash?: string;
   saved: string;
   text: string;

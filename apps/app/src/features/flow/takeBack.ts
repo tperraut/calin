@@ -14,7 +14,7 @@ export type TakenBack = {
 
 /**
  * Takes the user's queued messages `inputIds` back, one after the other and oldest first, so the
- * box gets them in the order they were sent (the "Messages" semantics in `calin-proto/src/api.rs`).
+ * box gets them in the order they were sent (the "Messages" semantics in proto/api.go).
  */
 export async function takeBack(
   api: Pick<Api, "withdrawMessage">,

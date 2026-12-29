@@ -15,7 +15,7 @@ export function usePaired() {
   return paired;
 }
 
-/** The server's refusal of a browser that is not paired (`Refusal::NotPaired` in calin-server). */
+/** The server's refusal of a browser that is not paired (server/internal/server/confirm.go). */
 export const isNotPaired = (message: string): boolean =>
   message.toLowerCase().includes("this browser is not paired");
 

@@ -339,8 +339,8 @@ type WorkReview struct {
 	ID *string `json:"id,omitzero"`
 }
 
-// A conversation on lines of the diff, as a review left it (`calin-git`: at most
-// `MAX_REVIEW_THREADS` threads of `MAX_THREAD_COMMENTS` comments). The comments' bodies are
+// A conversation on lines of the diff, as a review left it (`internal/git`: at most
+// `maxReviewThreads` threads of `maxThreadComments` comments). The comments' bodies are
 // Markdown from outside.
 type ReviewThread struct {
 	Path string `json:"path"`
@@ -393,7 +393,7 @@ type PullRequestFileDiff struct {
 }
 
 // `GET /repos/{id}/pull-requests/{number}/diff`: the changed files with their diffs, as far as
-// the limits allow (`calin-git`: `MAX_DIFF_FILES`, `MAX_DIFF_BYTES`).
+// the limits allow (`internal/git`: `maxPatchFiles`, `maxPatchBytes`).
 type PullRequestDiff struct {
 	Files []PullRequestFileDiff `json:"files"`
 

@@ -455,7 +455,7 @@ export function AgentConversation(props: {
     () => staging.discard(),
   );
   // Taking queued messages back into the box (the "Messages" semantics in
-  // `calin-proto/src/api.rs`): Arrow up takes every one Calin still holds, its pencil button one.
+  // proto/api.go): Arrow up takes every one Calin still holds, its pencil button one.
   let box: HTMLTextAreaElement | undefined;
   const [taking, setTaking] = createSignal(false);
   // Said in a muted line: the agent got the message meanwhile, which is no failure.

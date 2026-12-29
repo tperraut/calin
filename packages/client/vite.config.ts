@@ -1,6 +1,6 @@
 import { defineConfig } from "vite-plus";
 
-// Generated from crates/calin-proto by `make gen`; never reformatted or linted here.
+// Generated from server/internal/proto by `make gen`; never reformatted or linted here.
 const generated = ["src/gen/**"];
 
 // The wire types and the API client that apps/app imports as `@calin/client/*`.

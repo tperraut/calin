@@ -72,7 +72,7 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 		return caused{"cannot listen on " + cfg.addr.String(), err}
 	}
 	if !server.HasWebApp() {
-		slog.Warn("this binary has no web app in it; `make go-build` produces one that does")
+		slog.Warn("this binary has no web app in it; `make build` produces one that does")
 	}
 
 	background, stop := context.WithCancel(ctx)

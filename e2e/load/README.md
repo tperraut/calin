@@ -1,10 +1,12 @@
 # Measure a server under load
 
-Run from the repository root, after `make go-build` and `vp install` in `e2e`. Each script starts
+Run from the repository root, after `make build` and `vp install` in `e2e`. Each script starts
 the server it is given on a free port, with a temporary home and the mock runner. No browser is
 needed.
 
 ## Load
+
+`make load` builds the server and runs this script on it.
 
 ```sh
 node e2e/load/load.mjs target/go/calin > load.json

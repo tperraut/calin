@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-/** How many shells one owner (a task, or the home repo) may have open (calin-server, term.rs). */
+/** How many shells one owner (a task, or the home repo) may have open (server/terminal.go). */
 export const MAX_SHELLS = 8;
 
 /** One open shell: its task (none for the home terminal) and the worktree it runs in ("" for the task's own folder). */

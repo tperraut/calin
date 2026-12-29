@@ -1,6 +1,6 @@
 import type { FileDiff } from "./gen/FileDiff";
 
-/** What a diff has to show, decided once from the wire shape (repo.rs, `FileDiff`). */
+/** What a diff has to show, decided once from the wire shape (proto/repo.go, `FileDiff`). */
 export type DiffContent =
   | { kind: "binary" }
   | { kind: "too_large" }

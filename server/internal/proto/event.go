@@ -457,7 +457,7 @@ type EventInputHanded struct {
 }
 
 // The user took back the message `input_id` while it still waited in
-// Calin: the agent never gets it (the "Messages" semantics in `api.rs`).
+// Calin: the agent never gets it (the "Messages" semantics in `api.go`).
 //
 //wire:variant EventBody input_withdrawn
 type EventInputWithdrawn struct {

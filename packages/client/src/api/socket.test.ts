@@ -459,7 +459,7 @@ describe("socket client", () => {
     client.resync("session:s1", 0);
     // Already on the wire from the feed that was left: the replay brings it again.
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
-    // The server replays first, then says `subscribed` (calin-proto ws.rs).
+    // The server replays first, then says `subscribed` (proto/ws.go).
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(1) });
     latest().push({ op: "event", topic: "session:s1", event: sessionEvent(2) });
     latest().push({ op: "subscribed", topic: "session:s1", head_seq: 2 });
