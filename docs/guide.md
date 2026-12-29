@@ -36,7 +36,8 @@ make install    # web dependencies
 make build      # the web app, then target/go/calin with the app inside it
 ```
 
-A binary built with plain `go build` has no web app in it and says so in its log.
+Use `make build`, not plain `go build`: that one embeds the web app of the last `make build`, however
+old, or none at all, which its log then says.
 
 ### Look around in dry run
 

@@ -40,7 +40,8 @@ if [[ "$GO_INSTALLED" =~ go1\.([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -lt 21 ]; th
 fi
 GOTOOLCHAIN="go$(sed -n 's/^go //p' server/go.mod)"
 export GOTOOLCHAIN
-say "ok       $(go version)"
+GO_USED="$(go version)"
+say "ok       $GO_USED"
 
 if have vp; then
   say "ok       Vite+"
