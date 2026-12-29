@@ -12,7 +12,6 @@ import (
 
 	"calin/internal/outbound"
 	"calin/internal/proto"
-	whatwg "github.com/nationallibraryofnorway/whatwg-url/url"
 )
 
 const (
@@ -67,8 +66,8 @@ func validSubject(subject string) bool {
 	case "mailto":
 		return strings.Contains(rest, "@") && strings.IndexFunc(rest, unicode.IsSpace) < 0
 	case "https":
-		u, err := whatwg.Parse(subject)
-		return err == nil && u.Hostname() != ""
+		_, err := outbound.ParseURL(subject)
+		return err == nil
 	}
 	return false
 }
