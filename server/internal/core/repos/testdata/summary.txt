@@ -1,0 +1,29 @@
+Initialized a git repository in /home/u/home.
+Home repo: /home/u/home
+
+Created:
+  .calin/repos.yaml (1 repo)
+  README.md
+  skills/.gitkeep
+
+Kept as they were:
+  .calin/workflows/implement-and-check.yaml
+  agents/
+
+Note: skipped /code/x: not a clone
+
+Next steps:
+  1. Review .calin/repos.yaml: names, URLs, and the commented setup and checks lines.
+  2. Commit:
+       cd /home/u/home
+       git add .calin README.md skills
+       git commit -m "Calin home repo"
+  3. Start Calin (`calin serve`), open Settings, set these and save:
+       Home repo:  /home/u/home
+       Scan roots: /code, /more code
+     Or, from this machine (this replaces all of Calin's settings):
+       curl -X PUT http://127.0.0.1:4680/api/v1/settings -H 'Content-Type: application/json' \
+         -d '{"home_repo":"/home/u/home","scan_roots":["/code","/more code"]}'
+  4. Optionally, see how scripts/link-claude.sh would link skills/, agents/, commands/ and
+     CLAUDE.md into ~/.claude:
+       /home/u/home/scripts/link-claude.sh --dry-run

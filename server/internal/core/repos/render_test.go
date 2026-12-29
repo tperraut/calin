@@ -166,22 +166,9 @@ func TestRendered(t *testing.T) {
 	b.Guess = Guess{From: []string{"pytest.ini"}, Checks: []string{"pytest"}}
 	c.Guess = Guess{From: []string{"go.mod"}, Setup: new("go mod download")}
 	_, body, _ := strings.Cut(Render([]Found{a, b, c, found("docs")}, []string{"/code"}), "\nrepos:\n")
-	if body != golden(t, "  api:\n    url: \"git@example.com:you/api.git\"") {
+	if body != read(t, "testdata/guessed_repos.yaml") {
 		t.Fatal(body)
 	}
-}
-func golden(t *testing.T, start string) string {
-	t.Helper()
-	src := read(t, rustHome+"tests.rs")
-	_, tail, ok := strings.Cut(src, "r#\""+start)
-	if !ok {
-		t.Fatal(start)
-	}
-	body, _, ok := strings.Cut(tail, "\"#")
-	if !ok {
-		t.Fatal()
-	}
-	return start + body
 }
 func TestSmallFiles(t *testing.T) {
 	r := t.TempDir()

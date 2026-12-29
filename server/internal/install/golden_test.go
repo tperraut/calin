@@ -63,7 +63,7 @@ func golden(t *testing.T, name string, b Builder) {
 		}
 	}
 	for file, actual := range outputs {
-		expected, err := os.ReadFile(filepath.Join("../../../crates/calin-install/golden", name, file))
+		expected, err := os.ReadFile(filepath.Join("testdata/golden", name, file))
 		check(t, err)
 		if string(expected) != actual {
 			t.Errorf("%s differs\n%s", file, diff(string(expected), actual))
