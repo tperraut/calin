@@ -1,11 +1,7 @@
 package server
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +11,7 @@ import (
 	"testing"
 
 	"calin/internal/auth"
+	"calin/internal/testkit/signin"
 )
 
 func TestNext(t *testing.T) {
@@ -26,62 +23,19 @@ func TestNext(t *testing.T) {
 }
 
 type provider struct {
-	idToken    atomic.Value
-	down       atomic.Bool
-	stranger   atomic.Bool
-	unverified atomic.Bool
-	issuer     string
-	key        *ecdsa.PrivateKey
+	*signin.Provider
+	issuer string
+	tokens atomic.Value
 }
 
-func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if p.down.Load() {
-		w.WriteHeader(503)
-		return
-	}
-	b64 := base64.RawURLEncoding.EncodeToString
-	w.Header().Set("Content-Type", "application/json")
-	switch r.URL.Path {
-	case "/.well-known/openid-configuration":
-		fmt.Fprintf(w, `{"issuer":"%[1]s","authorization_endpoint":"%[1]s/login","token_endpoint":"%[1]s/token","jwks_uri":"%[1]s/keys"}`, p.issuer)
-	case "/keys":
-		key, _ := p.key.PublicKey.Bytes()
-		fmt.Fprintf(w, `{"keys":[{"kty":"EC","kid":"one","crv":"P-256","alg":"ES256","x":"%s","y":"%s"}]}`, b64(key[1:33]), b64(key[33:]))
-	case "/token":
-		nonce := r.FormValue("code")
-		if nonce == "invalid" {
-			w.WriteHeader(400)
-			return
-		}
-		claims := fmt.Sprintf(`{"iss":"%s","aud":"app","nonce":"%s","exp":1800001000,"iat":1800000000,"sub":"alice","email":"alice@example.com","email_verified":true}`, p.issuer, nonce)
-		if p.stranger.Load() {
-			claims = strings.ReplaceAll(claims, "alice", "mallory")
-		}
-		if p.unverified.Load() {
-			claims = strings.ReplaceAll(claims, "true", "false")
-		}
-		msg := b64([]byte(`{"alg":"ES256","kid":"one"}`)) + "." + b64([]byte(claims))
-		sum := sha256.Sum256([]byte(msg))
-		x, y, err := ecdsa.Sign(rand.Reader, p.key, sum[:])
-		if err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		sig := make([]byte, 64)
-		x.FillBytes(sig[:32])
-		y.FillBytes(sig[32:])
-		token := msg + "." + b64(sig)
-		p.idToken.Store(token)
-		fmt.Fprintf(w, `{"id_token":"%s"}`, token)
-	default:
-		w.WriteHeader(404)
-	}
+func (p *provider) behave(b signin.Behavior) {
+	b.Tamper = func(token string) string { p.tokens.Store(token); return token }
+	p.Behave(b)
 }
+
 func fakeLogin(t *testing.T) (*App, *provider, *auth.ManualClock) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	check(t, err)
-	p := &provider{key: key}
-	srv := httptest.NewServer(p)
+	p := &provider{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.ServeHTTP(w, r) }))
 	t.Cleanup(srv.Close)
 	p.issuer = srv.URL
 	e := publicEnv()
@@ -90,9 +44,16 @@ func fakeLogin(t *testing.T) (*App, *provider, *auth.ManualClock) {
 	e["CALIN_INSTANCE"] = "go"
 	c := config(t, e)
 	c.Dev = true
+	var err error
+	p.Provider, err = signin.New(signin.Config{
+		Issuer: srv.URL, ClientID: "app", User: "app", Password: "private-client-secret", Now: c.Clock.Now,
+		Claims: signin.Object{"sub": "alice", "email": "alice@example.com", "email_verified": true},
+	})
+	check(t, err)
+	p.behave(signin.Behavior{})
 	return open(t, c), p, c.Clock.(*auth.ManualClock)
 }
-func start(t *testing.T, a *App, next string) (string, string) {
+func start(t *testing.T, a *App, p *provider, next string) (string, string) {
 	t.Helper()
 	w := call(a, "GET", "/auth/login?next="+url.QueryEscape(next), "")
 	status(t, w, 303)
@@ -107,13 +68,15 @@ func start(t *testing.T, a *App, next string) (string, string) {
 	cookie := w.Header().Get("Set-Cookie")
 	equal(t, strings.HasPrefix(cookie, auth.PendingLoginCookie+"_go="), true)
 	equal(t, strings.HasSuffix(cookie, "; Path=/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax"), true)
-	return strings.Split(cookie, ";")[0], "/auth/callback?state=" + q.Get("state") + "&code=" + q.Get("nonce")
+	code := rand.Text()
+	p.Grant(code, q)
+	return strings.Split(cookie, ";")[0], "/auth/callback?state=" + q.Get("state") + "&code=" + code
 }
 func TestSignIn(t *testing.T) {
 	logs := logged(t)
-	a, provider, _ := fakeLogin(t)
+	a, p, _ := fakeLogin(t)
 	for next, want := range map[string]string{"/tasks/42?x=3": "/tasks/42?x=3", "https://evil.example/": "/", "//evil.example": "/", "/\\evil": "/"} {
-		pending, path := start(t, a, next)
+		pending, path := start(t, a, p, next)
 		status(t, call(a, "GET", path, "", "User-Agent", "private-user-agent", "Authorization", "Bearer private-auth-key"), 400)
 		w := call(a, "GET", path, "", "Cookie", pending)
 		status(t, w, 303)
@@ -136,8 +99,8 @@ func TestSignIn(t *testing.T) {
 		callback, err := url.Parse(path)
 		check(t, err)
 		for _, secret := range []string{
-			"private-client-secret", "private-user-agent", "private-auth-key", provider.idToken.Load().(string),
-			provider.issuer + "/login", callback.Query().Get("state"), callback.Query().Get("code"),
+			"private-client-secret", "private-user-agent", "private-auth-key", p.tokens.Load().(string),
+			p.issuer + "/authorize", callback.Query().Get("state"), callback.Query().Get("code"),
 			auth.SessionCookie, auth.PendingLoginCookie, strings.Split(cookie, "=")[1], strings.Split(pending, "=")[1],
 			d.Token, "Bearer ", "/auth/callback?", "/auth/login?",
 		} {
@@ -154,16 +117,16 @@ func TestSignIn(t *testing.T) {
 func TestCallbackFailure(t *testing.T) {
 	logs := logged(t)
 	a, p, clock := fakeLogin(t)
-	p.down.Store(true)
+	p.behave(signin.Behavior{Endpoint: signin.Discovery, Status: 503})
 	w := call(a, "GET", "/auth/login", "")
 	status(t, w, 503)
 	requireLog(t, logs, "WARN", "sign-in cannot start", "reason=")
 	equal(t, strings.Contains(w.Body.String(), "Sign-in is temporarily unavailable"), true)
-	p.down.Store(false)
+	p.behave(signin.Behavior{})
 	clock.Advance(2)
 	var page string
 	for i := range 15 {
-		pending, path := start(t, a, "/")
+		pending, path := start(t, a, p, "/")
 		w := call(a, "GET", path+"&state=do-not-echo", "", "Cookie", pending)
 		status(t, w, 400)
 		if i == 0 {
@@ -181,7 +144,7 @@ func TestCallbackFailure(t *testing.T) {
 		}
 	}
 	for i := range 12 {
-		pending, path := start(t, a, "/")
+		pending, path := start(t, a, p, "/")
 		w := call(a, "GET", strings.Split(path, "&")[0]+"&code=wrong", "", "Cookie", pending, "X-Forwarded-For", "192.0.2.1, 192.0.2.2")
 		if i < 10 {
 			status(t, w, 400)
@@ -190,7 +153,7 @@ func TestCallbackFailure(t *testing.T) {
 		}
 		equal(t, w.Body.String(), page)
 	}
-	pending, path := start(t, a, "/")
+	pending, path := start(t, a, p, "/")
 	status(t, call(a, "GET", path, "", "Cookie", pending, "X-Forwarded-For", "192.0.2.1"), 303)
 	requireLog(t, logs, "WARN", "sign-in failed", auth.ErrRateLimited.Error())
 }
@@ -209,20 +172,25 @@ func TestRefusedLogin(t *testing.T) {
 			equal(t, strings.Contains(fmt.Sprint(w.Header()), marker), false)
 		}
 	}
-	pending, path := start(t, a, "/")
+	pending, path := start(t, a, p, "/")
 	refuse(pending, "/auth/callback?state=MARKER&code=%3Cscript%3E")
 	refuse(pending, path)
 	refuse("", path)
 	refuse("", "/auth/callback")
 	for _, code := range []string{"code=invalid", "error=access_denied&error_description=MARKER", "error=MARKER", "code=wrong"} {
-		pending, path = start(t, a, "/")
+		pending, path = start(t, a, p, "/")
 		refuse(pending, strings.Split(path, "&")[0]+"&"+code)
 	}
-	for _, problem := range []*atomic.Bool{&p.stranger, &p.unverified, &p.down} {
-		pending, path = start(t, a, "/")
-		problem.Store(true)
+	for _, problem := range []signin.Behavior{
+		{Edit: func(_, claims signin.Object) { claims["sub"], claims["email"] = "mallory", "mallory@example.com" }},
+		{Edit: func(_, claims signin.Object) { claims["email_verified"] = false }},
+		{Edit: func(_, claims signin.Object) { claims["nonce"] = "wrong" }},
+		{Endpoint: "token", Status: 503},
+	} {
+		pending, path = start(t, a, p, "/")
+		p.behave(problem)
 		refuse(pending, path)
-		problem.Store(false)
+		p.behave(signin.Behavior{})
 	}
 	id, err := auth.Email("alice@example.com")
 	check(t, err)

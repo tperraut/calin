@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"calin/internal/testkit/signin"
 	"context"
 	"errors"
 	"net/http"
@@ -21,7 +22,7 @@ func TestCancelledLoginDoesNotBackOff(t *testing.T) {
 	}
 	equal(t, h.client.failures, 0)
 	noErr(t, h.client.WarmUp(t.Context()))
-	equal(t, h.discovery.Load(), int32(1))
+	equal(t, h.Discoveries(), 1)
 }
 
 func TestDiscoveryCancellation(t *testing.T) {
@@ -91,7 +92,7 @@ func TestDiscoverySurvivesFirstCaller(t *testing.T) {
 			return
 		case <-release:
 		}
-		d := modified(document(h.issuer), "issuer", "http://"+r.Host)
+		d := modified(signin.Document(h.issuer), "issuer", "http://"+r.Host)
 		w.Write(encode(d))
 	}))
 	defer srv.Close()
@@ -126,7 +127,7 @@ func TestDiscoverySurvivesFirstCaller(t *testing.T) {
 	unblock()
 	noErr(t, <-second)
 	equal(t, len(started), 0)
-	equal(t, h.keys.Load(), int32(1))
+	equal(t, h.KeyReads(), 1)
 	equal(t, c.failures, 0)
 }
 

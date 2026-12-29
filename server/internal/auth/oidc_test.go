@@ -9,17 +9,8 @@ import (
 	"testing"
 
 	"calin/internal/secret"
+	"calin/internal/testkit/signin"
 )
-
-func document(issuer string) obj {
-	return obj{
-		"issuer":                           issuer,
-		"authorization_endpoint":           issuer + "/authorize?tenant=a+b",
-		"token_endpoint":                   issuer + "/token",
-		"jwks_uri":                         issuer + "/keys",
-		"code_challenge_methods_supported": []string{"S256"},
-	}
-}
 
 func TestDiscovery(t *testing.T) {
 	for _, s := range []string{"https://idp", "https://idp/", "https://idp/realms/calin", "https://idp/realms/calin/"} {
@@ -32,7 +23,7 @@ func TestDiscovery(t *testing.T) {
 		equal(t, SameIssuer(s, issuer), ok)
 		equal(t, SameIssuer(issuer, s), ok)
 	}
-	d := document(issuer)
+	d := signin.Document(issuer)
 	for _, body := range []string{"", "<html>not json</html>", "[]", "null", `{"issuer":5}`} {
 		_, err := parseMetadata([]byte(body), issuer, false)
 		check(t, strings.HasPrefix(fmt.Sprint(err), "the discovery document cannot be read: "))
@@ -71,9 +62,9 @@ func TestDiscovery(t *testing.T) {
 		{"token_endpoint", "token_endpoint"},
 		{"jwks_uri", "jwks_uri"}} {
 		check(t, strings.Contains(fmt.Sprint(parse(d)), tc[1]))
-		d[tc[0]] = document(issuer)[tc[0]]
+		d[tc[0]] = signin.Document(issuer)[tc[0]]
 	}
-	d = document("http://127.0.0.1:4680")
+	d = signin.Document("http://127.0.0.1:4680")
 	_, e = parseMetadata(encode(d), d["issuer"].(string), false)
 	check(t, e != nil)
 	_, e = parseMetadata(encode(d), d["issuer"].(string), true)
@@ -258,6 +249,6 @@ func TestConcurrentLogin(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	equal(t, h.discovery.Load(), int32(1))
-	equal(t, h.keys.Load(), int32(1))
+	equal(t, h.Discoveries(), 1)
+	equal(t, h.KeyReads(), 1)
 }

@@ -10,7 +10,7 @@ import { connect } from "node:net";
 import { resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
-const binary = resolve(process.argv[2] ?? "../target/debug/calin");
+const binary = resolve(process.argv[2] ?? "../target/go/calin");
 const shots = screenshotDir(process.argv[3]);
 
 /** The status line of `GET /` to `url`'s address naming `host`: fetch never sends a Host of its own. */

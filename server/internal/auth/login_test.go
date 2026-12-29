@@ -10,6 +10,7 @@ import (
 
 	"calin/internal/outbound"
 	"calin/internal/secret"
+	"calin/internal/testkit/signin"
 )
 
 func TestLogin(t *testing.T) {
@@ -46,9 +47,9 @@ func TestLogin(t *testing.T) {
 		result, e = h.finish(t, local, ref, p)
 		noErr(t, e)
 		equal(t, result.Next, "/")
-		equal(t, h.discovery.Load(), int32(1))
-		equal(t, h.keys.Load(), int32(1))
-		equal(t, h.tokens.Load(), int32(2))
+		equal(t, h.Discoveries(), 1)
+		equal(t, h.KeyReads(), 1)
+		equal(t, h.Exchanges(), 2)
 		if tc.confidential {
 			c.config.clientSecret = secret.New("bad")
 			_, e = h.login(t, local)
@@ -83,7 +84,7 @@ func TestSignedClaims(t *testing.T) {
 		{obj{"email": "invalid", "sub": "listed"}, "its verified email is not"},
 		{obj{"sub": " bad", "email": nil}, "its subject is missing"},
 	} {
-		h.mode.Store(&behavior{edit: func(_ obj, o obj) {
+		h.Behave(signin.Behavior{Edit: func(_ obj, o obj) {
 			for k, v := range tc.edits {
 				o[k] = v
 			}
@@ -105,21 +106,21 @@ func TestSignatureRefusals(t *testing.T) {
 		{"HS256", "public", "unsupported algorithm"},
 		{"ES256", "other", "signature does not verify"},
 		{"RS256", "", "signature does not verify"}} {
-		h.mode.Store(&behavior{sign: tc.sign, edit: func(head, _ obj) { head["alg"] = tc.algo }})
+		h.Behave(signin.Behavior{Sign: tc.sign, Edit: func(head, _ obj) { head["alg"] = tc.algo }})
 		_, e := h.login(t, local)
 		check(t, strings.Contains(fmt.Sprint(e), tc.want), e)
 	}
-	h.mode.Store(&behavior{tamper: func(s string) string {
+	h.Behave(signin.Behavior{Tamper: func(s string) string {
 		parts := strings.Split(s, ".")
 		parts[1] = raw64.EncodeToString(encode(claims()))
 		return strings.Join(parts, ".")
 	}})
 	_, e := h.login(t, local)
 	equal(t, fmt.Sprint(e), "the ID token was refused: its signature does not verify")
-	h.mode.Store(&behavior{tamper: func(string) string { return "bad" }})
+	h.Behave(signin.Behavior{Tamper: func(string) string { return "bad" }})
 	_, e = h.login(t, local)
 	equal(t, fmt.Sprint(e), "the ID token was refused: it is not a well-formed signed token")
-	h.mode.Store(&behavior{edit: func(head, _ obj) { head["kid"] = "ghost" }})
+	h.Behave(signin.Behavior{Edit: func(head, _ obj) { head["kid"] = "ghost" }})
 	h.clock.Advance(61)
 	_, e = h.login(t, local)
 	check(t, strings.Contains(fmt.Sprint(e), "does not publish"))
@@ -129,41 +130,41 @@ func TestRefresh(t *testing.T) {
 	h := newProvider(t, false, false)
 	_, e := h.login(t, local)
 	noErr(t, e)
-	rotated := behavior{
-		edit:    func(head, _ obj) { head["kid"] = "key-2" },
-		publish: func(k obj) obj { return modified(k, "kid", "key-2") },
+	rotated := signin.Behavior{
+		Edit:    func(head, _ obj) { head["kid"] = "key-2" },
+		Publish: func(k obj) obj { return modified(k, "kid", "key-2") },
 	}
-	h.mode.Store(&rotated)
+	h.Behave(rotated)
 	h.clock.Advance(59)
 	_, e = h.login(t, local)
 	check(t, strings.Contains(fmt.Sprint(e), "does not publish"))
-	equal(t, h.keys.Load(), int32(1))
+	equal(t, h.KeyReads(), 1)
 	h.clock.Advance(1)
 	down := rotated
-	down.endpoint = "keys"
-	down.status = 500
-	h.mode.Store(&down)
+	down.Endpoint = "keys"
+	down.Status = 500
+	h.Behave(down)
 	_, e = h.login(t, local)
 	check(t, strings.Contains(fmt.Sprint(e), "does not publish"))
-	equal(t, h.keys.Load(), int32(2))
-	h.mode.Store(&behavior{})
+	equal(t, h.KeyReads(), 2)
+	h.Behave(signin.Behavior{})
 	_, e = h.login(t, local)
 	noErr(t, e)
-	h.mode.Store(&rotated)
+	h.Behave(rotated)
 	h.clock.Advance(59)
 	_, e = h.login(t, local)
 	check(t, e != nil)
-	equal(t, h.keys.Load(), int32(2))
+	equal(t, h.KeyReads(), 2)
 	h.clock.Advance(1)
 	_, e = h.login(t, local)
 	noErr(t, e)
-	equal(t, h.keys.Load(), int32(3))
+	equal(t, h.KeyReads(), 3)
 	_, e = h.login(t, local)
 	noErr(t, e)
-	equal(t, h.keys.Load(), int32(3))
+	equal(t, h.KeyReads(), 3)
 	h = newProvider(t, false, false)
-	badKeys := encode(obj{"keys": []obj{modified(h.jwk(), "use", "enc"), modified(h.jwk(), "kid", nil)}})
-	h.mode.Store(&behavior{endpoint: "keys", status: 200, body: string(badKeys)})
+	badKeys := encode(obj{"keys": []obj{modified(h.Key(), "use", "enc"), modified(h.Key(), "kid", nil)}})
+	h.Behave(signin.Behavior{Endpoint: "keys", Status: 200, Body: string(badKeys)})
 	_, e = h.login(t, local)
 	equal(t, fmt.Sprint(e), `the ID token was refused: it names the signing key "key-1", which the provider does not publish`)
 }
@@ -173,16 +174,16 @@ func TestReplay(t *testing.T) {
 	ctx := t.Context()
 	var saved string
 	replayed := make(chan string, 1)
-	h.mode.Store(&behavior{tamper: func(s string) string { replayed <- s; return s }})
+	h.Behave(signin.Behavior{Tamper: func(s string) string { replayed <- s; return s }})
 	_, ref, p := begin(t, h, local, "/")
-	h.codes.Store("once", p)
+	h.Grant("once", p)
 	_, e := h.client.FinishLogin(ctx, local, ref, ParseCallback("code=once&state="+p.Get("state")))
 	noErr(t, e)
 	saved = <-replayed
 	_, ref, p = begin(t, h, local, "/")
 	_, e = h.client.FinishLogin(ctx, local, ref, ParseCallback("code=once&state="+p.Get("state")))
 	check(t, strings.Contains(fmt.Sprint(e), "invalid_grant"))
-	h.mode.Store(&behavior{endpoint: "token", status: 200, body: string(encode(obj{"id_token": saved}))})
+	h.Behave(signin.Behavior{Endpoint: "token", Status: 200, Body: string(encode(obj{"id_token": saved}))})
 	_, ref, p = begin(t, h, local, "/")
 	_, e = h.client.FinishLogin(ctx, local, ref, ParseCallback("code=once&state="+p.Get("state")))
 	check(t, strings.Contains(fmt.Sprint(e), "nonce"))
@@ -203,15 +204,13 @@ func TestTokenEndpoint(t *testing.T) {
 		{200, `{"access_token":"a"}`, missing},
 		{200, `{"id_token":42}`, missing},
 		{200, `["id_token"]`, missing}} {
-		h.mode.Store(&behavior{endpoint: "token", status: tc.status, body: tc.body})
+		h.Behave(signin.Behavior{Endpoint: "token", Status: tc.status, Body: tc.body})
 		_, e := h.login(t, netip.AddrFrom4([4]byte{10, 0, 0, byte(i)}))
 		equal(t, fmt.Sprint(e), "the code was not exchanged for an ID token: "+tc.want)
 	}
 	for _, chunked := range []bool{false, true} {
 		for n, want := range map[int]string{1048576: missing, 1048577: "the response is larger than 1048576 bytes"} {
-			h.mode.Store(
-				&behavior{endpoint: "token", status: 200, body: strings.Repeat("x", n), chunked: chunked},
-			)
+			h.Behave(signin.Behavior{Endpoint: "token", Status: 200, Body: strings.Repeat("x", n), Chunked: chunked})
 			_, e := h.login(t, local)
 			equal(t, fmt.Sprint(e), "the code was not exchanged for an ID token: "+want)
 		}
@@ -219,10 +218,10 @@ func TestTokenEndpoint(t *testing.T) {
 	h.client.http = outbound.New(
 		outbound.Config{LoopbackHTTP: true, Timeout: 150 * time.Millisecond, MaxBytes: 1048576},
 	)
-	h.mode.Store(&behavior{endpoint: "token", hang: true})
+	h.Behave(signin.Behavior{Endpoint: "token", Hang: true})
 	_, e := h.login(t, local)
 	equal(t, fmt.Sprint(e), "the code was not exchanged for an ID token: no answer within 150ms")
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	_, e = h.login(t, local)
 	noErr(t, e)
 }
@@ -231,7 +230,7 @@ func TestProviderFailures(t *testing.T) {
 	const discovery = ".well-known/openid-configuration"
 	h := newProvider(t, false, false)
 	ctx := t.Context()
-	d := document(h.issuer)
+	d := signin.Document(h.issuer)
 	for _, tc := range []struct {
 		path       string
 		status     int
@@ -251,21 +250,21 @@ func TestProviderFailures(t *testing.T) {
 		{"keys", 302, "", "cannot fetch the key set: HTTP 302"},
 		{"keys", 200, "bad", "the key set cannot be read: not a JSON object"},
 	} {
-		before := h.keys.Load()
-		h.mode.Store(&behavior{endpoint: tc.path, status: tc.status, body: tc.body})
+		before := h.KeyReads()
+		h.Behave(signin.Behavior{Endpoint: tc.path, Status: tc.status, Body: tc.body})
 		e := h.client.WarmUp(ctx)
 		equal(t, fmt.Sprint(e), "the provider is not available: "+tc.want)
 		check(t, !h.client.IsReady())
 		if tc.path == "keys" {
 			before++
 		}
-		equal(t, h.keys.Load(), before)
+		equal(t, h.KeyReads(), before)
 		h.clock.Advance(120)
 		_, e = h.client.BeginLogin(ctx, local, "/")
 		equal(t, fmt.Sprint(e), "the provider is not available: "+tc.want)
 		h.clock.Advance(120)
 	}
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	noErr(t, h.client.WarmUp(ctx))
 	h.server.Close()
 	_, e := h.login(t, local)
@@ -279,20 +278,20 @@ func TestProviderFailures(t *testing.T) {
 func TestBackoff(t *testing.T) {
 	h := newProvider(t, false, false)
 	ctx := t.Context()
-	h.mode.Store(&behavior{endpoint: ".well-known/openid-configuration", status: 500})
+	h.Behave(signin.Behavior{Endpoint: ".well-known/openid-configuration", Status: 500})
 	for i, w := range []uint64{1, 2, 4, 8, 16, 32, 60, 60} {
 		check(t, h.client.WarmUp(ctx) != nil)
 		_, e := h.client.BeginLogin(ctx, local, "")
 		check(t, strings.Contains(fmt.Sprint(e), fmt.Sprintf("next attempt in %d s", w)))
-		equal(t, h.discovery.Load(), int32(i+1))
+		equal(t, h.Discoveries(), i+1)
 		h.clock.Advance(w)
 	}
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	noErr(t, h.client.WarmUp(ctx))
 	h = newProvider(t, false, false)
-	h.mode.Store(&behavior{endpoint: ".well-known/openid-configuration", status: 500})
+	h.Behave(signin.Behavior{Endpoint: ".well-known/openid-configuration", Status: 500})
 	check(t, h.client.WarmUp(ctx) != nil)
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	h.clock.Set(start - 86400)
 	noErr(t, h.client.WarmUp(ctx))
 }
@@ -313,7 +312,7 @@ func TestLoginError(t *testing.T) {
 func TestUnsignedToken(t *testing.T) {
 	h := newProvider(t, false, false)
 	for alg, want := range map[string]string{"none": `it is signed with the unsupported algorithm "none"`, "ES256": "its signature does not verify"} {
-		h.mode.Store(&behavior{sign: "none", edit: func(head, _ obj) { head["alg"] = alg }})
+		h.Behave(signin.Behavior{Sign: "none", Edit: func(head, _ obj) { head["alg"] = alg }})
 		_, err := h.login(t, local)
 		equal(t, fmt.Sprint(err), "the ID token was refused: "+want)
 	}
@@ -326,18 +325,18 @@ func TestLoginFailureAccounting(t *testing.T) {
 		noErr(t, err)
 		equal(t, result.Identity, alice)
 	}
-	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["aud"] = "another-client" }})
+	h.Behave(signin.Behavior{Edit: func(_ obj, c obj) { c["aud"] = "another-client" }})
 	for range 3 {
 		_, err := h.login(t, local)
 		check(t, errors.Is(err, errAudience), err)
 	}
-	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }})
+	h.Behave(signin.Behavior{Edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }})
 	_, err := h.login(t, local)
 	equal(t, fmt.Sprint(err), "mallory@example.com is not on the allow-list")
-	h.mode.Store(&behavior{endpoint: "token", status: 500})
+	h.Behave(signin.Behavior{Endpoint: "token", Status: 500})
 	_, err = h.login(t, local)
 	equal(t, fmt.Sprint(err), "the code was not exchanged for an ID token: it answered HTTP 500")
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	for _, tc := range []struct {
 		query string
 		want  error
@@ -365,8 +364,8 @@ func TestPublishedIssuerSlash(t *testing.T) {
 		h := newProvider(t, false, false)
 		h.client.config.Issuer += tc.configured
 		published := h.issuer + tc.published
-		d := modified(document(h.issuer), "issuer", published)
-		h.mode.Store(&behavior{endpoint: ".well-known/openid-configuration", status: 200, body: string(encode(d)), edit: func(_ obj, c obj) { c["iss"] = published }})
+		d := modified(signin.Document(h.issuer), "issuer", published)
+		h.Behave(signin.Behavior{Endpoint: ".well-known/openid-configuration", Status: 200, Body: string(encode(d)), Edit: func(_ obj, c obj) { c["iss"] = published }})
 		if tc.published == "//" {
 			err := h.client.WarmUp(t.Context())
 			equal(t, fmt.Sprint(err), "the provider is not available: the discovery document is for another issuer than the one configured")
@@ -381,23 +380,23 @@ func TestPublishedIssuerSlash(t *testing.T) {
 func TestLoginSecrets(t *testing.T) {
 	h := newProvider(t, true, false)
 	signed := make(chan string, 1)
-	h.mode.Store(&behavior{edit: func(_ obj, c obj) { c["nonce"] = "other" }, tamper: func(s string) string { signed <- s; return s }})
+	h.Behave(signin.Behavior{Edit: func(_ obj, c obj) { c["nonce"] = "other" }, Tamper: func(s string) string { signed <- s; return s }})
 	initial, ref, params := begin(t, h, local, "/")
 	verifier := h.client.pending.entries[0].login.verifier.Reveal()
 	code := "sensitive-code"
-	h.codes.Store(code, params)
+	h.Grant(code, params)
 	callback := ParseCallback("state=" + params.Get("state") + "&code=" + code)
 	_, err := h.client.FinishLogin(t.Context(), local, ref, callback)
 	check(t, errors.Is(err, errNonce), err)
 	token := <-signed
 	outputs := []any{initial, ref, callback, h.client, err}
-	for _, b := range []*behavior{
-		{endpoint: "token", status: 400, body: `{"error":"invalid_grant"}`},
-		{endpoint: "token", status: 200, body: string(encode(obj{"id_token": token + "x"}))},
-		{sign: "client", edit: func(head, _ obj) { head["alg"] = "HS256" }},
-		{edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }},
+	for _, b := range []signin.Behavior{
+		{Endpoint: "token", Status: 400, Body: `{"error":"invalid_grant"}`},
+		{Endpoint: "token", Status: 200, Body: string(encode(obj{"id_token": token + "x"}))},
+		{Sign: "client", Edit: func(head, _ obj) { head["alg"] = "HS256" }},
+		{Edit: func(_ obj, c obj) { c["email"] = "mallory@example.com" }},
 	} {
-		h.mode.Store(b)
+		h.Behave(b)
 		_, err = h.login(t, local)
 		var failure LoginError
 		check(t, errors.As(err, &failure))
@@ -407,7 +406,7 @@ func TestLoginSecrets(t *testing.T) {
 	equal(t, fmt.Sprint(err), "mallory@example.com is not on the allow-list")
 	_, err = h.client.FinishLogin(t.Context(), local, ref, callback)
 	equal(t, err, ErrUnknownPending)
-	h.mode.Store(&behavior{})
+	h.Behave(signin.Behavior{})
 	result, err := h.login(t, local)
 	noErr(t, err)
 	outputs = append(outputs, ErrUnknownPending, result)

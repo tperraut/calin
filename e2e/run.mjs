@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, runGit, screenshotDir, start } from "./harness.mjs";
 import { idleHandoff } from "./idle-handoff.mjs";
 
-const binary = resolve(process.argv[2] ?? "../target/debug/calin");
+const binary = resolve(process.argv[2] ?? "../target/go/calin");
 const shots = screenshotDir(process.argv[3]);
 
 let env;

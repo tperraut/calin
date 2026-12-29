@@ -10,7 +10,7 @@ import { freePort, runGit } from "../harness.mjs";
 import { request, socket } from "./wire.mjs";
 import { transcript } from "./compare.mjs";
 
-const provider = fileURLToPath(new URL("../../target/debug/examples/test-provider", import.meta.url));
+const provider = fileURLToPath(new URL("../../target/go/signin-provider", import.meta.url));
 const gcloud = fileURLToPath(new URL("../fake-gcloud.sh", import.meta.url));
 const email = "alice@example.com";
 
@@ -87,7 +87,7 @@ export async function withServer(binary, mode, run, delay = 5) {
       const lines = createInterface({ input: oidc.stdout });
       const [issuer] = await Promise.race([
         once(lines, "line", { signal: AbortSignal.timeout(10000) }),
-        once(oidc, "exit").then(() => { throw new Error("test-provider exited"); }),
+        once(oidc, "exit").then(() => { throw new Error("signin-provider exited"); }),
       ]);
       Object.assign(env, {
         CALIN_PUBLIC_URL: base, CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK: "1",
