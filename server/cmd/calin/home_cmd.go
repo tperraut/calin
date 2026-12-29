@@ -10,7 +10,7 @@ import (
 	"calin/internal/core/repos"
 )
 
-func initHome(ctx context.Context, inv invocation, defaults instance, stdout io.Writer) error {
+func initHome(ctx context.Context, inv invocation, stdout io.Writer) error {
 	dir := "."
 	if value, ok := inv.lookup("DIR"); ok {
 		dir = value
@@ -31,7 +31,7 @@ func initHome(ctx context.Context, inv invocation, defaults instance, stdout io.
 	if err != nil {
 		return err
 	}
-	_, _ = io.WriteString(stdout, repos.Summary(report, "http://"+defaults.bind))
+	_, _ = io.WriteString(stdout, repos.Summary(report, "http://"+defaultBind))
 	return nil
 }
 

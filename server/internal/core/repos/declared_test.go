@@ -65,7 +65,7 @@ func TestInvalid(t *testing.T) {
 		}
 	}
 }
-func TestDeclarationErrorsMatchRust(t *testing.T) {
+func TestDeclarationErrors(t *testing.T) {
 	for src, want := range map[string]string{
 		"repos: [api, web]":                "repos: invalid type: sequence, expected a mapping of names at line 1 column 8",
 		"repos:\n  api: just a string\n":   `repos.api: invalid type: string "just a string", expected struct RawRepo at line 2 column 8`,

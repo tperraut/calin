@@ -66,7 +66,7 @@ export function taskGroupOf(session: Session): TaskGroup {
 
 /**
  * The statuses the server takes each action in, so a control shows only where it works. They
- * restate the manager's guards in `calin-core`: `interrupt` (a turn, or one waiting for a
+ * restate the manager's guards in core/manager: `interrupt` (a turn, or one waiting for a
  * slot) and `stop` (anything not over).
  */
 export const canInterrupt = (status: SessionStatus): boolean =>

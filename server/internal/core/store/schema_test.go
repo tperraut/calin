@@ -2,34 +2,26 @@ package store
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 
 	"calin/internal/proto"
 )
 
-func TestTheSchemaIsTheRustOne(t *testing.T) {
-	source, err := os.ReadFile("../../../../crates/calin-core/src/store/index.rs")
-	check(t, err)
-	_, rest, found := strings.Cut(string(source), "const SCHEMA: &str = \"")
-	rust, _, ended := strings.Cut(rest, "\";")
-	if !found || !ended {
-		t.Fatal("the Rust schema is not where it was")
-	}
-	if strings.TrimSpace(rust) != strings.TrimSpace(schema) {
-		t.Error("schema.sql differs from SCHEMA in index.rs")
-	}
-	if version := fmt.Sprintf("const SCHEMA_VERSION: i64 = %d;", schemaVersion); !strings.Contains(string(source), version) {
-		t.Errorf("index.rs does not have %q", version)
+func TestTheSchemaChangesOnlyWithItsVersion(t *testing.T) {
+	const version, sum = 24, "fc6911c40b09bdd7ed1c86ae4b5001d32a1e9a2b24561ed59ca7b3d3186ad58c"
+	now := fmt.Sprintf("%x", sha256.Sum256([]byte(schema)))
+	if schemaVersion != version || now != sum {
+		t.Errorf("schema.sql is now %s: an index keeps its old tables unless schemaVersion goes up, then update both here", now)
 	}
 }
 
 func TestTheKindColumnMatchesTheWireTag(t *testing.T) {
-	file, err := os.Open("../../proto/testdata/serde.jsonl")
+	file, err := os.Open("../../proto/testdata/samples.jsonl")
 	check(t, err)
 	defer file.Close()
 	kinds := make(map[string]bool)

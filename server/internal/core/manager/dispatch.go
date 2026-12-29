@@ -51,7 +51,7 @@ func isOneLine(title string) bool { return title != "" && !strings.ContainsAny(t
 // AgentDispatch starts a child session for the agent: a new session with the parent's permission
 // mode, on the parent's runner, model and effort where spec names no other, whose prompt is brief
 // and whose branch in each given repo starts at the parent's current commit there (the "Child
-// sessions" semantics in `calin-proto/src/api.rs`). repos names a subset of the parent's `write`
+// sessions" semantics in `internal/proto/api.go`). repos names a subset of the parent's `write`
 // repos; all of them when nil.
 //
 // Invalid for a blank title or brief and for a repo that is not attached `write`; Missing for a

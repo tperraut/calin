@@ -118,3 +118,11 @@ func unchanged(t *testing.T, root string, before []string) {
 		t.Errorf("%s changed:\n%s\nwas\n%s", root, strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 }
+
+func TestTheBinaryHoldsNoTestCode(t *testing.T) {
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	must(t, err)
+	if !strings.Contains(string(out), "calin/internal/auth\n") || strings.Contains(string(out), "calin/internal/testkit") {
+		t.Errorf("not the packages a server is made of:\n%s", out)
+	}
+}

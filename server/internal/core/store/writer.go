@@ -446,7 +446,7 @@ func (s *Store) indexLines(lines *lineReader, path, sessionID string, at *indexe
 // catchUp runs at startup: it drops index rows whose session is gone from disk, indexes sessions
 // the index has never seen (all of them when calin.db was deleted) and catches up on events logged
 // but not indexed before a crash.
-func (s *Store) catchUp(importing bool) error {
+func (s *Store) catchUp() error {
 	known, err := sessionIDs(s.db)
 	if err != nil {
 		return err
@@ -471,13 +471,7 @@ func (s *Store) catchUp(importing bool) error {
 		if err := s.readImport(id); err != nil {
 			return err
 		}
-		if _, imported := s.imports[id]; importing && !imported {
-			continue
-		}
 		if err := s.catchUpSession(id); err != nil {
-			if importing {
-				return err
-			}
 			if _, imported := s.imports[id]; imported {
 				slog.Warn("could not index imported session", "session", id)
 				continue

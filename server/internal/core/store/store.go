@@ -73,22 +73,10 @@ type Feed struct {
 // Open opens the store under home, creating it if needed and bringing the index in line with the
 // logs.
 func Open(home core.Home) (*Store, error) {
-	return openStore(home, nil)
-}
-
-func Import(home core.Home, copyFiles func(invalidate func(string) error) error) error {
-	s, err := openStore(home, copyFiles)
-	if err != nil {
-		return err
-	}
-	return s.Close()
-}
-
-func openStore(home core.Home, copyFiles func(invalidate func(string) error) error) (*Store, error) {
 	if err := os.MkdirAll(home.SessionsDir(), 0o777); err != nil {
 		return nil, core.Storage(err)
 	}
-	lock, err := lockHome(home, copyFiles != nil)
+	lock, err := lockHome(home)
 	if err != nil {
 		return nil, err
 	}
@@ -96,14 +84,6 @@ func openStore(home core.Home, copyFiles func(invalidate func(string) error) err
 	if err != nil {
 		lock.Close()
 		return nil, err
-	}
-	if copyFiles != nil {
-		invalidate := func(id string) error { return db.transaction(func() error { return deleteSession(db, id) }) }
-		if err := copyFiles(invalidate); err != nil {
-			db.close()
-			lock.Close()
-			return nil, err
-		}
 	}
 	s := &Store{
 		home:    home,
@@ -116,7 +96,7 @@ func openStore(home core.Home, copyFiles func(invalidate func(string) error) err
 	}
 	s.timer = time.AfterFunc(time.Hour, s.flushUpserts)
 	s.timer.Stop()
-	if err := s.catchUp(copyFiles != nil); err != nil {
+	if err := s.catchUp(); err != nil {
 		db.close()
 		lock.Close()
 		return nil, err
@@ -285,8 +265,7 @@ func (s *Store) RepoInUse(ctx context.Context, repoID string) (bool, error) {
 	return call(ctx, s, func() (bool, error) { return repoInUse(s.db, repoID) })
 }
 
-// ImportedWorktree is the worktree an imported session has of a repo, and the branch it holds there
-// (Go server spec, section 4).
+// ImportedWorktree is the worktree an imported session has of a repo, and the branch it holds there.
 type ImportedWorktree struct{ RepoID, Path, Branch string }
 
 // ImportedWorktrees lists them, whether or not they are still on disk.

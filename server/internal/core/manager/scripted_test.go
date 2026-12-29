@@ -2,7 +2,6 @@ package manager
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json/v2"
 	"flag"
 	"fmt"
@@ -19,16 +18,13 @@ import (
 	"calin/internal/proto"
 )
 
-// playedByRust is what `make go-samples` passes: a folder where the Rust example
-// `manager_sessions` played the scripts, and the lines it printed in `scenarios.jsonl`.
-var playedByRust = flag.String("played-by-rust", "", "record the logs in this folder as those the Go manager is compared with")
+var record = flag.Bool("record", false, "write the logs the scripts leave now as those later runs are compared with")
 
-const rustLogs = "testdata/rust_logs.jsonl"
+const recordedLogs = "testdata/logs.jsonl"
 
-// scenario is one line of what the Rust example prints: a scenario and its sessions, in order.
 type scenario struct {
-	Name     string   `json:"scenario"`
-	Sessions []string `json:"sessions"`
+	name     string
+	sessions []string
 }
 
 type player struct {
@@ -102,15 +98,21 @@ func (p *player) answer(id string, decision proto.PermissionDecision, why string
 	check(p.t, p.m.ResolvePermission(p.ctx, id, open[0].RequestID, decision, message))
 }
 
-func TestScriptedSessionsLeaveTheLogsTheRustManagerLeaves(t *testing.T) {
-	if *playedByRust != "" {
-		recordRustLogs(t, *playedByRust)
-	}
+func TestScriptedSessionsLeaveTheRecordedLogs(t *testing.T) {
 	data, err := os.ReadFile("testdata/scripts.json")
 	check(t, err)
 	var scripts map[string][][]string
 	check(t, json.Unmarshal(data, &scripts))
-	recorded, err := os.ReadFile(rustLogs)
+	names := slices.Sorted(maps.Keys(scripts))
+	if *record {
+		var logs strings.Builder
+		for _, name := range names {
+			logs.WriteString(strings.Join(play(t, name, scripts[name]), ""))
+		}
+		check(t, os.WriteFile(recordedLogs, []byte(logs.String()), 0o644))
+		return
+	}
+	recorded, err := os.ReadFile(recordedLogs)
 	check(t, err)
 	want := map[string][]string{}
 	for line := range strings.Lines(string(recorded)) {
@@ -118,24 +120,31 @@ func TestScriptedSessionsLeaveTheLogsTheRustManagerLeaves(t *testing.T) {
 		check(t, json.Unmarshal([]byte(line), &one, json.MatchCaseInsensitiveNames(true)))
 		want[one.Scenario] = append(want[one.Scenario], line)
 	}
-	equal(t, slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(scripts)))
+	equal(t, slices.Sorted(maps.Keys(want)), names)
 	for name, script := range scripts {
 		t.Run(name, func(t *testing.T) {
-			dir := canonical(t, t.TempDir())
-			p := &player{fixture: start(t, dir, options{dryRun: true})}
-			p.repo = p.register(filepath.Join(dir, "clones"), "api")
-			for _, step := range script {
-				p.step(step)
-			}
-			p.shutdown()
-			got := withoutChance(t, dir, scenario{name, p.sessions})
+			got := play(t, name, script)
 			for at := range max(len(got), len(want[name])) {
 				if at >= len(got) || at >= len(want[name]) || got[at] != want[name][at] {
-					t.Fatalf("line %d\nGo   %s\nRust %s", at+1, lineAt(got, at), lineAt(want[name], at))
+					t.Fatalf("line %d\ngot  %s\nwant %s", at+1, lineAt(got, at), lineAt(want[name], at))
 				}
 			}
 		})
 	}
+}
+
+// play is what the script leaves in the logs of its sessions.
+func play(t *testing.T, name string, script [][]string) []string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	check(t, err)
+	p := &player{fixture: start(t, dir, options{dryRun: true})}
+	p.repo = p.register(filepath.Join(dir, "clones"), "api")
+	for _, step := range script {
+		p.step(step)
+	}
+	p.shutdown()
+	return withoutChance(t, dir, scenario{name, p.sessions})
 }
 
 func lineAt(lines []string, at int) string {
@@ -143,28 +152,6 @@ func lineAt(lines []string, at int) string {
 		return lines[at]
 	}
 	return "nothing\n"
-}
-
-func canonical(t *testing.T, dir string) string {
-	t.Helper()
-	path, err := filepath.EvalSymlinks(dir)
-	check(t, err)
-	return path
-}
-
-func recordRustLogs(t *testing.T, dir string) {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, "scenarios.jsonl"))
-	check(t, err)
-	var recorded strings.Builder
-	for line := range bytes.Lines(data) {
-		var one scenario
-		check(t, json.Unmarshal(line, &one))
-		for _, line := range withoutChance(t, canonical(t, dir), one) {
-			recorded.WriteString(line)
-		}
-	}
-	check(t, os.WriteFile(rustLogs, []byte(recorded.String()), 0o644))
 }
 
 var (
@@ -185,13 +172,13 @@ func withoutChance(t *testing.T, home string, played scenario) []string {
 	}
 	// A branch or a folder ends with the id of its session, shortened or not.
 	var folders []string
-	for at, id := range played.Sessions {
+	for at, id := range played.sessions {
 		lower, session := strings.ToLower(id), fmt.Sprintf("-session-%d", at)
 		folders = append(folders, "-"+lower, session, "-"+lower[len(lower)-6:], session)
 	}
 	inText := strings.NewReplacer(folders...)
 	var lines []string
-	for at, id := range played.Sessions {
+	for at, id := range played.sessions {
 		log, err := os.Open(filepath.Join(home, "sessions", id, "events.ndjson"))
 		check(t, err)
 		defer log.Close()
@@ -206,7 +193,7 @@ func withoutChance(t *testing.T, home string, played scenario) []string {
 			text := strings.ReplaceAll(string(written), home, "HOME")
 			text = commitSHA.ReplaceAllString(text, "COMMIT")
 			text = inText.Replace(idInText.ReplaceAllStringFunc(text, named))
-			lines = append(lines, fmt.Sprintf(`{"scenario":%q,"session":%d,"event":%s}`+"\n", played.Name, at, text))
+			lines = append(lines, fmt.Sprintf(`{"scenario":%q,"session":%d,"event":%s}`+"\n", played.name, at, text))
 		}
 		check(t, events.Err())
 	}

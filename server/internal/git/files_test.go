@@ -232,7 +232,7 @@ func TestReadErrors(t *testing.T) {
 	equal(t, linked.Path, "inside-link")
 }
 
-func TestNamesSortByTheirLowercaseFormAsRustGivesIt(t *testing.T) {
+func TestNamesSortByTheirLowercaseForm(t *testing.T) {
 	t.Parallel()
 	dir := newSandbox(t).dir("d")
 	git(t, dir, "init", "-q")

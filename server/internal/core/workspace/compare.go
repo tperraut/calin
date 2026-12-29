@@ -48,7 +48,7 @@ func targetOf(child bool, recorded *proto.PullRequest, branch string, listed []p
 }
 
 // location is where the changes of a repo are read: its folder, or the clone by branch when the
-// worktree is gone or belongs to the Rust server (Go server spec, section 4).
+// worktree is gone or belongs to another data directory.
 func (s Session) location(r proto.SessionRepo) (string, *string) {
 	if r.Mode != proto.RepoModeWrite || r.Branch == nil {
 		return r.Path, nil

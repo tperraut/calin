@@ -73,6 +73,9 @@ func (m *Manager) SaveWorkflow(ctx context.Context, id string, request proto.Sav
 	if err != nil {
 		return proto.SavedWorkflow{}, err
 	}
+	if err := m.refusePath(context.WithoutCancel(ctx), home); err != nil {
+		return proto.SavedWorkflow{}, err
+	}
 	if err := workflows.WithinLimit(request.YAML); err != nil {
 		return proto.SavedWorkflow{}, err
 	}

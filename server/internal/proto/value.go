@@ -12,8 +12,8 @@ type member struct {
 	start, end int
 }
 
-// canonical reads any value and appends it to out the way serde_json writes one back: names
-// sorted, the last of equal names kept, numbers and escapes in their shortest form.
+// canonical reads any value and appends it to out: names sorted, the last of equal names kept,
+// numbers and escapes in their shortest form.
 func (d *decoder) canonical(out []byte) []byte {
 	switch c := d.peek(); c {
 	case 'n':

@@ -28,7 +28,7 @@ func layout(builder *install.Builder, inv invocation) {
 	builder.ExtraDirs = inv.values["repos-dir"]
 }
 
-func installServer(_ context.Context, inv invocation, _ instance, stdout io.Writer) error {
+func installServer(_ context.Context, inv invocation, stdout io.Writer) error {
 	builder := install.Builder{
 		Domain: inv.one("domain"), Issuer: inv.one("issuer"), ClientID: inv.one("client-id"),
 		AllowedUsers: inv.values["allow"],
@@ -97,7 +97,7 @@ func writeStaging(staging string, files []install.PlannedFile) error {
 	return nil
 }
 
-func checkServer(ctx context.Context, inv invocation, _ instance, stdout io.Writer) error {
+func checkServer(ctx context.Context, inv invocation, stdout io.Writer) error {
 	return checkWith(ctx, inv, stdout, func(ctx context.Context, target install.CheckTarget) install.CheckReport {
 		return install.RunChecks(ctx, target, install.SystemProbes{})
 	})
@@ -124,7 +124,7 @@ func checkWith(ctx context.Context, inv invocation, stdout io.Writer, probe func
 	return nil
 }
 
-func uninstallServer(_ context.Context, inv invocation, _ instance, stdout io.Writer) error {
+func uninstallServer(_ context.Context, inv invocation, stdout io.Writer) error {
 	// The steps depend only on the layout; the sign-in fields are required and do not appear.
 	builder := install.Builder{
 		Domain: "calin.invalid", Issuer: "https://issuer.invalid/", ClientID: "unused",

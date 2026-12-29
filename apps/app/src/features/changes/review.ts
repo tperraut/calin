@@ -78,7 +78,7 @@ export const sameLine = (comment: LineComment, where: CommentLine): boolean =>
       comment.branch === where.branch &&
       (comment.base === undefined || comment.base === where.base)));
 
-/** States in which a session takes a message (api.rs, Semantics: Messages). */
+/** States in which a session takes a message (proto/api.go, Semantics: Messages). */
 const TAKES_MESSAGES: readonly SessionStatus[] = [
   "running",
   "review",

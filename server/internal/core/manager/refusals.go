@@ -28,11 +28,11 @@ func isCutShort(status proto.SessionStatus) bool {
 }
 
 // takesMessages is false only for `done`: a `failed` or `cancelled` session is continued by a
-// message (the semantics in `calin-proto/src/api.rs`).
+// message (the semantics in `internal/proto/api.go`).
 func takesMessages(status proto.SessionStatus) bool { return status != proto.SessionStatusDone }
 
 // takesRepos is true while a repo can join the session: its agent is at work or waits for the next
-// message (the semantics in `calin-proto/src/api.rs`).
+// message (the semantics in `internal/proto/api.go`).
 func takesRepos(status proto.SessionStatus) bool {
 	return hasTurn(status) || status == proto.SessionStatusReview
 }

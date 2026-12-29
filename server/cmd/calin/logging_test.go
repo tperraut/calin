@@ -54,7 +54,7 @@ func TestAFilterThatDoesNotParseIsIgnoredWithAWarning(t *testing.T) {
 
 func TestATargetIsThePackageThatLogs(t *testing.T) {
 	for function, want := range map[string]string{
-		"calin/internal/core.RefuseRustHome":      "calin_core",
+		"calin/internal/core.ResolveHome":         "calin_core",
 		"calin/internal/core/store.(*Store).Open": "calin_core::store",
 		"calin/internal/server.openPush.func1":    "calin_server",
 		"main.serve":                              "calin",

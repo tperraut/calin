@@ -60,7 +60,7 @@ func (d *driver) keepReport(summary string) error {
 
 // sendReport is for a child session that came to rest, failed or was stopped for the first time
 // since it was dispatched or last reported: its report goes to the agent that dispatched it (the
-// "Child sessions" semantics in `calin-proto/src/api.rs`). There is exactly one per such ending.
+// "Child sessions" semantics in `internal/proto/api.go`). There is exactly one per such ending.
 func (d *driver) sendReport(end ending) error {
 	dispatch := d.setup.Dispatch
 	if dispatch == nil {

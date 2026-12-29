@@ -9,7 +9,6 @@ import (
 )
 
 func TestLossyReplacesEachMaximalInvalidSequenceOnce(t *testing.T) {
-	// The expected texts are what Rust's String::from_utf8_lossy gives.
 	for in, want := range map[string]string{
 		"plain é ✓":            "plain é ✓",
 		"caf\xe9":              "caf\uFFFD",
@@ -29,8 +28,7 @@ func TestLossyReplacesEachMaximalInvalidSequenceOnce(t *testing.T) {
 	}
 }
 
-func TestQuoteEscapesAsRustDoes(t *testing.T) {
-	// The expected texts are what Rust's format!("{:?}") gives.
+func TestQuoteEscapes(t *testing.T) {
 	for in, want := range map[string]string{
 		"":                   `""`,
 		`a "b" \ 'c'`:        `"a \"b\" \\ 'c'"`,

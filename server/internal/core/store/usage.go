@@ -431,7 +431,7 @@ func newCalendar(zone *time.Location, from, to int64) *calendar {
 	return c
 }
 
-// maxTimestampMS is the last moment the Rust server's calendar knows; it reads a later one as 1970.
+// maxTimestampMS is the last moment of the calendar; a later one counts as 1970.
 const maxTimestampMS = 253402207200999
 
 func localDate(zone *time.Location, ts int64) time.Time {

@@ -12,7 +12,7 @@ import (
 func main() {
 	dir := flag.String("dir", ".", "the folder of package proto")
 	typeScript := flag.String("ts", "", "write the TypeScript types to this folder, and nothing else")
-	cases := flag.Bool("cases", false, "print the inputs for the Rust example wire_samples, and nothing else")
+	cases := flag.Bool("cases", false, "print the inputs of testdata/samples.jsonl, and nothing else")
 	flag.Parse()
 	if err := run(*dir, *typeScript, *cases); err != nil {
 		fmt.Fprintln(os.Stderr, "gen:", err)

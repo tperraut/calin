@@ -15,8 +15,8 @@ import (
 	"calin/internal/proto"
 )
 
-// isImported is true for a session copied from the Rust server's data directory (Go server spec,
-// section 4). Its worktrees and branches still belong to that server.
+// isImported is true for a session copied from another data directory. Its worktrees and branches
+// belong to the tasks of that one.
 func (m *Manager) isImported(sessionID string) (bool, error) {
 	_, err := os.Lstat(m.store.Home().ImportedPath(sessionID))
 	switch {

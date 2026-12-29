@@ -1,25 +1,13 @@
 package store
 
 import (
-	"context"
 	"encoding/json/v2"
 	"errors"
-	"io"
 	"os"
 
 	"calin/internal/core"
 	"calin/internal/proto"
 )
-
-type ImportMark struct {
-	Version    int     `json:"version"`
-	Source     string  `json:"source"`
-	SourceID   string  `json:"source_id"`
-	ImportedAt int64   `json:"imported_at"`
-	Bytes      int64   `json:"bytes"`
-	SHA256     string  `json:"sha256"`
-	RepoIDs    RepoIDs `json:"repo_ids,omitempty"`
-}
 
 type RepoIDs map[string]string
 
@@ -70,7 +58,9 @@ func (s *Store) readImport(id string) error {
 	if err != nil {
 		return core.Storage(err)
 	}
-	var mark ImportMark
+	var mark struct {
+		RepoIDs RepoIDs `json:"repo_ids"`
+	}
 	if json.Unmarshal(data, &mark) != nil {
 		return core.CorruptLog(id, "invalid imported.json")
 	}
@@ -85,34 +75,4 @@ func (s *Store) writable(id string) error {
 		return core.Storage(err)
 	}
 	return core.Errorf(core.Conflict, "imported sessions are read-only")
-}
-
-func ValidMeta(data []byte, id string) bool {
-	session, _, err := decodeMeta(data)
-	return err == nil && session.ID == id
-}
-
-func CopyLog(ctx context.Context, id string, dst io.Writer, src io.Reader) (int64, error) {
-	lines := newLineReader(src)
-	var size int64
-	for seq := uint64(1); ; seq++ {
-		if err := ctx.Err(); err != nil {
-			return 0, err
-		}
-		line, whole, err := lines.next()
-		if errors.Is(err, io.EOF) || err == nil && !whole {
-			return size, nil
-		}
-		if err != nil {
-			return 0, err
-		}
-		if _, err := RepoIDs(nil).parseLine(line, id, seq); err != nil {
-			return 0, core.CorruptLog(id, "invalid event")
-		}
-		n, err := dst.Write(append(line, '\n'))
-		if err != nil {
-			return 0, err
-		}
-		size += int64(n)
-	}
 }

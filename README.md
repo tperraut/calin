@@ -39,12 +39,12 @@ It works on a phone too:
 
 ## Try it
 
-You need git, curl and a C compiler.
+You need git, curl, a C compiler and [Go](https://go.dev/dl) 1.21 or newer.
 
 ```sh
-make setup                                  # once: Rust, Vite+ and the web dependencies
+make setup                                  # once: Vite+, the pinned Go and the web dependencies
 make build                                  # the web app, then the binary that embeds it
-CALIN_DRY_RUN=1 target/release/calin serve  # every agent is simulated: no login, no cost
+CALIN_DRY_RUN=1 target/go/calin serve       # every agent is simulated: no login, no cost
 ```
 
 Open <http://127.0.0.1:4680>. Without `CALIN_DRY_RUN`, Calin runs the `claude` or `codex` CLI it
@@ -78,7 +78,6 @@ Both features default to Off. An explicit Off overrides an enabled launch variab
 | Variable | Effect |
 | --- | --- |
 | `CALIN_HOME` | Data directory. Default `~/.calin`. `calin serve --home <dir>` overrides it. A session's worktrees are not in it: each lives in its repo, at `<repo>/.worktrees/`, which Calin adds to that repo's `.git/info/exclude`. |
-| `CALIN_INSTANCE=go` | Go server only (`server/`, [being ported](docs/specs/2026-12-28-go-server.md)): run it beside the Rust server. It then uses `~/.calin-go` and `127.0.0.1:4690`, its own cookie names, and calls itself "Calin Go" in the page title. Pulls of the home repo stay off until you turn them on in its settings. `--home`, `CALIN_HOME` and `--bind` still win. Any other value is an error. |
 | `CALIN_DRY_RUN=1` | Run every agent on the built-in mock runner. |
 | `CALIN_MOCK_DELAY_MS` | Delay between the mock runner's chunks. Default 40. |
 | `CALIN_IDLE_HANDOFF` | Server default is Off when unset. `observe` records eligibility in `idle_return` events. `fresh` starts a new conversation for eligible root follow-ups after at least an hour idle with at least 100,000 reported context tokens. Prefix your message with `/resume ` to keep the conversation. In dry run only, `mock` lowers the thresholds to zero minutes and one token for browser tests. See [idle handoff](docs/specs/2026-12-17-idle-handoff.md). |

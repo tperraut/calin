@@ -36,7 +36,7 @@ func (r *request) values(name string) []string {
 
 func (a *App) setsSession(h http.Header) bool {
 	for _, cookie := range h.Values("Set-Cookie") {
-		if strings.HasPrefix(cookie, auth.SessionCookie+a.cookies.Suffix+"=") {
+		if strings.HasPrefix(cookie, auth.SessionCookie+"=") {
 			return true
 		}
 	}
@@ -129,12 +129,12 @@ func (r *request) callback() response {
 	if a.oidc == nil {
 		return plain(404, "not found")
 	}
-	defer r.out.Add("Set-Cookie", a.cookies.ClearPending())
+	defer r.out.Add("Set-Cookie", auth.ClearPendingCookie())
 	client := r.client()
 	if !client.IsValid() {
 		return plain(500, "internal error")
 	}
-	pending := a.cookies.Pending(r.values("Cookie"))
+	pending := auth.PendingFrom(r.values("Cookie"))
 	login, err := a.oidc.FinishLogin(r.Context(), client, pending, auth.ParseCallback(r.URL.RawQuery))
 	if err != nil {
 		slog.Warn("sign-in failed", "reason", safeReason(err.Error()))
@@ -158,10 +158,10 @@ func (r *request) logout() response {
 		return plain(404, "not found")
 	}
 	cookies := r.values("Cookie")
-	who := a.store.AuthenticateSession(a.cookies.Session(cookies))
+	who := a.store.AuthenticateSession(auth.SessionFrom(cookies))
 	_, err := a.store.SignOutRequest(cookies)
 	a.revoked.signal()
-	r.out.Add("Set-Cookie", a.cookies.ClearSession())
+	r.out.Add("Set-Cookie", auth.ClearSessionCookie())
 	if err != nil {
 		slog.Error("a sign-out is not on disk yet", "error", err)
 		return response{code: 500}

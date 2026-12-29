@@ -8,7 +8,7 @@ import (
 )
 
 // WithdrawMessage takes back the user's message while it still waits in Calin, and stages its files
-// again for the message box (the "Messages" semantics in `calin-proto/src/api.rs`).
+// again for the message box (the "Messages" semantics in `internal/proto/api.go`).
 func (m *Manager) WithdrawMessage(ctx context.Context, sessionID, inputID string) (proto.WithdrawnMessage, error) {
 	if _, err := m.Get(ctx, sessionID); err != nil {
 		return proto.WithdrawnMessage{}, err

@@ -2,7 +2,7 @@ import type { ClientMsg } from "../gen/ClientMsg";
 import type { ServerMsg } from "../gen/ServerMsg";
 import { parseOpFrame, socketProtocols, socketUrl } from "./frames";
 
-// Topic names mirror `TOPIC_SESSIONS` and `session_topic` in calin-proto/src/lib.rs.
+// Topic names mirror `TopicSessions` and `SessionTopic` in server/internal/proto/proto.go.
 export const TOPIC_SESSIONS = "sessions";
 export const sessionTopic = (sessionId: string): string => `session:${sessionId}`;
 
@@ -124,7 +124,7 @@ class EventSocket implements SocketClient {
   // delivered. A subscriber that joins later and needs older events asks for them again.
   private readonly reached = new Map<string, number>();
   // Resyncs whose `subscribed` has not come back yet. The server sends the replay first, then
-  // `subscribed` (calin-proto ws.rs), so in between only the replay asked last is delivered: the
+  // `subscribed` (proto/ws.go), so in between only the replay asked last is delivered: the
   // events that follow on from where it starts. What the left feed still sends is dropped; the
   // replay brings it again.
   private readonly awaiting = new Map<string, number>();

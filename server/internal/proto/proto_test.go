@@ -178,7 +178,7 @@ func TestABrowserKeyShowsInNoFormatAndNoLog(t *testing.T) {
 	expectEqual(t, encoded(t, &key), `{"key":"s3cret"}`)
 }
 
-func TestWhatRustCannotHoldIsNotWritten(t *testing.T) {
+func TestWhatCannotBeReadBackIsNotWritten(t *testing.T) {
 	for name, m := range map[string]Message{
 		"unset enum":       &IssueStateRequest{},
 		"unknown enum":     &IssueStateRequest{State: "ajar"},

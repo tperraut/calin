@@ -82,7 +82,7 @@ func (r *request) revokeSession() response {
 	revoked, err := r.app.store.RevokeSession(r.who.Identity, id)
 	res := r.revocation(revoked, err, "no such session")
 	if res.code == 204 && !r.who.Device && id == r.who.ID {
-		r.out.Add("Set-Cookie", r.app.cookies.ClearSession())
+		r.out.Add("Set-Cookie", auth.ClearSessionCookie())
 	}
 	return res
 }

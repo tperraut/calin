@@ -412,3 +412,27 @@ func TestNothingLandsInTheFolderOfAnImportedTask(t *testing.T) {
 	_, err = f.save(id, live.ID, "data/sessions/"+id+"/new.txt", "x", nil)
 	check(t, err)
 }
+
+func TestTheHomeRepoIsNeverWrittenInAnImportedTask(t *testing.T) {
+	f, api, held := importedOnAPI(t)
+	before := content(t, held.Path)
+	for _, path := range []string{held.Path, filepath.Join(held.Path, "new")} {
+		_, err := f.m.SetUpHome(f.ctx, path)
+		wantHeld(t, err, path)
+	}
+	equal(t, f.m.Settings().HomeRepo == nil, true)
+	sameContent(t, before, content(t, held.Path))
+
+	// Settings of before the refusal can name such a folder.
+	_, err := f.m.ModifySettings(f.ctx, func(s *proto.Settings) { s.HomeRepo = &held.Path })
+	check(t, err)
+	_, err = f.m.AddRepos(f.ctx, proto.AddReposRequest{Folder: filepath.Dir(api.Path), Paths: []string{api.Path}})
+	wantHeld(t, err, held.Path)
+	_, err = f.m.CommitHomeRepos(f.ctx)
+	wantHeld(t, err, held.Path)
+	_, err = f.m.PullHomeNow(f.ctx)
+	wantHeld(t, err, held.Path)
+	_, err = f.m.SaveWorkflow(f.ctx, "mine", proto.SaveWorkflowRequest{YAML: "x"})
+	wantHeld(t, err, held.Path)
+	sameContent(t, before, content(t, held.Path))
+}

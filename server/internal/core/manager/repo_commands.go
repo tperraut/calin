@@ -38,7 +38,7 @@ func (m *Manager) writeCommands(ctx context.Context, id string, edits []repos.Ed
 	if err := declaredRepo(repo); err != nil {
 		return saved, err
 	}
-	home, err := m.homeRepoPath()
+	home, err := m.writableHome(ctx)
 	if err != nil {
 		return saved, err
 	}

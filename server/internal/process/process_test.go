@@ -173,7 +173,7 @@ func TestAProgramThatCannotStartIsAnError(t *testing.T) {
 }
 
 func TestAProcessIsAskedToExitBeforeItIsKilled(t *testing.T) {
-	p, err := Start(sh("trap 'echo bye; exit 7' TERM; echo ready; while :; do sleep 0.01; done"), Output)
+	p, err := Start(sh("trap 'echo bye; exit 7' TERM; echo ready; while :; do :; done"), Output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestAProcessIsAskedToExitBeforeItIsKilled(t *testing.T) {
 	}
 }
 
-func TestAStatusReadsAsRustWritesIt(t *testing.T) {
+func TestTheTextOfAStatus(t *testing.T) {
 	for script, want := range map[string]string{
 		"exit 0":        "exit status: 0",
 		"exit 4":        "exit status: 4",

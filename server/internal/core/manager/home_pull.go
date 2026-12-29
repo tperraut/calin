@@ -49,13 +49,7 @@ func (m *Manager) startHomePull() {
 
 func (m *Manager) homePullEnabled() bool {
 	s := m.Settings()
-	if s.HomeRepo == nil {
-		return false
-	}
-	if s.HomePull != nil {
-		return *s.HomePull
-	}
-	return !m.config.HomePullDefaultOff
+	return s.HomeRepo != nil && (s.HomePull == nil || *s.HomePull)
 }
 
 func (m *Manager) homePullTick(ctx context.Context) {
@@ -111,7 +105,7 @@ func copyPullStatus(status proto.HomePull) proto.HomePull {
 }
 
 func (m *Manager) PullHomeNow(ctx context.Context) (proto.HomePull, error) {
-	home, err := m.homeRepoPath()
+	home, err := m.writableHome(ctx)
 	if err != nil {
 		return proto.HomePull{}, err
 	}

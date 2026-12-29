@@ -41,10 +41,9 @@ func run(ctx context.Context, cfg config, stdout io.Writer) error {
 	return err
 }
 
-// collectOften keeps the server's memory near Rust's under load (Go server spec, section 5). Not
-// before the index is caught up, which it would slow down by a quarter. What it returns counts as
-// memory in use for the collector and takes none, since nothing writes to it: a small heap is
-// then not collected all the time.
+// collectOften keeps the server's memory small under load. Not before the index is caught up,
+// which it would slow down by a quarter. What it returns counts as memory in use for the collector
+// and takes none, since nothing writes to it: a small heap is then not collected all the time.
 func collectOften() []byte {
 	if os.Getenv("GOGC") != "" {
 		return nil
@@ -73,7 +72,7 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 		return caused{"cannot listen on " + cfg.addr.String(), err}
 	}
 	if !server.HasWebApp() {
-		slog.Warn("this binary has no web app in it; `make go-build` produces one that does")
+		slog.Warn("this binary has no web app in it; `make build` produces one that does")
 	}
 
 	background, stop := context.WithCancel(ctx)
@@ -125,7 +124,7 @@ func announceServing(cfg config, listening *server.Server, dryRun bool, stdout i
 
 func managerConfig(cfg config) manager.Config {
 	c := manager.DefaultConfig()
-	c.ClaudeDir, c.CheckOutput, c.HomePullDefaultOff = cfg.claudeDir, cfg.checkOutput, cfg.homePullDefaultOff
+	c.ClaudeDir, c.CheckOutput = cfg.claudeDir, cfg.checkOutput
 	if cfg.ghBin != "" {
 		c.GHBin = cfg.ghBin
 	}

@@ -2,8 +2,8 @@
 import type { WorkComment } from "./WorkComment";
 
 /**
- * A conversation on lines of the diff, as a review left it (`calin-git`: at most
- * `MAX_REVIEW_THREADS` threads of `MAX_THREAD_COMMENTS` comments). The comments' bodies are
+ * A conversation on lines of the diff, as a review left it (`internal/git`: at most
+ * `maxReviewThreads` threads of `maxThreadComments` comments). The comments' bodies are
  * Markdown from outside.
  */
 export type ReviewThread = { path: string, 

@@ -10,7 +10,7 @@ import { connect } from "node:net";
 import { resolve } from "node:path";
 import { DESKTOP, NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
 
-const binary = resolve(process.argv[2] ?? "../target/debug/calin");
+const binary = resolve(process.argv[2] ?? "../target/go/calin");
 const shots = screenshotDir(process.argv[3]);
 
 /** The status line of `GET /` to `url`'s address naming `host`: fetch never sends a Host of its own. */
@@ -106,9 +106,7 @@ try {
     Boolean(cookie) && cookie.httpOnly && cookie.sameSite === "Strict" && !cookie.secure,
     JSON.stringify(cookie && { httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, secure: cookie.secure }),
   );
-  // An IPv6 private origin relies on 'self' for its socket: a policy has no IPv6 literal
-  // (crates/calin-server/src/headers.rs). The IPv4 ws:// source is checked in
-  // crates/calin-server/src/tests/private_network.rs.
+  // An IPv6 private origin relies on 'self' for its socket: a policy has no IPv6 literal.
   const policy = (await fetch(`${privateBase}/`)).headers.get("content-security-policy") ?? "";
   check("the page's policy lets the socket through 'self' only", policy.includes("connect-src 'self';"), policy);
 

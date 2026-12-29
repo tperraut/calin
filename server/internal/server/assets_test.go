@@ -3,7 +3,6 @@ package server
 import (
 	"io/fs"
 	"net/http"
-	"os"
 	"testing"
 	"testing/fstest"
 )
@@ -47,25 +46,11 @@ func TestFallback(t *testing.T) {
 	equal(t, h.Get("Allow"), "GET, HEAD")
 }
 
-func TestGoInstanceSaysSo(t *testing.T) {
-	c := config(t, environment{"CALIN_INSTANCE": "go"})
-	index, err := os.ReadFile("../../../apps/app/index.html")
-	check(t, err)
-	manifest, err := os.ReadFile("../../../apps/app/public/manifest.webmanifest")
-	check(t, err)
-	c.Assets = fstest.MapFS{"index.html": {Data: index}, "manifest.webmanifest": {Data: manifest}, "assets/app.js": {Data: []byte(`"name": "Calin"`)}}
+func TestTheAppIsServedAsBuilt(t *testing.T) {
+	index, manifest := contents(t, "../../../apps/app/index.html"), contents(t, "../../../apps/app/public/manifest.webmanifest")
+	c := config(t, nil)
+	c.Assets = fstest.MapFS{"index.html": {Data: []byte(index)}, "manifest.webmanifest": {Data: []byte(manifest)}}
 	a := open(t, c)
-	page := call(a, "GET", "/tasks/1", "").Body.String()
-	wantIn(t, page, "<title>Calin Go</title>", `<meta name="apple-mobile-web-app-title" content="Calin Go" />`)
-	wantIn(t, call(a, "GET", "/manifest.webmanifest", "").Body.String(), `"name": "Calin Go",`, `"short_name": "Calin Go",`)
-	equal(t, call(a, "GET", "/assets/app.js", "").Body.String(), `"name": "Calin"`)
-
-	c = config(t, environment{"CALIN_INSTANCE": "go"})
-	wantIn(t, call(open(t, c), "GET", "/", "").Body.String(), "<title>Calin Go</title>")
-
-	c = config(t, nil)
-	c.Assets = fstest.MapFS{"index.html": {Data: index}, "manifest.webmanifest": {Data: manifest}}
-	a = open(t, c)
-	equal(t, call(a, "GET", "/", "").Body.String(), string(index))
-	equal(t, call(a, "GET", "/manifest.webmanifest", "").Body.String(), string(manifest))
+	equal(t, call(a, "GET", "/tasks/1", "").Body.String(), index)
+	equal(t, call(a, "GET", "/manifest.webmanifest", "").Body.String(), manifest)
 }

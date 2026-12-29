@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestRustTitles(t *testing.T) {
+func TestTitles(t *testing.T) {
 	b, err := os.ReadFile("testdata/title.json")
 	if err != nil {
 		t.Fatal(err)

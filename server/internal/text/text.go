@@ -1,4 +1,4 @@
-// Package text writes values the way the Rust server shows them to a person: bytes a program
+// Package text writes values the way they are shown to a person: bytes a program
 // wrote, quoted strings and errors of the operating system.
 package text
 
@@ -67,7 +67,7 @@ func invalidPrefix(b []byte) int {
 	return size
 }
 
-// Quote is s in double quotes, escaped as Rust's {:?} escapes a string.
+// Quote is s in double quotes, with quotes, control and unprintable characters escaped.
 func Quote(s string) string {
 	var out strings.Builder
 	out.WriteByte('"')
@@ -133,7 +133,7 @@ func LogSafe(s string, limit int) string {
 	return out.String()
 }
 
-// Uint16 reads a number with the texts of Rust's parser, which accepts a leading "+".
+// Uint16 reads a number, which may start with "+". People see the text of its errors.
 func Uint16(s string) (uint16, error) {
 	if s == "" {
 		return 0, errors.New("cannot parse integer from empty string")

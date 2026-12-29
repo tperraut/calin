@@ -195,7 +195,7 @@ func (m *Manager) failAgents(ctx context.Context, sessionID string, subagentsOnl
 }
 
 // reportRestart tells the agent that dispatched a child session the restart failed, as its report
-// would have (the "Child sessions" semantics in `calin-proto/src/api.rs`). Nobody runs to hand it
+// would have (the "Child sessions" semantics in `internal/proto/api.go`). Nobody runs to hand it
 // over now: the parent's driver finds it in the log and hands it to its agent with the next input
 // (unheardReports). Children are recovered before their parents (newest first), so the report
 // precedes the parent's own closing events.

@@ -150,14 +150,13 @@ func TestCWD(t *testing.T) {
 	equal(t, *waitCode(t, p), int32(0))
 }
 func TestInput(t *testing.T) {
-	t.Setenv("CALIN_INSTANCE", "go")
 	t.Setenv("CALIN_HOME", "directory")
 	t.Setenv("CALIN_SESSION_ID", "sid")
-	c := sh(`read line; echo "got:$line:$CALIN_TEST_VALUE:$CALIN_INSTANCE:$CALIN_HOME:$CALIN_SESSION_ID:$CALIN_ARTIFACTS_DIR"`)
+	c := sh(`read line; echo "got:$line:$CALIN_TEST_VALUE:$CALIN_HOME:$CALIN_SESSION_ID:$CALIN_ARTIFACTS_DIR"`)
 	c.Env = []string{"CALIN_TEST_VALUE=from-config"}
 	p := spawn(t, c)
 	check(t, p.Write(t.Context(), []byte("typed\n")))
-	equal(t, strings.Contains(all(p), "got:typed:from-config::::\r\n"), true)
+	equal(t, strings.Contains(all(p), "got:typed:from-config:::\r\n"), true)
 	equal(t, *waitCode(t, p), int32(0))
 }
 func TestTermEnv(t *testing.T) {

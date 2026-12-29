@@ -10,7 +10,7 @@ real transcript is interpreted.
   where `in` is what Calin wrote to the CLI's stdin and `out` is what the CLI
   printed.
 - `claude/<cli version>/<name>.expected.jsonl`: what the runner's mapper makes
-  of that recording, one output per line. The golden test in `calin-agents`
+  of that recording, one output per line. The golden test in `server/internal/agents`
   compares against it.
 - `claude/scenarios/<name>.json`: what was asked of the CLI to get the
   recording of the same name, so that it can be recorded again.
@@ -46,7 +46,7 @@ plan handling is covered by a unit test instead.
 
 `claude-probes/<cli version>/<name>.jsonl` holds one question put to the CLI with no turn and no
 model call, in the same record format. They are not replayed through the mapper (which needs a
-turn), so they have no `.expected.jsonl`: `calin-agents` tests parse them directly.
+turn), so they have no `.expected.jsonl`: `server/internal/agents` tests parse them directly.
 
 | Recording | What it holds |
 | --- | --- |
@@ -80,11 +80,9 @@ name, the home directory or the working directory. Read the scrubbed file before
 committing it all the same, and teach the scrubber about anything it missed.
 
 A model does not answer the same way twice, so a new recording differs from the
-old one. Regenerate its expected file and review the difference:
-
-```sh
-CALIN_BLESS=1 cargo test -p calin-agents every_fixture_maps
-```
+old one. Regenerate its expected file and review the difference. The command that
+rewrote expected files belonged to the Rust server and has no Go version yet: until
+then, `cd server && go test ./internal/agents` shows how a recording differs.
 
 ## Codex recordings
 
@@ -147,21 +145,20 @@ printf '%s\n' 'event: response.failed' 'data: {"type":"response.failed","respons
 ncat -lk 127.0.0.1 49187 --sh-exec 'dd bs=65536 count=1 of=/dev/null 2>/dev/null && cat "$reply"'
 ```
 
-In the recording terminal, give just this recording a fresh Codex home. Without this
-configuration the recorder would contact your usual provider.
+The recorder ran a scenario through the Codex runner and wrote both directions to a raw
+file. It belonged to the Rust server and has no Go version yet; its last source is
+`record_codex.rs` in commit `1cebb5a4`. Without the configuration below, it would contact
+your usual provider for `overload`: give just that recording a fresh Codex home.
 
 ```sh
 probe="$(mktemp -d)"
 cp fixtures/codex/overload.toml "$probe/config.toml"
-CODEX_HOME="$probe" cargo run -p calin-agents --example record_codex -- \
-    fixtures/codex/scenarios/overload.json fixtures/raw/codex-0.178.0/overload.jsonl
+export CODEX_HOME="$probe"
 ```
 
-For the other scenarios use the first command below. Scrub all recordings with the second:
+Scrub every recording:
 
 ```sh
-cargo run -p calin-agents --example record_codex -- \
-    fixtures/codex/scenarios/<name>.json fixtures/raw/codex-<version>/<name>.jsonl
 scripts/scrub-fixture.py fixtures/raw/codex-<version>/<name>.jsonl \
     fixtures/codex/<version>/<name>.jsonl --workdir <the "workdir" of the raw file's last line>
 ```

@@ -14,8 +14,6 @@ import (
 	"testing"
 )
 
-const rustHome = "../../../../crates/calin-core/src/home_init/"
-
 var homeFiles = []string{".calin/repos.yaml", ".calin/workflows/implement-and-check.yaml", ".calin/workflows/implement-review-ship.yaml", ".calin/workflows/cross-review.yaml", "scripts/link-claude.sh", "README.md", "skills/.gitkeep", "agents/.gitkeep", "commands/.gitkeep"}
 
 func read(t *testing.T, path string) string {
@@ -65,7 +63,7 @@ func TestEmptyHome(t *testing.T) {
 	}
 	for _, name := range homeFiles[1:6] {
 		got := read(t, dir+"/"+name)
-		if got != read(t, rustHome+"files/"+filepath.Base(name)) {
+		if got != read(t, "templates/"+filepath.Base(name)) {
 			t.Fatal(name)
 		}
 		if strings.HasSuffix(name, ".yaml") {

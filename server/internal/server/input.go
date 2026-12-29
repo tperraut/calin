@@ -96,7 +96,7 @@ func offset(body []byte, e *proto.DecodeError) int64 {
 	return int64(pos + e.Column)
 }
 
-// valuePath is where axum's serde_path_to_error places a value that JSON allows and the request does not.
+// valuePath is where in the body a value is that JSON allows and the request does not.
 func valuePath(body []byte, e *proto.DecodeError) string {
 	if e.Line == 0 {
 		return ""

@@ -3,7 +3,7 @@ import type { PullRequestFileDiff } from "./PullRequestFileDiff";
 
 /**
  * `GET /repos/{id}/pull-requests/{number}/diff`: the changed files with their diffs, as far as
- * the limits allow (`calin-git`: `MAX_DIFF_FILES`, `MAX_DIFF_BYTES`).
+ * the limits allow (`internal/git`: `maxPatchFiles`, `maxPatchBytes`).
  */
 export type PullRequestDiff = { files: Array<PullRequestFileDiff>, 
 /**

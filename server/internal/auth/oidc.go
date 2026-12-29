@@ -16,7 +16,6 @@ const providerTimeout = 10 * time.Second
 
 type OIDCClient struct {
 	config             PublicConfig
-	cookies            Cookies
 	clock              Clock
 	http               *outbound.Client
 	held               atomic.Pointer[ready]
@@ -43,9 +42,9 @@ func providerHTTPConfig(loopback bool) outbound.Config {
 	return outbound.Config{LoopbackHTTP: loopback, MaxBytes: 1 << 20, Timeout: providerTimeout}
 }
 
-func NewOIDCClient(config PublicConfig, clock Clock, cookies Cookies) *OIDCClient {
+func NewOIDCClient(config PublicConfig, clock Clock) *OIDCClient {
 	return &OIDCClient{
-		config: config, cookies: cookies, clock: clock,
+		config: config, clock: clock,
 		http:    outbound.New(providerHTTPConfig(config.LoopbackHTTP)),
 		pending: pendingLogins{capacity: 2048, perAddress: 8},
 		limiter: NewFailureLimiter(clock),
@@ -91,7 +90,7 @@ func (c *OIDCClient) BeginLogin(ctx context.Context, addr netip.Addr, next strin
 		"code_challenge_method", "S256",
 	)
 	c.pending.insert(ref, addr, login, c.clock.Now())
-	return LoginStart{secret.New(u.String()), secret.New(c.cookies.SetPending(ref))}, nil
+	return LoginStart{secret.New(u.String()), secret.New(SetPendingCookie(ref))}, nil
 }
 
 func (c *OIDCClient) FinishLogin(

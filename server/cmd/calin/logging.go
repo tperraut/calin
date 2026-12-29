@@ -48,7 +48,7 @@ var levels = map[string]slog.Level{
 	"5": levelTrace, "4": slog.LevelDebug, "3": slog.LevelInfo, "2": slog.LevelWarn, "1": slog.LevelError, "0": levelOff,
 }
 
-// parseFilter reads the part of tracing's filter syntax that names levels and targets.
+// parseFilter reads `level` and `target=level`, separated by commas.
 func parseFilter(filter string) ([]directive, error) {
 	var out []directive
 	for _, part := range strings.Split(filter, ",") {
@@ -106,7 +106,7 @@ func (f filtered) WithGroup(name string) slog.Handler {
 	return filtered{f.Handler.WithGroup(name), f.directives}
 }
 
-// target names a function's package as the Rust crate and module it ports.
+// target names a function's package as CALIN_LOG does: calin_core::store.
 func target(function string) string {
 	slash := strings.LastIndexByte(function, '/') + 1
 	name, _, _ := strings.Cut(function[slash:], ".")

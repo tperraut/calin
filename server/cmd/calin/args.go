@@ -15,7 +15,6 @@ const (
 	words kind = iota
 	path
 	port
-	flag
 )
 
 type option struct {
@@ -64,7 +63,6 @@ type parser struct {
 	escaped bool
 }
 
-// parse accepts and refuses what the Rust binary's clap does.
 func parse(args []string) (invocation, *stop) {
 	p := &parser{args: args, command: root, path: []string{"calin"}, values: map[string][]string{}}
 	for len(p.args) > 0 {
@@ -128,7 +126,7 @@ func (p *parser) long(arg string) *stop {
 	if !known && !builtin {
 		return p.unknown("--" + name)
 	}
-	if attached && (builtin || o.kind == flag) {
+	if attached && builtin {
 		return p.fail("unexpected value '"+value+"' for '--"+name+"' found; no more were expected", "", p.usageWith(name))
 	}
 	switch {
@@ -136,8 +134,6 @@ func (p *parser) long(arg string) *stop {
 		return p.showHelp()
 	case builtin:
 		return showVersion()
-	case o.kind == flag:
-		return p.set(o, "")
 	case attached:
 		return p.set(o, value)
 	}
@@ -237,7 +233,7 @@ func (p *parser) end() (invocation, *stop) {
 		}
 	}
 	if len(missing) > 0 {
-		// clap names what was needed and what was given, without [OPTIONS].
+		// The usage names what was needed and what was given, without [OPTIONS].
 		used := map[string][]string{"": nil}
 		for name, values := range p.values {
 			used[name] = values
@@ -255,7 +251,6 @@ func (p *parser) helpFor() *stop {
 		sub := p.sub(name)
 		switch {
 		case sub == nil && strings.HasPrefix(name, "-"):
-			// clap suggests nothing for a flag given to "help".
 			return p.fail("unrecognized subcommand '"+name+"'", "", p.command.usage(p.path, nil))
 		case sub == nil:
 			return p.unrecognized(name)
@@ -348,7 +343,7 @@ func (p *parser) unrecognized(name string) *stop {
 	return p.fail("unrecognized subcommand '"+name+"'", tip, p.command.usage(p.path, nil))
 }
 
-// similar lists the candidates clap would suggest, the closest last.
+// similar lists the candidates worth suggesting, the closest last.
 func similar(name string, candidates []string) []string {
 	var close []string
 	for _, candidate := range candidates {

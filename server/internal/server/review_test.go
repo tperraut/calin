@@ -90,13 +90,12 @@ func logged(t *testing.T) *bytes.Buffer {
 func TestRefusalsAreLogged(t *testing.T) {
 	logs := logged(t)
 	a, p, _ := fakeLogin(t)
-	pending, path := start(t, a, "/")
+	pending, path := start(t, a, p, "/")
 	status(t, call(a, "GET", path, ""), 400)
 	status(t, call(a, "GET", strings.Split(path, "&")[0]+"&code=invalid", "", "Cookie", pending), 400)
 	if n := strings.Count(logs.String(), "sign-in failed"); n != 2 {
 		t.Errorf("%d of 2 failed sign-ins logged", n)
 	}
-	p.down.Store(true)
 	c := config(t, publicEnv())
 	check(t, os.WriteFile(filepath.Join(c.Home, AuthFile), []byte("{"), 0o600))
 	logs.Reset()

@@ -87,7 +87,6 @@ type Store struct {
 	mu               sync.Mutex
 	path             string
 	clock            Clock
-	cookies          Cookies
 	allow            AllowList
 	file             storeFile
 	report           LoadReport
@@ -98,7 +97,7 @@ type Store struct {
 }
 
 func (s *Store) LoadReport() LoadReport { return s.report }
-func OpenStore(path string, allow AllowList, c Clock, cookies Cookies) (*Store, error) {
+func OpenStore(path string, allow AllowList, c Clock) (*Store, error) {
 	if err := secret.WriteTemporary(path, nil); err != nil {
 		return nil, accessError(path, err)
 	}
@@ -110,7 +109,6 @@ func OpenStore(path string, allow AllowList, c Clock, cookies Cookies) (*Store, 
 		write:       secret.WriteAtomically,
 		path:        path,
 		clock:       c,
-		cookies:     cookies,
 		allow:       allow,
 		lastAttempt: now,
 		file:        storeFile{Version: 1},

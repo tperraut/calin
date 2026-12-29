@@ -20,7 +20,7 @@ func TestTheGeneratedCodeIsUpToDate(t *testing.T) {
 	}
 	for name, want := range files {
 		if got, err := os.ReadFile(filepath.Join("..", name)); err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s is out of date: run `make go-gen` (%v)", name, err)
+			t.Errorf("%s is out of date: run `make gen` (%v)", name, err)
 		}
 	}
 }
@@ -30,7 +30,7 @@ func TestTheSamplesCoverEveryType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := os.Open(filepath.Join("..", "testdata", "serde.jsonl"))
+	file, err := os.Open(filepath.Join("..", "testdata", "samples.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,10 +39,10 @@ func TestTheSamplesCoverEveryType(t *testing.T) {
 	for i, want := range s.cases() {
 		var sample [4]*string
 		if err := json.UnmarshalDecode(samples, &sample); err != nil || *sample[0] != want.typeName || *sample[1] != want.input {
-			t.Fatalf("sample %d is not %s from %s: run `make go-samples` (%v)", i, want.typeName, want.input, err)
+			t.Fatalf("sample %d is not %s from %s: run `make samples` (%v)", i, want.typeName, want.input, err)
 		}
 	}
 	if samples.PeekKind() != jsontext.KindInvalid {
-		t.Error("testdata/serde.jsonl holds more samples than there are cases: run `make go-samples`")
+		t.Error("testdata/samples.jsonl holds more samples than there are cases: run `make samples`")
 	}
 }

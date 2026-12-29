@@ -112,76 +112,69 @@ func TestSecrets(t *testing.T) {
 func TestCookies(t *testing.T) {
 	a := strings.Repeat("A", 43)
 	b := strings.Repeat("B", 43)
-	for _, suffix := range []string{"", "_go"} {
-		c := Cookies{Suffix: suffix}
-		s := SessionCookie + suffix + "="
-		p := PendingLoginCookie + suffix + "="
-		equal(
-			t,
-			c.SetSession(secret.New(a)),
-			s+a+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax",
-		)
-		equal(t, c.ClearSession(), s+"; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
-		equal(
-			t,
-			c.SetPending(secret.New(a)),
-			p+a+"; Path=/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
-		)
-		equal(t, c.ClearPending(), p+"; Path=/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
-		token := randomToken()
-		pair, _, _ := strings.Cut(c.SetSession(token), ";")
-		check(t, c.Session([]string{pair}).Equal(token))
-		pair, _, _ = strings.Cut(c.SetPending(token), ";")
-		check(t, c.Pending([]string{pair}).Equal(token))
-		for _, h := range [][]string{{c.SetSession(secret.New(a))},
-			{"x=y;" + s + a + ";foo"},
-			{" " + strings.TrimSuffix(s, "=") + " = " + a + " "},
-			{s + "\"" + a + "\""},
-			{s + a, s + a},
-			{"x" + s + b + ";" + s + a, p + b}} {
-			equal(t, c.Session(h).Reveal(), a)
-		}
-		for _, h := range [][]string{nil, {s},
-			{s + a, s + b},
-			{s + b + ";" + s + a},
-			{s + "bad;" + s + a},
-			{s + ";" + s + a},
-			{strings.ToLower(s) + a},
-			{"calin_session=" + a},
-			{p + a},
-			{s + a[1:]},
-			{s + a + "A"},
-			{s + a[1:] + "+"},
-			{s + a[3:] + "%41"},
-			{s + "\"" + a},
-			{s + a + "," + s + a},
-			{s + strings.Repeat("A", 4096) + "; " + s + a},
-			{s + strings.Repeat("x", 5000), s + a}} {
-			equal(t, c.Session(h).Reveal(), "")
-		}
-		equal(t, c.Pending([]string{s + b, p + "\"" + a + "\""}).Reveal(), a)
-		for _, h := range [][]string{{s + a}, {p + a, p + b}, {"calin_login=" + a}, {p + a[1:]}, {p + "!" + a[1:]}} {
-			equal(t, c.Pending(h).Reveal(), "")
-		}
-		all := c.sessions([]string{s + strings.Repeat("a", 5000), s + a, s + a, s + "\"" + b + "\""})
-		equal(t, len(all), 2)
-		equal(t, all[1].Reveal(), b)
-		all = c.sessions([]string{s + b + "; theme=dark; " + s + "\"" + a + "\""})
-		equal(t, len(all), 2)
-		equal(t, all[0].Reveal(), b)
-		equal(t, all[1].Reveal(), a)
-		var hs []string
-		for i := range 10 {
-			hs = append(hs, s+fmt.Sprintf("%043d", i))
-		}
-		equal(t, len(c.sessions(hs)), 8)
-		if suffix != "" {
-			equal(t, c.Session([]string{SessionCookie + "=" + a}).Reveal(), "")
-			equal(t, c.Pending([]string{PendingLoginCookie + "=" + a}).Reveal(), "")
-		}
-		safe(t, c.Session([]string{s + a}), a)
-		safe(t, c.Pending([]string{p + a}), a)
+	s := SessionCookie + "="
+	p := PendingLoginCookie + "="
+	equal(
+		t,
+		SetSessionCookie(secret.New(a)),
+		s+a+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax",
+	)
+	equal(t, ClearSessionCookie(), s+"; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
+	equal(
+		t,
+		SetPendingCookie(secret.New(a)),
+		p+a+"; Path=/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
+	)
+	equal(t, ClearPendingCookie(), p+"; Path=/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
+	token := randomToken()
+	pair, _, _ := strings.Cut(SetSessionCookie(token), ";")
+	check(t, SessionFrom([]string{pair}).Equal(token))
+	pair, _, _ = strings.Cut(SetPendingCookie(token), ";")
+	check(t, PendingFrom([]string{pair}).Equal(token))
+	for _, h := range [][]string{{SetSessionCookie(secret.New(a))},
+		{"x=y;" + s + a + ";foo"},
+		{" " + strings.TrimSuffix(s, "=") + " = " + a + " "},
+		{s + "\"" + a + "\""},
+		{s + a, s + a},
+		{"x" + s + b + ";" + s + a, p + b}} {
+		equal(t, SessionFrom(h).Reveal(), a)
 	}
+	for _, h := range [][]string{nil, {s},
+		{s + a, s + b},
+		{s + b + ";" + s + a},
+		{s + "bad;" + s + a},
+		{s + ";" + s + a},
+		{strings.ToLower(s) + a},
+		{"calin_session=" + a},
+		{p + a},
+		{s + a[1:]},
+		{s + a + "A"},
+		{s + a[1:] + "+"},
+		{s + a[3:] + "%41"},
+		{s + "\"" + a},
+		{s + a + "," + s + a},
+		{s + strings.Repeat("A", 4096) + "; " + s + a},
+		{s + strings.Repeat("x", 5000), s + a}} {
+		equal(t, SessionFrom(h).Reveal(), "")
+	}
+	equal(t, PendingFrom([]string{s + b, p + "\"" + a + "\""}).Reveal(), a)
+	for _, h := range [][]string{{s + a}, {p + a, p + b}, {"calin_login=" + a}, {p + a[1:]}, {p + "!" + a[1:]}} {
+		equal(t, PendingFrom(h).Reveal(), "")
+	}
+	all := sessionsFrom([]string{s + strings.Repeat("a", 5000), s + a, s + a, s + "\"" + b + "\""})
+	equal(t, len(all), 2)
+	equal(t, all[1].Reveal(), b)
+	all = sessionsFrom([]string{s + b + "; theme=dark; " + s + "\"" + a + "\""})
+	equal(t, len(all), 2)
+	equal(t, all[0].Reveal(), b)
+	equal(t, all[1].Reveal(), a)
+	var hs []string
+	for i := range 10 {
+		hs = append(hs, s+fmt.Sprintf("%043d", i))
+	}
+	equal(t, len(sessionsFrom(hs)), 8)
+	safe(t, SessionFrom([]string{s + a}), a)
+	safe(t, PendingFrom([]string{p + a}), a)
 }
 
 func TestBearer(t *testing.T) {

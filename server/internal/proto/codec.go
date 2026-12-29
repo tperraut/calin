@@ -17,7 +17,7 @@ type decodable interface {
 	decode(*decoder)
 }
 
-// Marshal returns the JSON of m, byte for byte what serde_json writes for the Rust type.
+// Marshal returns the JSON of m, always the same bytes for the same value.
 func Marshal(m Message) ([]byte, error) {
 	scratch := scratches.Get().(*[]byte)
 	data, err := Append((*scratch)[:0], m)
@@ -112,8 +112,8 @@ var (
 	_ json.UnmarshalerFrom = (*Event)(nil)
 )
 
-// Canonical reads any JSON value the way the Rust server reads one of no known type, and writes it
-// back with sorted, unique names and its numbers in their shortest form.
+// Canonical reads any JSON value and writes it back with sorted, unique names and its numbers in
+// their shortest form.
 func Canonical(data []byte) (jsontext.Value, error) {
 	d := newDecoder(data)
 	defer d.release()

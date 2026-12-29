@@ -22,7 +22,7 @@ import type { RunnerInfo } from "../gen/RunnerInfo";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 
 // What the index fills in `Session.attention` from a session's status when nothing else is open
-// (crates/calin-core/src/store/attention.rs, `own`): a fixture that names a status gets the
+// (core/store/attention.go, `ownAttention`): a fixture that names a status gets the
 // attention a real server would give it. A test that needs another one passes `attention`.
 const ATTENTION_OF_STATUS: Readonly<Record<SessionStatus, Attention>> = {
   queued: "working",

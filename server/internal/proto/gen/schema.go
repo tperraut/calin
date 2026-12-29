@@ -50,7 +50,7 @@ type variant struct {
 	wire  string
 	typ   *wireType
 	other bool
-	// braces is for a Rust variant written `Name {}`, which ts-rs prints unlike `Name`.
+	// braces is for a variant whose TypeScript is `{}` with its tag, unlike one with the tag alone.
 	braces  bool
 	newtype bool
 }

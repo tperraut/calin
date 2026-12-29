@@ -500,7 +500,7 @@ func isLabel(wanted string) func(*proto.Event) bool {
 func joinedWords(name string) string { return strings.ReplaceAll(name, "_", "") }
 
 // label is an event as a sequence of them is compared: its type, and what tells it from another of
-// that type. The words are those of the Rust tests.
+// that type.
 func label(event *proto.Event) string {
 	switch body := event.Body.(type) {
 	case *proto.EventSessionStatus:

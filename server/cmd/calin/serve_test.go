@@ -16,16 +16,12 @@ func settingsFor(t *testing.T, args []string, vars ...string) (config, error) {
 	if stop != nil {
 		t.Fatal(stop.stderr)
 	}
-	defaults, err := instanceDefaults()
-	if err != nil {
-		return config{}, err
-	}
-	return readSettings(got, defaults)
+	return readSettings(got)
 }
 
 func TestLoopbackAddressesAreAccepted(t *testing.T) {
 	for _, bind := range []string{"127.0.0.1:4680", "127.0.0.1:0", "127.9.9.9:80", "[::1]:4680", "localhost:8080", "localhost:+80", "127.0.0.1:0080", "[::1%3]:1"} {
-		addr, err := parseBind(bind, "127.0.0.1:4680")
+		addr, err := parseBind(bind)
 		if err != nil || !addr.Addr().IsLoopback() {
 			t.Errorf("%s: %v %v", bind, addr, err)
 		}
@@ -34,7 +30,7 @@ func TestLoopbackAddressesAreAccepted(t *testing.T) {
 
 func TestOtherAddressesAreRefusedWithTheReason(t *testing.T) {
 	for _, bind := range []string{"0.0.0.0:4680", "192.168.1.10:4680", "[::]:4680", "[::ffff:127.0.0.1]:1"} {
-		_, err := parseBind(bind, "127.0.0.1:4680")
+		_, err := parseBind(bind)
 		if err == nil || !strings.HasPrefix(err.Error(), "refusing to listen on "+bind+": Calin only binds loopback addresses (for example 127.0.0.1:4680)") {
 			t.Errorf("%s: %v", bind, err)
 		}
@@ -50,7 +46,7 @@ func TestOtherAddressesAreRefusedWithTheReason(t *testing.T) {
 		"localhost:+":     "invalid digit found in string",
 		"localhost:65536": "number too large to fit in target type",
 	} {
-		_, err := parseBind(bind, "127.0.0.1:4680")
+		_, err := parseBind(bind)
 		if err == nil {
 			t.Errorf("%q was accepted", bind)
 			continue
@@ -59,43 +55,34 @@ func TestOtherAddressesAreRefusedWithTheReason(t *testing.T) {
 	}
 }
 
-func TestTheInstanceVariableSetsTheDefaults(t *testing.T) {
-	user := environment(t, "CALIN_INSTANCE=go")
-	for args, want := range map[string][2]string{
-		"serve":                         {"127.0.0.1:4690", filepath.Join(user, ".calin-go")},
-		"serve --bind 127.0.0.1:4680":   {"127.0.0.1:4680", filepath.Join(user, ".calin-go")},
-		"serve --home " + user + "/own": {"127.0.0.1:4690", user + "/own"},
-	} {
+func TestTheDefaultsAreTheUsersFolderAndPort4680(t *testing.T) {
+	user := environment(t)
+	read := func(args string) config {
+		t.Helper()
 		got, stop := parse(strings.Fields(args))
 		if stop != nil {
 			t.Fatal(stop.stderr)
 		}
-		defaults, err := instanceDefaults()
+		cfg, err := readSettings(got)
 		must(t, err)
-		cfg, err := readSettings(got, defaults)
-		must(t, err)
-		if cfg.addr != netip.MustParseAddrPort(want[0]) || cfg.home.Root() != want[1] {
+		return cfg
+	}
+	for args, want := range map[string][2]string{
+		"":                              {"127.0.0.1:4680", user + "/.calin"},
+		"serve":                         {"127.0.0.1:4680", user + "/.calin"},
+		"serve --bind 127.0.0.1:5":      {"127.0.0.1:5", user + "/.calin"},
+		"serve --home " + user + "/own": {"127.0.0.1:4680", user + "/own"},
+	} {
+		if cfg := read(args); cfg.addr != netip.MustParseAddrPort(want[0]) || cfg.home.Root() != want[1] {
 			t.Errorf("%s: %v %s", args, cfg.addr, cfg.home.Root())
 		}
 	}
 	t.Setenv("CALIN_HOME", user+"/named")
-	defaults, err := instanceDefaults()
-	must(t, err)
-	cfg, err := readSettings(invocation{command: serveCommand}, defaults)
-	must(t, err)
-	if cfg.home.Root() != user+"/named" {
+	if cfg := read("serve"); cfg.home.Root() != user+"/named" {
 		t.Error(cfg.home.Root())
 	}
-}
-
-func TestAnyOtherInstanceIsRefused(t *testing.T) {
-	for _, value := range []string{"rust", "Go", " go", "1"} {
-		environment(t, "CALIN_INSTANCE="+value)
-		got := command(t, "serve")
-		want := "Error: CALIN_INSTANCE must be go or not set, not \"" + value + "\"\n"
-		if got.code != 1 || got.stderr != want {
-			t.Errorf("%+v", got)
-		}
+	if _, err := os.Lstat(user + "/.calin"); err == nil {
+		t.Error("reading the settings created the data directory")
 	}
 }
 
@@ -210,7 +197,6 @@ func TestTheIdleHandoff(t *testing.T) {
 	}
 }
 
-// The start-up checks of tests/startup.rs that need no listening server.
 func TestAConfigurationErrorPrintsEveryProblemAndNothingListens(t *testing.T) {
 	user := environment(t)
 	before := tree(t, user)
@@ -233,40 +219,4 @@ func TestAConfigurationErrorPrintsEveryProblemAndNothingListens(t *testing.T) {
 	}
 	contains(t, got.stderr, "only binds loopback addresses")
 	unchanged(t, user, before)
-}
-
-func TestNoCommandUsesTheRustDataDirectory(t *testing.T) {
-	user := environment(t)
-	live := filepath.Join(user, ".calin")
-	must(t, os.MkdirAll(live+"/sessions", 0o700))
-	must(t, os.WriteFile(live+"/settings.json", []byte("{}"), 0o600))
-	source := filepath.Join(t.TempDir(), "source")
-	must(t, os.MkdirAll(source+"/sessions", 0o700))
-	links := t.TempDir()
-	must(t, os.Symlink(live, links+"/live"))
-	before := tree(t, user)
-	for _, c := range []struct {
-		vars []string
-		args []string
-	}{
-		{nil, []string{"serve"}},
-		{nil, nil},
-		{[]string{"CALIN_HOME=" + live}, []string{"serve"}},
-		{[]string{"CALIN_INSTANCE=go"}, []string{"serve", "--home", live}},
-		{[]string{"CALIN_INSTANCE=go", "CALIN_HOME=" + links + "/live"}, []string{"serve"}},
-		{nil, []string{"serve", "--home", ".calin/"}},
-		{nil, []string{"serve", "--home", user}},
-		{nil, []string{"serve", "--home", live + "/sessions/new"}},
-		{nil, []string{"serve", "--home", links + "/live/sessions/.."}},
-		{nil, []string{"import", "--from", source}},
-		{[]string{"CALIN_HOME=" + user}, []string{"import", "--from", source}},
-		{[]string{"CALIN_INSTANCE=go"}, []string{"import", "--from", source, "--home", links + "/live"}},
-		{[]string{"CALIN_INSTANCE=go"}, []string{"import", "--from", live, "--home", live}},
-	} {
-		got := binary(t, user, append([]string{"CALIN_DRY_RUN=1"}, c.vars...), c.args...)
-		if got.code != 1 || got.stdout != "" || !strings.Contains(got.stderr, "belongs to the Rust server") {
-			t.Errorf("%q %q: %+v", c.vars, c.args, got)
-		}
-		unchanged(t, user, before)
-	}
 }

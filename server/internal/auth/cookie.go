@@ -17,37 +17,34 @@ const (
 	pendingLifetime    = 600
 )
 
-type Cookies struct{ Suffix string }
-
-func (c Cookies) cookie(name, path, value string, age int) string {
+func cookie(name, path, value string, age int) string {
 	return fmt.Sprintf(
-		"%s%s=%s; Path=%s; Max-Age=%d; HttpOnly; Secure; SameSite=Lax",
+		"%s=%s; Path=%s; Max-Age=%d; HttpOnly; Secure; SameSite=Lax",
 		name,
-		c.Suffix,
 		value,
 		path,
 		age,
 	)
 }
 
-func (c Cookies) SetSession(s secret.Secret) string {
-	return c.cookie(SessionCookie, "/", s.Reveal(), sessionLifetime)
+func SetSessionCookie(s secret.Secret) string {
+	return cookie(SessionCookie, "/", s.Reveal(), sessionLifetime)
 }
 
-func (c Cookies) ClearSession() string { return c.cookie(SessionCookie, "/", "", 0) }
-func (c Cookies) SetPending(s secret.Secret) string {
-	return c.cookie(PendingLoginCookie, "/auth", s.Reveal(), pendingLifetime)
+func ClearSessionCookie() string { return cookie(SessionCookie, "/", "", 0) }
+func SetPendingCookie(s secret.Secret) string {
+	return cookie(PendingLoginCookie, "/auth", s.Reveal(), pendingLifetime)
 }
 
-func (c Cookies) ClearPending() string             { return c.cookie(PendingLoginCookie, "/auth", "", 0) }
-func (c Cookies) Session(h []string) secret.Secret { return c.single(h, SessionCookie) }
-func (c Cookies) Pending(h []string) secret.Secret { return c.single(h, PendingLoginCookie) }
-func (c Cookies) values(headers []string, name string) iter.Seq[string] {
+func ClearPendingCookie() string           { return cookie(PendingLoginCookie, "/auth", "", 0) }
+func SessionFrom(h []string) secret.Secret { return singleCookie(h, SessionCookie) }
+func PendingFrom(h []string) secret.Secret { return singleCookie(h, PendingLoginCookie) }
+func cookieValues(headers []string, name string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for _, h := range headers {
 			for pair := range strings.SplitSeq(h, ";") {
 				n, v, ok := strings.Cut(pair, "=")
-				if !ok || strings.Trim(n, " \t") != name+c.Suffix {
+				if !ok || strings.Trim(n, " \t") != name {
 					continue
 				}
 				v = strings.Trim(v, " \t")
@@ -62,9 +59,9 @@ func (c Cookies) values(headers []string, name string) iter.Seq[string] {
 	}
 }
 
-func (c Cookies) single(h []string, name string) secret.Secret {
+func singleCookie(h []string, name string) secret.Secret {
 	var s secret.Secret
-	for v := range c.values(h, name) {
+	for v := range cookieValues(h, name) {
 		if !tokenShape(v) || s.Reveal() != "" && !s.Equal(secret.New(v)) {
 			return secret.Secret{}
 		}
@@ -73,9 +70,9 @@ func (c Cookies) single(h []string, name string) secret.Secret {
 	return s
 }
 
-func (c Cookies) sessions(h []string) []secret.Secret {
+func sessionsFrom(h []string) []secret.Secret {
 	var out []secret.Secret
-	for v := range c.values(h, SessionCookie) {
+	for v := range cookieValues(h, SessionCookie) {
 		s := secret.New(v)
 		if tokenShape(v) && !slices.ContainsFunc(out, s.Equal) {
 			out = append(out, s)

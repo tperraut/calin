@@ -19,7 +19,7 @@ const (
 	stopGrace = 5 * time.Second
 	leadRole  = "lead"
 	// waitingForSlot is the reason of `queued` while every slot is taken (the "queue" semantics in
-	// `calin-proto/src/api.rs`).
+	// `internal/proto/api.go`).
 	waitingForSlot = "waiting for a slot: as many sessions as the settings allow are running"
 )
 
