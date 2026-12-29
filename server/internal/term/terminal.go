@@ -11,7 +11,6 @@ import (
 
 	"calin/internal/process"
 	"calin/internal/text"
-	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 )
 
@@ -68,7 +67,7 @@ func Spawn(ctx context.Context, c Config) (*Terminal, error) {
 	if fi, err := os.Stat(c.Cwd); err != nil || !fi.IsDir() {
 		return nil, fmt.Errorf("failed to start terminal: %s is not a directory", c.Cwd)
 	}
-	master, slave, err := pty.Open()
+	master, slave, err := openPTY()
 	if err != nil {
 		return nil, fmt.Errorf("failed to start terminal: open a pty: %w", err)
 	}

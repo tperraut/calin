@@ -276,7 +276,7 @@ func TestConfigURLs(t *testing.T) {
 	}
 	for reason, inputs := range map[string][]string{
 		"is empty": {"", "   "}, https: {"app", "http://app", "http://localhost:4680", "http://127.0.0.1:4680", "ftp://app", "HTTPS://app", "https:app"},
-		invalid:       {"https:///", "https://", "https://app:99999", "https://xn--a", "https://xn--zzzz-.com"},
+		invalid:       {"https:///", "https://", "https://app:99999", "https://192.168.1", "https://Bücher.example", "https://[::ffff:100.64.0.5]"},
 		repaired:      {"https://app\\evil", "https://a\tb", "https://a b"},
 		origin:        {"https://app/app", "https://app//", "https://app/.", "https://app/a/..", "https://app?x", "https://app/?", "https://app#top", "https://app/#"},
 		creds:         {"https://me:private-value@app", "https://me@app"},
@@ -322,9 +322,8 @@ func TestConfigURLs(t *testing.T) {
 }
 
 func TestPrivate(t *testing.T) {
-	c, err := ParsePrivate("http://100.64.5:4680")
-	noErr(t, err)
-	equal(t, fmt.Sprint(c.ListenAddrs()), "[100.64.0.5:4680]")
+	_, err := ParsePrivate("http://100.64.5:4680")
+	equal(t, fmt.Sprint(err), "sign-in is not configured correctly: CALIN_PRIVATE_URLS entry 1 is not a valid URL")
 	_, err = env{EnvPrivateURLs: "http://admin:hunter2@100.64.0.5:4680"}.read(false)
 	check(t, err != nil)
 	safe(t, err, "hunter2")
@@ -419,8 +418,8 @@ func TestConfigurationSecrets(t *testing.T) {
 func TestPrivateAddresses(t *testing.T) {
 	for reason, hosts := range map[string][]string{
 		"is the unspecified address: Calin never listens on every interface": {"0.0.0.0", "[::]"},
-		"is a LAN address (RFC 1918): anyone on that network could reach it": {"192.168.1.10", "10.0.0.2", "172.16.0.1", "192.168.1"},
-		"is not in a Tailscale range (100.64.0.0/10 or fd7a:115c:a1e0::/48)": {"203.0.113.7", "8.8.8.8", "100.63.255.255", "100.128.0.1", "169.254.1.1", "224.0.0.1", "255.255.255.255", "[fd7a:115c:a1e1::1]", "[fd00::1]", "[fe80::1]", "[2001:db8::1]", "[::ffff:100.64.0.5]"},
+		"is a LAN address (RFC 1918): anyone on that network could reach it": {"192.168.1.10", "10.0.0.2", "172.16.0.1"},
+		"is not in a Tailscale range (100.64.0.0/10 or fd7a:115c:a1e0::/48)": {"203.0.113.7", "8.8.8.8", "100.63.255.255", "100.128.0.1", "169.254.1.1", "224.0.0.1", "255.255.255.255", "[fd7a:115c:a1e1::1]", "[fd00::1]", "[fe80::1]", "[2001:db8::1]"},
 	} {
 		for _, host := range hosts {
 			for _, scheme := range []string{"http", "https"} {

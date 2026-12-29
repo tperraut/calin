@@ -40,7 +40,7 @@ func ValidateEndpoint(s string, policy EndpointPolicy) (Endpoint, error) {
 	if len(s) > MaxEndpointLen {
 		return Endpoint{}, ErrTooLong
 	}
-	parsed, err := outbound.ParseWHATWG(s)
+	origin, rest, err := outbound.SplitURL(s)
 	if errors.Is(err, outbound.ErrCredentials) {
 		return Endpoint{}, ErrCredentials
 	}
@@ -50,15 +50,11 @@ func ValidateEndpoint(s string, policy EndpointPolicy) (Endpoint, error) {
 	if strings.Contains(s, "#") {
 		return Endpoint{}, ErrFragment
 	}
-	audience := parsed.Scheme() + "://" + parsed.Host()
-	u, err := url.Parse(audience)
-	if err != nil {
-		return Endpoint{}, ErrNotURL
-	}
-	if err := checkHost(u, policy); err != nil {
+	if err := checkHost(origin, policy); err != nil {
 		return Endpoint{}, err
 	}
-	return Endpoint{secret.New(parsed.String()), u.Hostname(), audience}, nil
+	audience := origin.String()
+	return Endpoint{secret.New(audience + rest), origin.Hostname(), audience}, nil
 }
 
 func checkHost(u *url.URL, policy EndpointPolicy) error {

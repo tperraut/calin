@@ -22,7 +22,7 @@ func TestEndpoints(t *testing.T) {
 	for want, urls := range map[error][]string{
 		nil:            {"https://fcm.googleapis.com/fcm/send/abc:def", "https://updates.push.services.mozilla.com/wpush/v2/gAAA", "https://web.push.apple.com/QGuA?x=1", "https://push.example.net:443/p", "https://PUSH.Example.NET./p", base + strings.Repeat("x", 2048-len(base))},
 		ErrTooLong:     {base + strings.Repeat("x", 2048)},
-		ErrNotURL:      {"not a url", "", "/relative/path"},
+		ErrNotURL:      {"not a url", "", "/relative/path", "https://0x7f.1/p", "https://2130706433/p"},
 		ErrNotHTTPS:    {"http://push.example.net/p", "ftp://push.example.net/p", "http://127.0.0.1/p", "http://127.0.0.1:80/p", "http://localhost:8080/p", "http://[::1]:8080/p", "http://10.0.0.1:8080/p"},
 		ErrCredentials: {"https://user:pw@push.example.net/p", "https://user@push.example.net/p", "http://u:p@127.0.0.1:8080/p"},
 		ErrPort:        {"https://push.example.net:8443/p", "https://push.example.net:80/p", "https://127.0.0.1:8080/p"},
@@ -37,7 +37,7 @@ func TestEndpoints(t *testing.T) {
 			}
 		}
 	}
-	for _, host := range strings.Fields("127.0.0.1 10.0.0.8 8.8.8.8 0x7f.1 2130706433 [::1] [2606:4700::1] localhost localhost. push.localhost printer.local metadata.google.internal router.home.arpa intranet test.lan") {
+	for _, host := range strings.Fields("127.0.0.1 10.0.0.8 8.8.8.8 [::1] [2606:4700::1] localhost localhost. push.localhost printer.local metadata.google.internal router.home.arpa intranet test.lan") {
 		for _, policy := range []EndpointPolicy{strict, dev} {
 			_, err := ValidateEndpoint("https://"+host+"/p", policy)
 			if err != ErrHost {
