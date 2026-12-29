@@ -23,7 +23,7 @@ func TestLogin(t *testing.T) {
 			check(t, c.IsReady())
 		}
 		v, ref, p := begin(t, h, local, "/sessions/42?tab=diff#top")
-		check(t, strings.HasPrefix(v.SetCookie(), "__Secure-calin_login_go="))
+		check(t, strings.HasPrefix(v.SetCookie(), "__Secure-calin_login="))
 		check(t, c.IsReady())
 		for k, w := range map[string]string{
 			"tenant": "a b", "response_type": "code", "client_id": clientID, "redirect_uri": "http://localhost:4680/auth/callback", "scope": "openid email", "code_challenge_method": "S256",
@@ -269,7 +269,7 @@ func TestProviderFailures(t *testing.T) {
 	h.server.Close()
 	_, e := h.login(t, local)
 	check(t, strings.Contains(fmt.Sprint(e), "the code was not exchanged"))
-	c := NewOIDCClient(h.client.config, h.clock, Cookies{})
+	c := NewOIDCClient(h.client.config, h.clock)
 	check(t, c.WarmUp(ctx) != nil && !c.IsReady())
 	_, e = c.BeginLogin(ctx, local, "/")
 	check(t, strings.HasPrefix(fmt.Sprint(e), "the provider is not available: cannot fetch the discovery document:"))

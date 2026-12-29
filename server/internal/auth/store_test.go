@@ -21,14 +21,14 @@ var allowed, _ = ParseAllowList("alice@example.com,sub:robot-1")
 func fixture(t *testing.T) (*Store, *ManualClock) {
 	t.Helper()
 	c := NewManualClock(start)
-	s, e := OpenStore(filepath.Join(t.TempDir(), "auth.json"), allowed, c, Cookies{})
+	s, e := OpenStore(filepath.Join(t.TempDir(), "auth.json"), allowed, c)
 	noErr(t, e)
 	return s, c
 }
 
 func reopen(t *testing.T, s *Store, l AllowList) *Store {
 	t.Helper()
-	v, e := OpenStore(s.path, l, s.clock, s.cookies)
+	v, e := OpenStore(s.path, l, s.clock)
 	noErr(t, e)
 	return v
 }
@@ -127,10 +127,9 @@ func TestExpiry(t *testing.T) {
 
 func TestRenewal(t *testing.T) {
 	s, c := fixture(t)
-	s.cookies = Cookies{Suffix: "_go"}
 	a := session(t, s, alice)
 	cookie := a.SetCookie()
-	check(t, strings.HasPrefix(cookie, "__Host-calin_session_go="))
+	check(t, strings.HasPrefix(cookie, "__Host-calin_session="))
 	for _, step := range []struct {
 		age   uint64
 		renew bool
@@ -397,10 +396,10 @@ func TestStoreFailure(t *testing.T) {
 		if path == s.path {
 			noErr(t, os.Mkdir(path, 0700))
 		}
-		_, e := OpenStore(path+"/missing/auth.json", allowed, c, Cookies{})
+		_, e := OpenStore(path+"/missing/auth.json", allowed, c)
 		check(t, e != nil)
 	}
-	_, e := OpenStore(s.path, allowed, c, Cookies{})
+	_, e := OpenStore(s.path, allowed, c)
 	check(t, e != nil)
 	noErr(t, os.Remove(s.path))
 	a := session(t, s, alice)

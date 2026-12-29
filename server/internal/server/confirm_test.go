@@ -25,7 +25,7 @@ func pair(t *testing.T, a *App, host, code string) []string {
 	w := call(a, "POST", "/api/v1/browser/pair", body, "Host", host, "Origin", origin, "User-Agent", "browser")
 	key := read[proto.BrowserKey](t, w, 201)
 	cookie := w.Header().Get("Set-Cookie")
-	equal(t, strings.HasPrefix(cookie, auth.BrowserCookie+a.cookies.Suffix+"="), true)
+	equal(t, strings.HasPrefix(cookie, auth.BrowserCookie+"="), true)
 	equal(t, strings.Contains(cookie, "; Secure"), host == "proxy.example")
 	equal(t, strings.Contains(cookie, "; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict"), true)
 	return []string{"Host", host, "Origin", origin, "Cookie", strings.Split(cookie, ";")[0], proto.BrowserKeyHeader, key.Key}
@@ -35,7 +35,7 @@ func issueCode(t *testing.T, a *App, headers []string) string {
 	return read[proto.PairingCode](t, call(a, "POST", "/api/v1/browser/codes", "", headers...), 201).Code
 }
 func TestPairing(t *testing.T) {
-	c := config(t, environment{"CALIN_INSTANCE": "go"})
+	c := config(t, nil)
 	a := open(t, c)
 	for _, h := range [][]string{nil, {"Origin", "http://localhost:42"}} {
 		status(t, call(a, "POST", "/api/v1/browser/pair", "{}", h...), 403)
@@ -73,7 +73,7 @@ func TestPairing(t *testing.T) {
 	pair(t, a, local, issueCode(t, a, first))
 	w = call(a, "DELETE", path, "", first...)
 	status(t, w, 204)
-	equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearBrowser())
+	equal(t, w.Header().Get("Set-Cookie"), auth.ClearBrowserCookie())
 }
 func TestLocked(t *testing.T) {
 	c := config(t, nil)

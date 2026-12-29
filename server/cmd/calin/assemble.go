@@ -125,7 +125,7 @@ func announceServing(cfg config, listening *server.Server, dryRun bool, stdout i
 
 func managerConfig(cfg config) manager.Config {
 	c := manager.DefaultConfig()
-	c.ClaudeDir, c.CheckOutput, c.HomePullDefaultOff = cfg.claudeDir, cfg.checkOutput, cfg.homePullDefaultOff
+	c.ClaudeDir, c.CheckOutput = cfg.claudeDir, cfg.checkOutput
 	if cfg.ghBin != "" {
 		c.GHBin = cfg.ghBin
 	}

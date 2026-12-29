@@ -45,7 +45,7 @@ func TestCLIArgs(t *testing.T) {
 }
 
 func TestCLIEnv(t *testing.T) {
-	for _, key := range []string{"CALIN_HOME", "CALIN_INSTANCE", "CALIN_ARTIFACTS_DIR", "CALIN_SESSION_ID"} {
+	for _, key := range []string{"CALIN_HOME", "CALIN_ARTIFACTS_DIR", "CALIN_SESSION_ID"} {
 		t.Setenv(key, "private")
 	}
 	t.Setenv("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "")

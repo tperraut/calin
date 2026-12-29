@@ -123,7 +123,7 @@ func begin(
 	noErr(t, e)
 	u, e := url.Parse(v.AuthorizationURL())
 	noErr(t, e)
-	return v, h.client.cookies.Pending([]string{v.SetCookie()}), u.Query()
+	return v, PendingFrom([]string{v.SetCookie()}), u.Query()
 }
 
 func TestCallbackLifecycle(t *testing.T) {

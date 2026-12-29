@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -67,9 +65,6 @@ func TestWhatClapRefusesIsRefused(t *testing.T) {
 		{[]string{"server", "uninstall", "--port="}, "invalid value '' for '--port <PORT>': cannot parse integer from empty string"},
 		{[]string{"server", "check"}, "the following required arguments were not provided:\n  --domain <HOST>\n  --issuer <URL>"},
 		{[]string{"server", "install", "--domain", "d"}, "  --issuer <URL>\n  --client-id <ID>\n  --allow <IDENTITY>"},
-		{[]string{"import"}, "the following required arguments were not provided:\n  --from <DIR>"},
-		{[]string{"import", "--from", "a", "--overwrite-settings=yes"}, "unexpected value 'yes' for '--overwrite-settings' found; no more were expected"},
-		{[]string{"import", "--from", "a", "--overwrite-settings", "--overwrite-settings"}, "the argument '--overwrite-settings' cannot be used multiple times"},
 	}
 	for _, c := range cases {
 		_, stop := parse(c.args)
@@ -88,7 +83,7 @@ func TestHelpAndVersion(t *testing.T) {
 		if got.code != 0 || got.stderr != "" {
 			t.Errorf("%q: %+v", args, got)
 		}
-		contains(t, got.stdout, "A self-hosted orchestrator for coding agents", "Usage: calin [COMMAND]", "serve", "server", "home", "import", "help", "--version")
+		contains(t, got.stdout, "A self-hosted orchestrator for coding agents", "Usage: calin [COMMAND]", "serve", "server", "home", "help", "--version")
 	}
 	for _, args := range [][]string{{"serve", "--help"}, {"help", "serve"}, {"serve", "--bind", "x", "-h", "--nope"}} {
 		contains(t, command(t, args...).stdout, "Run the server (the default when no command is given)",
@@ -106,11 +101,6 @@ func TestHelpAndVersion(t *testing.T) {
 		if got := command(t, args...); got.code != 0 || got.stdout != "calin "+version+"\n" {
 			t.Errorf("%q: %+v", args, got)
 		}
-	}
-	manifest, err := os.ReadFile("../../../Cargo.toml")
-	must(t, err)
-	if found := regexp.MustCompile(`(?m)^version = "(.*)"`).FindSubmatch(manifest); found == nil || string(found[1]) != version {
-		t.Errorf("the version is %q, Cargo.toml says %q", version, found)
 	}
 }
 

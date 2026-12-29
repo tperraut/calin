@@ -19,10 +19,10 @@ type pulling struct {
 	home, other string
 }
 
-func homeClones(t *testing.T, dry, off bool, setting *bool) *pulling {
+func homeClones(t *testing.T, dry bool, setting *bool) *pulling {
 	t.Helper()
 	clock := core.NewManualClock(pullStart)
-	f := start(t, t.TempDir(), options{dryRun: dry, config: func(c *Config) { c.Clock = clock; c.HomePullDefaultOff = off }})
+	f := start(t, t.TempDir(), options{dryRun: dry, config: func(c *Config) { c.Clock = clock }})
 	work := t.TempDir()
 	other := gitRepo(t, work, "other")
 	runGit(t, work, "clone", "-q", other, "home")
@@ -47,7 +47,7 @@ func (p *pulling) now() proto.HomePull {
 func (p *pulling) hash() string { return runGit(p.t, p.home, "rev-parse", "--short", "HEAD") }
 
 func TestHomePullEveryFiveMinutes(t *testing.T) {
-	p := homeClones(t, false, false, nil)
+	p := homeClones(t, false, nil)
 	equal(t, p.m.HomePullStatus(), proto.HomePull{Enabled: true})
 	p.m.homePullTick(p.ctx)
 	want := proto.HomePull{Enabled: true, LastAttemptAt: new(pullStart), LastPulledAt: new(pullStart), Head: new(p.hash()), Outcome: &proto.HomePullOutcome{Kind: proto.HomePullKindUpToDate}, NextAt: new(pullStart + 5*minuteMS)}
@@ -64,27 +64,21 @@ func TestHomePullEveryFiveMinutes(t *testing.T) {
 }
 
 func TestHomePullDisabledStillPullsManually(t *testing.T) {
-	for _, sideBySide := range []bool{false, true} {
-		var setting *bool
-		if !sideBySide {
-			setting = new(false)
-		}
-		p := homeClones(t, false, sideBySide, setting)
-		p.publish("new.txt", "new")
-		p.m.homePullTick(p.ctx)
-		p.clock.Advance(30 * minuteMS)
-		p.m.homePullTick(p.ctx)
-		equal(t, p.m.HomePullStatus(), proto.HomePull{})
-		equal(t, exists(filepath.Join(p.home, "new.txt")), false)
-		equal(t, p.now().Outcome.Kind, proto.HomePullKindPulled)
-		equal(t, exists(filepath.Join(p.home, "new.txt")), true)
-	}
+	p := homeClones(t, false, new(false))
+	p.publish("new.txt", "new")
+	p.m.homePullTick(p.ctx)
+	p.clock.Advance(30 * minuteMS)
+	p.m.homePullTick(p.ctx)
+	equal(t, p.m.HomePullStatus(), proto.HomePull{})
+	equal(t, exists(filepath.Join(p.home, "new.txt")), false)
+	equal(t, p.now().Outcome.Kind, proto.HomePullKindPulled)
+	equal(t, exists(filepath.Join(p.home, "new.txt")), true)
 }
 
 func TestHomePullExplicitSettingEnablesStartupPull(t *testing.T) {
-	p := homeClones(t, false, true, new(true))
+	p := homeClones(t, false, new(true))
 	p.publish("new.txt", "new")
-	next := p.restart(options{config: func(c *Config) { c.HomePullDefaultOff = true; c.HomePullPoll = time.Hour }})
+	next := p.restart(options{config: func(c *Config) { c.HomePullPoll = time.Hour }})
 	eventually(t, "startup pull", func() bool { return next.m.HomePullStatus().Outcome != nil })
 	equal(t, next.m.HomePullStatus().Outcome.Kind, proto.HomePullKindPulled)
 }
@@ -98,7 +92,7 @@ func TestHomePullWithoutHome(t *testing.T) {
 }
 
 func TestHomePullDryRun(t *testing.T) {
-	p := homeClones(t, true, false, nil)
+	p := homeClones(t, true, nil)
 	before := p.hash()
 	p.publish("new.txt", "new")
 	runGit(t, p.home, "remote", "set-url", "origin", "/nonexistent/calin/remote")
@@ -130,7 +124,7 @@ func (c waitingCaller) Done() <-chan struct{} {
 }
 
 func TestHomePullSharesOneResult(t *testing.T) {
-	p := homeClones(t, false, false, nil)
+	p := homeClones(t, false, nil)
 	p.publish("new.txt", "new")
 	dir := t.TempDir()
 	pack := deliveryScript(t, dir, "slow", `echo visit >> '`+dir+`/visits'
@@ -161,7 +155,7 @@ exec git upload-pack "$@"`)
 }
 
 func TestHomePullReloadsRepos(t *testing.T) {
-	p := homeClones(t, false, false, nil)
+	p := homeClones(t, false, nil)
 	yaml := "repos:\n"
 	for _, name := range []string{"api", "web"} {
 		yaml += "  " + name + ": {}\n"
@@ -174,7 +168,7 @@ func TestHomePullReloadsRepos(t *testing.T) {
 }
 
 func TestHomePullKeepsLastSuccessAcrossFailureAndRestart(t *testing.T) {
-	p := homeClones(t, false, false, nil)
+	p := homeClones(t, false, nil)
 	p.now()
 	hash := p.hash()
 	runGit(t, p.home, "remote", "set-url", "origin", "/nonexistent/calin/remote")

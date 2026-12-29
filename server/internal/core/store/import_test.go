@@ -1,8 +1,6 @@
 package store
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,28 +85,5 @@ func TestRepoIDsFollowTheImportMarkAcrossRebuilds(t *testing.T) {
 			}
 		}))
 		s = reopen(t, s)
-	}
-}
-
-func TestCopyLogDoesNotPublishIncompleteOrInvalidLines(t *testing.T) {
-	s := open(t, t.TempDir())
-	id := create(s, "private").ID
-	if !ValidMeta(must(os.ReadFile(s.home.MetaPath(id))), id) {
-		t.Fatal("bad metadata")
-	}
-	event := wire(add(s, id, "", status(proto.SessionStatusRunning)))
-	var buf strings.Builder
-	n, err := CopyLog(ctx, id, &buf, strings.NewReader(event+"\n"+event))
-	check(t, err)
-	if n != int64(len(event)+1) || buf.String() != event+"\n" {
-		t.Fatal("torn event")
-	}
-	_, err = CopyLog(ctx, id, &buf, strings.NewReader("unknown\n"))
-	wantKind(t, err, core.Corrupt)
-	canceled, cancel := context.WithCancel(ctx)
-	cancel()
-	_, err = CopyLog(canceled, id, &buf, strings.NewReader(event+"\n"))
-	if !errors.Is(err, context.Canceled) {
-		t.Fatal("ignored cancellation")
 	}
 }

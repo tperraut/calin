@@ -290,8 +290,8 @@ func TestAStopClosesTheSocketsAndTheTerminalsAndTheDataIsServedAgain(t *testing.
 	t.Parallel()
 	data := t.TempDir()
 	id := finished(t, data)
-	s := startServing(t, data, "CALIN_INSTANCE=go")
-	contains(t, s.get("/", 200), "<title>Calin Go</title>")
+	s := startServing(t, data)
+	contains(t, s.get("/", 200), "<title>Calin</title>")
 	s.pair()
 	events := s.socket("/ws")
 	before := s.history(events, id)
@@ -307,7 +307,7 @@ func TestAStopClosesTheSocketsAndTheTerminalsAndTheDataIsServedAgain(t *testing.
 	}
 	contains(t, log, "shutting down", "server stopped")
 
-	again := startServing(t, data, "CALIN_INSTANCE=go")
+	again := startServing(t, data)
 	again.browser = s.browser
 	if after := again.history(again.socket("/ws"), id); !reflect.DeepEqual(after, before) {
 		t.Errorf("%d events, %d before the restart", len(after), len(before))
@@ -368,9 +368,9 @@ func TestTheConfigurationOfTheSessionManager(t *testing.T) {
 		t.Errorf("%+v, want %+v", got, usual)
 	}
 	want := usual
-	want.GHBin, want.ClaudeDir, want.CheckOutput, want.HomePullDefaultOff = "/opt/gh/bin/gh", "/home/a/.claude", true, true
+	want.GHBin, want.ClaudeDir, want.CheckOutput = "/opt/gh/bin/gh", "/home/a/.claude", true
 	want.AutoResume.Margin, want.AutoResume.MinDelay = time.Second, time.Second
-	got := managerConfig(config{ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, homePullDefaultOff: true, shortResume: true})
+	got := managerConfig(config{ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, shortResume: true})
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}

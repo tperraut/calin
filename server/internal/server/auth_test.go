@@ -41,7 +41,6 @@ func fakeLogin(t *testing.T) (*App, *provider, *auth.ManualClock) {
 	e := publicEnv()
 	e[auth.EnvIssuer] = srv.URL
 	e[auth.EnvClientSecret] = "private-client-secret"
-	e["CALIN_INSTANCE"] = "go"
 	c := config(t, e)
 	c.Dev = true
 	var err error
@@ -66,7 +65,7 @@ func start(t *testing.T, a *App, p *provider, next string) (string, string) {
 		t.Fatal("missing login parameters")
 	}
 	cookie := w.Header().Get("Set-Cookie")
-	equal(t, strings.HasPrefix(cookie, auth.PendingLoginCookie+"_go="), true)
+	equal(t, strings.HasPrefix(cookie, auth.PendingLoginCookie+"="), true)
 	equal(t, strings.HasSuffix(cookie, "; Path=/auth; Max-Age=600; HttpOnly; Secure; SameSite=Lax"), true)
 	code := rand.Text()
 	p.Grant(code, q)
@@ -83,18 +82,17 @@ func TestSignIn(t *testing.T) {
 		equal(t, w.Header().Get("Location"), want)
 		cookies := w.Header().Values("Set-Cookie")
 		equal(t, len(cookies), 2)
-		equal(t, cookies[1], a.cookies.ClearPending())
-		equal(t, strings.HasPrefix(cookies[0], auth.SessionCookie+"_go="), true)
+		equal(t, cookies[1], auth.ClearPendingCookie())
+		equal(t, strings.HasPrefix(cookies[0], auth.SessionCookie+"="), true)
 		equal(t, strings.HasSuffix(cookies[0], "; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"), true)
 		cookie := strings.Split(cookies[0], ";")[0]
 		status(t, call(a, "GET", path, "", "Cookie", pending), 400)
 		status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 200)
-		status(t, call(a, "GET", "/api/v1/me", "", "Cookie", strings.Replace(cookie, "_go=", "=", 1)), 401)
 		d := token(t, a, cookie)
 		status(t, call(a, "DELETE", "/api/v1/tokens/"+d.Info.ID, "", "Cookie", cookie), 204)
 		w = call(a, "POST", "/auth/logout", "", "Cookie", cookie)
 		status(t, w, 204)
-		equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearSession())
+		equal(t, w.Header().Get("Set-Cookie"), auth.ClearSessionCookie())
 		status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
 		callback, err := url.Parse(path)
 		check(t, err)
@@ -138,7 +136,7 @@ func TestCallbackFailure(t *testing.T) {
 		equal(t, w.Header().Get("Content-Type"), "text/html; charset=utf-8")
 		equal(t, w.Body.String(), page)
 		equal(t, len(w.Header().Values("Set-Cookie")), 1)
-		equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearPending())
+		equal(t, w.Header().Get("Set-Cookie"), auth.ClearPendingCookie())
 		if i == 9 {
 			clock.Advance(600)
 		}
@@ -167,7 +165,7 @@ func TestRefusedLogin(t *testing.T) {
 		status(t, w, 400)
 		equal(t, w.Body.String(), pageStart+"Sign-in failed. Please try again.</h1>\n"+pageEnd)
 		equal(t, len(w.Header().Values("Set-Cookie")), 1)
-		equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearPending())
+		equal(t, w.Header().Get("Set-Cookie"), auth.ClearPendingCookie())
 		for _, marker := range []string{"MARKER", "script%3E", "<script>"} {
 			equal(t, strings.Contains(fmt.Sprint(w.Header()), marker), false)
 		}

@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"embed"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -23,27 +21,7 @@ func HasWebApp() bool {
 	return err == nil
 }
 
-const goAppName = "Calin Go"
-
-var nameIn = map[string][]string{
-	"index.html":           {`<title>%s</title>`, `<meta name="apple-mobile-web-app-title" content="%s" />`},
-	"manifest.webmanifest": {`"name": "%s"`, `"short_name": "%s"`},
-}
-
-type webApp struct {
-	files fs.FS
-	name  string
-}
-
-func (w webApp) renamed(file string, data []byte) []byte {
-	if w.name == "" {
-		return data
-	}
-	for _, place := range nameIn[file] {
-		data = bytes.ReplaceAll(data, fmt.Appendf(nil, place, "Calin"), fmt.Appendf(nil, place, w.name))
-	}
-	return data
-}
+type webApp struct{ files fs.FS }
 
 const notBuilt = `<!doctype html>
 <html lang="en">
@@ -88,7 +66,7 @@ func (w webApp) fallback(h http.Header, method, raw string) response {
 		cache = "public, max-age=31536000, immutable"
 	}
 	h.Set("Cache-Control", cache)
-	return response{code: 200, contentType: contentType(name), body: w.renamed(name, data)}
+	return response{code: 200, contentType: contentType(name), body: data}
 }
 
 var types = map[string]string{

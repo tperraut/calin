@@ -27,11 +27,7 @@ func calin(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return stopped.code
 	}
 	initLogging(stderr)
-	defaults, err := instanceDefaults()
-	if err == nil {
-		err = inv.command.action(ctx, inv, defaults, stdout)
-	}
-	if err != nil {
+	if err := inv.command.action(ctx, inv, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "Error: %s\n", describe(err))
 		return 1
 	}

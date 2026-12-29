@@ -22,7 +22,7 @@ func (s *Store) AuthenticateRequest(cookies, authorization []string) *Authentica
 	if len(authorization) == 1 && isBearer(authorization[0]) {
 		return s.AuthenticateDeviceToken(DeviceFromHeader(authorization[0]))
 	}
-	return s.AuthenticateSession(s.cookies.Session(cookies))
+	return s.AuthenticateSession(SessionFrom(cookies))
 }
 
 func (s *Store) findSession(token secret.Secret) int {
@@ -71,7 +71,7 @@ func (s *Store) AuthenticateSession(token secret.Secret) *Authenticated {
 	if now < r.CookieIssued || now-r.CookieIssued >= 86400 {
 		r.CookieIssued = now
 		s.generation++
-		a.cookie = secret.New(s.cookies.SetSession(token))
+		a.cookie = secret.New(SetSessionCookie(token))
 	}
 	return a
 }

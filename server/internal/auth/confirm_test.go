@@ -58,24 +58,18 @@ func TestBrowserCookie(t *testing.T) {
 	b := newBrowserSecret()
 	a, k := b.cookie.Reveal(), b.Key.Reveal()
 	safe(t, b, a, k)
-	for _, suffix := range []string{"", "_go"} {
-		c := Cookies{Suffix: suffix}
-		name := "calin_browser" + suffix + "="
-		plain := name + a + "; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict"
-		equal(t, c.SetBrowser(b, false), plain)
-		equal(t, c.SetBrowser(b, true), plain+"; Secure")
-		equal(t, c.ClearBrowser(), name+"; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict")
-		got := c.Browser([]string{plain}, k)
-		check(t, got != nil && got.cookie.Equal(b.cookie) && got.Key.Equal(b.Key))
-		check(
-			t,
-			c.Browser(nil, k) == nil && c.Browser([]string{plain}, "") == nil &&
-				c.Browser([]string{plain, name + k}, k) == nil,
-		)
-		if suffix != "" {
-			check(t, c.Browser([]string{"calin_browser=" + a}, k) == nil)
-		}
-	}
+	name := "calin_browser="
+	plain := name + a + "; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict"
+	equal(t, SetBrowserCookie(b, false), plain)
+	equal(t, SetBrowserCookie(b, true), plain+"; Secure")
+	equal(t, ClearBrowserCookie(), name+"; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict")
+	got := BrowserFrom([]string{plain}, k)
+	check(t, got != nil && got.cookie.Equal(b.cookie) && got.Key.Equal(b.Key))
+	check(
+		t,
+		BrowserFrom(nil, k) == nil && BrowserFrom([]string{plain}, "") == nil &&
+			BrowserFrom([]string{plain, name + k}, k) == nil,
+	)
 }
 
 func pair(t *testing.T, p *PairedBrowsers, from *BrowserSecret) *BrowserSecret {
@@ -357,17 +351,16 @@ func TestConfirmationCap(t *testing.T) {
 }
 
 func TestBrowserSecretHalves(t *testing.T) {
-	c := Cookies{}
 	cookie, key := strings.Repeat("A", 43), strings.Repeat("K", 43)
 	b := BrowserSecret{secret.New(cookie), secret.New(key)}
-	equal(t, c.SetBrowser(&b, false), "calin_browser="+cookie+"; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict")
+	equal(t, SetBrowserCookie(&b, false), "calin_browser="+cookie+"; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict")
 	hdr := "other=1; calin_browser=" + cookie
-	got := c.Browser([]string{hdr}, key)
+	got := BrowserFrom([]string{hdr}, key)
 	check(t, got != nil && got.cookie.Equal(b.cookie) && got.Key.Equal(b.Key))
 	for _, bad := range []string{"", "short", key + "=", key + "A"} {
-		check(t, c.Browser([]string{hdr}, bad) == nil)
+		check(t, BrowserFrom([]string{hdr}, bad) == nil)
 	}
 	for _, bad := range []string{"calin_browser=short", "calin_browser=", "calin_browserx=" + cookie, "", hdr + "; calin_browser=" + strings.Repeat("B", 43)} {
-		check(t, c.Browser([]string{bad}, key) == nil)
+		check(t, BrowserFrom([]string{bad}, key) == nil)
 	}
 }

@@ -43,12 +43,11 @@ func (r deviceRecord) info() DeviceTokenInfo {
 }
 
 type NewSession struct {
-	Info    SessionInfo
-	Token   secret.Secret
-	cookies Cookies
+	Info  SessionInfo
+	Token secret.Secret
 }
 
-func (n NewSession) SetCookie() string { return n.cookies.SetSession(n.Token) }
+func (n NewSession) SetCookie() string { return SetSessionCookie(n.Token) }
 
 type NewDeviceToken struct {
 	Info  DeviceTokenInfo
@@ -79,7 +78,7 @@ func (s *Store) CreateSession(id Identity, agent string) (NewSession, error) {
 		s.generation++
 		return NewSession{}, err
 	}
-	return NewSession{r.info(), token, s.cookies}, nil
+	return NewSession{r.info(), token}, nil
 }
 
 func (s *Store) makeSessionRoom(id Identity) {
@@ -206,7 +205,7 @@ func (s *Store) SignOut(token secret.Secret) (bool, error) {
 }
 
 func (s *Store) SignOutRequest(headers []string) (int, error) {
-	return s.endSessions(s.cookies.sessions(headers))
+	return s.endSessions(sessionsFrom(headers))
 }
 
 func (s *Store) endSessions(tokens []secret.Secret) (int, error) {

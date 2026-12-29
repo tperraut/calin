@@ -15,7 +15,6 @@ const (
 	words kind = iota
 	path
 	port
-	flag
 )
 
 type option struct {
@@ -128,7 +127,7 @@ func (p *parser) long(arg string) *stop {
 	if !known && !builtin {
 		return p.unknown("--" + name)
 	}
-	if attached && (builtin || o.kind == flag) {
+	if attached && builtin {
 		return p.fail("unexpected value '"+value+"' for '--"+name+"' found; no more were expected", "", p.usageWith(name))
 	}
 	switch {
@@ -136,8 +135,6 @@ func (p *parser) long(arg string) *stop {
 		return p.showHelp()
 	case builtin:
 		return showVersion()
-	case o.kind == flag:
-		return p.set(o, "")
 	case attached:
 		return p.set(o, value)
 	}

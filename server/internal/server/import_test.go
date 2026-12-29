@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"calin/internal/core"
-	"calin/internal/core/importer"
 	"calin/internal/core/store"
 	"calin/internal/proto"
 )
@@ -22,11 +21,11 @@ type importedTask struct {
 	archived       bool
 }
 
-func importFixture(t *testing.T, root string, source core.Home) []importedTask {
+func importFixture(t *testing.T, root string, home core.Home) []importedTask {
 	t.Helper()
 	var tasks []importedTask
-	t.Run("source", func(t *testing.T) {
-		m := startManaged(t, managedOptions{home: source.Root()})
+	t.Run("tasks", func(t *testing.T) {
+		m := startManaged(t, managedOptions{home: home.Root()})
 		repo := m.register(m.clone(root, "api"))
 		for _, state := range []proto.SessionStatus{"running", "waiting", "shipping", "review"} {
 			attachment := m.stage("note.txt", "a note")
@@ -49,7 +48,7 @@ func importFixture(t *testing.T, root string, source core.Home) []importedTask {
 	if t.Failed() {
 		t.FailNow()
 	}
-	s, err := store.Open(source)
+	s, err := store.Open(home)
 	check(t, err)
 	defer func() { check(t, s.Close()) }()
 	for _, task := range tasks {
@@ -92,18 +91,17 @@ func TestImportedSessions(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	check(t, err)
-	source, target := core.NewHome(root+"/source"), core.NewHome(t.TempDir())
-	tasks := importFixture(t, root, source)
-	before := snapshotFiles(t, root)
-	report, err := importer.Run(t.Context(), source, target, importer.Options{})
-	check(t, err)
-	equal(t, report.Copied, 4)
+	home := core.NewHome(t.TempDir())
+	tasks := importFixture(t, root, home)
 	for _, task := range tasks {
-		equal(t, contents(t, target.LogPath(task.id)), contents(t, source.LogPath(task.id)))
+		mark := fmt.Sprintf(`{"version":1,"source":"/home/u/.calin","source_id":%q,"imported_at":1800000000000,"bytes":1,"sha256":"00"}`, task.id)
+		check(t, os.WriteFile(home.ImportedPath(task.id), []byte(mark), 0o600))
 	}
-	imported := snapshotFiles(t, target.SessionsDir())
+	// The next app pairs its own browser.
+	check(t, os.Remove(filepath.Join(home.Root(), BrowsersFile)))
+	before, imported := snapshotFiles(t, root), snapshotFiles(t, home.SessionsDir())
 	t.Run("read-only", func(t *testing.T) {
-		m := startManaged(t, managedOptions{home: target.Root()})
+		m := startManaged(t, managedOptions{home: home.Root()})
 		other := m.repo("other")
 		refused := map[string]bool{}
 		for _, task := range tasks {
@@ -124,9 +122,9 @@ func TestImportedSessions(t *testing.T) {
 		}
 	})
 	if !maps.Equal(before, snapshotFiles(t, root)) {
-		t.Error("source, clone, branches or worktrees changed")
+		t.Error("clone, branches or worktrees changed")
 	}
-	if !maps.Equal(imported, snapshotFiles(t, target.SessionsDir())) {
+	if !maps.Equal(imported, snapshotFiles(t, home.SessionsDir())) {
 		t.Error("imported session files changed")
 	}
 }

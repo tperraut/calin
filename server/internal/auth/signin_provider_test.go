@@ -28,7 +28,7 @@ func TestTheProviderCommandSignsInWhoItIsTold(t *testing.T) {
 		EnvPublicURL: "http://localhost:4680", EnvIssuer: issuer, EnvClientID: clientID, EnvAllowedUsers: "alice@example.com",
 	}.read(true)
 	noErr(t, err)
-	client := NewOIDCClient(*mode.Public, SystemClock{}, Cookies{})
+	client := NewOIDCClient(*mode.Public, SystemClock{})
 	login, err := client.BeginLogin(t.Context(), local, "/tasks/1")
 	noErr(t, err)
 	browser := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -39,7 +39,7 @@ func TestTheProviderCommandSignsInWhoItIsTold(t *testing.T) {
 	back, err := url.Parse(answer.Header.Get("Location"))
 	noErr(t, err)
 	equal(t, back.Scheme+"://"+back.Host+back.Path, "http://localhost:4680/auth/callback")
-	result, err := client.FinishLogin(t.Context(), local, client.cookies.Pending([]string{login.SetCookie()}), ParseCallback(back.RawQuery))
+	result, err := client.FinishLogin(t.Context(), local, PendingFrom([]string{login.SetCookie()}), ParseCallback(back.RawQuery))
 	noErr(t, err)
 	equal(t, result.Identity, alice)
 	equal(t, result.Next, "/tasks/1")

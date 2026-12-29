@@ -3,10 +3,9 @@ package main
 import (
 	"context"
 	"io"
-	"os"
 )
 
-type action func(ctx context.Context, inv invocation, defaults instance, stdout io.Writer) error
+type action func(ctx context.Context, inv invocation, stdout io.Writer) error
 
 var layoutOptions = []option{
 	{name: "user", value: "NAME", about: "The unprivileged user the service runs as"},
@@ -21,7 +20,7 @@ var serveCommand = &spec{
 	name: "serve", about: "Run the server (the default when no command is given)", action: serve,
 	options: []option{
 		{name: "bind", value: "ADDR:PORT",
-			about: "Address and port to listen on; loopback only (a reverse proxy makes it public) [default: 127.0.0.1:4680]"},
+			about: "Address and port to listen on; loopback only (a reverse proxy makes it public) [default: " + defaultBind + "]"},
 		{name: "home", value: "DIR", kind: path, about: "Data directory [default: $CALIN_HOME, else ~/.calin]"},
 	},
 }
@@ -60,11 +59,6 @@ var root = &spec{about: "A self-hosted orchestrator for coding agents", subs: []
 					about: "A folder whose subfolders are git clones to list in .calin/repos.yaml (repeatable)"},
 			}},
 	}},
-	{name: "import", about: "Copy the data directory of the Rust server into this one", action: importRust, options: []option{
-		{name: "from", value: "DIR", kind: path, required: true, about: "The data directory to copy; it is only read"},
-		{name: "home", value: "DIR", kind: path, about: "Data directory [default: $CALIN_HOME, else ~/.calin]"},
-		{name: "overwrite-settings", kind: flag, about: "Replace the settings already here with the source's"},
-	}},
 }}
 
 func join(groups ...[]option) []option {
@@ -73,12 +67,4 @@ func join(groups ...[]option) []option {
 		out = append(out, group...)
 	}
 	return out
-}
-
-// shownDefaults rewrites the defaults a help text names to those of the instance.
-func shownDefaults(help string) string {
-	if os.Getenv(envInstance) != "go" {
-		return help
-	}
-	return goHelp.Replace(help)
 }

@@ -44,7 +44,7 @@ func newProvider(t *testing.T, confidential, rsaKey bool) *provider {
 	noErr(t, e)
 	m, e := v.read(true)
 	noErr(t, e)
-	h.client = NewOIDCClient(*m.Public, h.clock, Cookies{Suffix: "_go"})
+	h.client = NewOIDCClient(*m.Public, h.clock)
 	return h
 }
 

@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// ofThisServer names an instance, a data directory or a session: another program that read them
-// would act on this server's (docs/specs/2026-12-28-go-server.md, section 3).
-var ofThisServer = []string{"CALIN_INSTANCE", "CALIN_HOME", "CALIN_SESSION_ID", "CALIN_ARTIFACTS_DIR"}
+// ofThisServer names a data directory or a session: another program that read them would act on
+// this server's.
+var ofThisServer = []string{"CALIN_HOME", "CALIN_SESSION_ID", "CALIN_ARTIFACTS_DIR"}
 
 // Environ is the server's environment without the variables called names.
 func Environ(names ...string) []string {

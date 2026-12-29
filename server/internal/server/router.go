@@ -59,7 +59,6 @@ type App struct {
 	health        func(context.Context) proto.Health
 	manager       *manager.Manager
 	memory        memoryCache
-	cookies       auth.Cookies
 	store         *auth.Store
 	oidc          *auth.OIDCClient
 	browsers      *auth.PairedBrowsers
@@ -96,10 +95,6 @@ func New(c Config) (*App, error) {
 	}
 	a.confirmations = auth.NewConfirmations(c.Clock)
 	a.attempts = auth.NewFailureLimiter(c.Clock)
-	if instance, _ := c.Lookup("CALIN_INSTANCE"); instance == "go" {
-		a.cookies.Suffix = "_go"
-		a.web.name = goAppName
-	}
 	if a.public == nil {
 		var report auth.BrowsersLoaded
 		a.browsers, report = auth.OpenPairedBrowsers(filepath.Join(c.Home, BrowsersFile), c.Clock)
@@ -126,8 +121,8 @@ func (a *App) Manage(m *manager.Manager) {
 }
 
 func (a *App) openPublic(c Config) error {
-	a.oidc = auth.NewOIDCClient(*a.public, c.Clock, a.cookies)
-	store, err := auth.OpenStore(filepath.Join(c.Home, AuthFile), a.public.AllowList, c.Clock, a.cookies)
+	a.oidc = auth.NewOIDCClient(*a.public, c.Clock)
+	store, err := auth.OpenStore(filepath.Join(c.Home, AuthFile), a.public.AllowList, c.Clock)
 	if err != nil {
 		return fmt.Errorf("cannot open the sign-in store: %w", err)
 	}
@@ -317,7 +312,7 @@ func (r *request) browserSecret() *auth.BrowserSecret {
 			}
 		}
 	}
-	return r.app.cookies.Browser(r.values("Cookie"), key)
+	return auth.BrowserFrom(r.values("Cookie"), key)
 }
 
 func (row route) supports(method string) bool {

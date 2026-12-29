@@ -42,27 +42,27 @@ func (b BrowserSecret) digest() string {
 	return raw64.EncodeToString(sum[:])
 }
 
-func (c Cookies) Browser(headers []string, key string) *BrowserSecret {
+func BrowserFrom(headers []string, key string) *BrowserSecret {
 	if !tokenShape(key) {
 		return nil
 	}
-	token := c.single(headers, BrowserCookie)
+	token := singleCookie(headers, BrowserCookie)
 	if token.Reveal() == "" {
 		return nil
 	}
 	return &BrowserSecret{token, secret.New(key)}
 }
 
-func (c Cookies) SetBrowser(b *BrowserSecret, secure bool) string {
-	s := BrowserCookie + c.Suffix + "=" + b.cookie.Reveal() + "; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict"
+func SetBrowserCookie(b *BrowserSecret, secure bool) string {
+	s := BrowserCookie + "=" + b.cookie.Reveal() + "; Path=/api; Max-Age=34560000; HttpOnly; SameSite=Strict"
 	if secure {
 		s += "; Secure"
 	}
 	return s
 }
 
-func (c Cookies) ClearBrowser() string {
-	return BrowserCookie + c.Suffix + "=; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict"
+func ClearBrowserCookie() string {
+	return BrowserCookie + "=; Path=/api; Max-Age=0; HttpOnly; SameSite=Strict"
 }
 
 type IssuedCode struct {

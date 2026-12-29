@@ -19,41 +19,10 @@ import (
 )
 
 const (
-	envInstance    = "CALIN_INSTANCE"
+	defaultBind    = "127.0.0.1:4680"
 	envUnsafeHTTP  = "CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK"
 	envPushContact = "CALIN_PUSH_CONTACT"
 )
-
-type instance struct {
-	bind           string
-	home           func(*string) (core.Home, error)
-	homeRepoShared bool
-}
-
-// Spec docs/specs/2026-12-28-go-server.md, section 3.
-func instanceDefaults() (instance, error) {
-	switch value := os.Getenv(envInstance); value {
-	case "":
-		return instance{bind: "127.0.0.1:4680", home: core.ResolveHome}, nil
-	case "go":
-		return instance{bind: "127.0.0.1:4690", home: core.ResolveGoHome, homeRepoShared: true}, nil
-	default:
-		return instance{}, fmt.Errorf("%s must be go or not set, not %q", envInstance, value)
-	}
-}
-
-// ownHome is the data directory the server or an import may write to.
-func (i instance) ownHome(inv invocation) (core.Home, error) {
-	var explicit *string
-	if value, ok := inv.lookup("home"); ok {
-		explicit = &value
-	}
-	home, err := i.home(explicit)
-	if err != nil {
-		return core.Home{}, err
-	}
-	return home, core.RefuseRustHome(home.Root())
-}
 
 // config is what run serves with, read and checked before anything is opened.
 type config struct {
@@ -64,13 +33,12 @@ type config struct {
 	devHTTP bool
 	agents  agents.RegistryConfig
 
-	handoff            *handoff
-	claudeDir          string
-	checkOutput        bool
-	ghBin              string // empty: gh
-	shortResume        bool   // a dry run whose mock limit resets in milliseconds waits a second after it
-	gcloudBin          string // empty: gcloud
-	homePullDefaultOff bool
+	handoff     *handoff
+	claudeDir   string
+	checkOutput bool
+	ghBin       string // empty: gh
+	shortResume bool   // a dry run whose mock limit resets in milliseconds waits a second after it
+	gcloudBin   string // empty: gcloud
 }
 
 type handoff struct {
@@ -78,8 +46,8 @@ type handoff struct {
 	atOnce      bool // after no idle time and from one token on
 }
 
-func serve(ctx context.Context, inv invocation, defaults instance, stdout io.Writer) error {
-	cfg, err := readSettings(inv, defaults)
+func serve(ctx context.Context, inv invocation, stdout io.Writer) error {
+	cfg, err := readSettings(inv)
 	if err != nil {
 		return err
 	}
@@ -89,12 +57,12 @@ func serve(ctx context.Context, inv invocation, defaults instance, stdout io.Wri
 	return run(ctx, cfg, stdout)
 }
 
-func readSettings(inv invocation, defaults instance) (config, error) {
+func readSettings(inv invocation) (config, error) {
 	bind, ok := inv.lookup("bind")
 	if !ok {
-		bind = defaults.bind
+		bind = defaultBind
 	}
-	addr, err := parseBind(bind, defaults.bind)
+	addr, err := parseBind(bind)
 	if err != nil {
 		return config{}, err
 	}
@@ -104,7 +72,11 @@ func readSettings(inv invocation, defaults instance) (config, error) {
 	if err != nil {
 		return config{}, err
 	}
-	home, err := defaults.ownHome(inv)
+	var explicit *string
+	if value, ok := inv.lookup("home"); ok {
+		explicit = &value
+	}
+	home, err := core.ResolveHome(explicit)
 	if err != nil {
 		return config{}, err
 	}
@@ -114,13 +86,12 @@ func readSettings(inv invocation, defaults instance) (config, error) {
 	registry := agents.ConfigFromEnv()
 	return config{
 		addr: addr, home: home, mode: mode, devHTTP: dev, agents: registry,
-		handoff:            idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
-		claudeDir:          agents.ClaudeConfigDir(),
-		checkOutput:        os.Getenv("CALIN_CHECK_OUTPUT") == "1",
-		ghBin:              os.Getenv("CALIN_GH_BIN"),
-		shortResume:        os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
-		gcloudBin:          os.Getenv("CALIN_GCLOUD_BIN"),
-		homePullDefaultOff: defaults.homeRepoShared,
+		handoff:     idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
+		claudeDir:   agents.ClaudeConfigDir(),
+		checkOutput: os.Getenv("CALIN_CHECK_OUTPUT") == "1",
+		ghBin:       os.Getenv("CALIN_GH_BIN"),
+		shortResume: os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
+		gcloudBin:   os.Getenv("CALIN_GCLOUD_BIN"),
 	}, nil
 }
 
@@ -137,7 +108,7 @@ func idleHandoff(value string, dryRun bool) *handoff {
 }
 
 // parseBind reads --bind and refuses anything a remote machine could reach.
-func parseBind(bind, example string) (netip.AddrPort, error) {
+func parseBind(bind string) (netip.AddrPort, error) {
 	var addr netip.AddrPort
 	if port, ok := strings.CutPrefix(bind, "localhost:"); ok {
 		n, err := text.Uint16(port)
@@ -148,15 +119,15 @@ func parseBind(bind, example string) (netip.AddrPort, error) {
 	} else {
 		var err error
 		if addr, err = socketAddr(bind); err != nil {
-			return addr, caused{"invalid --bind " + bind + ": expected <addr:port>, for example " + example, err}
+			return addr, caused{"invalid --bind " + bind + ": expected <addr:port>, for example " + defaultBind, err}
 		}
 	}
 	if ip := addr.Addr(); ip.Is4In6() || !ip.WithZone("").IsLoopback() {
-		//lint:ignore ST1005 the Rust server's text.
+		//lint:ignore ST1005 several sentences, printed as they are.
 		return addr, fmt.Errorf("refusing to listen on %s: Calin only binds loopback addresses (for example "+
 			"%s), with or without sign-in. To reach it from another machine, put a "+
 			"reverse proxy in front of it and set CALIN_PUBLIC_URL, name its tailnet address in "+
-			"CALIN_PRIVATE_URLS, or forward the port over SSH.", addr, example)
+			"CALIN_PRIVATE_URLS, or forward the port over SSH.", addr, defaultBind)
 	}
 	return addr, nil
 }

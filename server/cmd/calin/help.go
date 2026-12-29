@@ -5,18 +5,13 @@ import (
 	"strings"
 )
 
-var goHelp = strings.NewReplacer("127.0.0.1:4680]", "127.0.0.1:4690]", "~/.calin]", "~/.calin-go]")
-
 var helpCommand = &spec{
 	name: "help", about: "Print this message or the help of the given subcommand(s)",
 }
 
 func (o option) label() string {
-	switch {
-	case o.positional:
+	if o.positional {
 		return "[" + o.value + "]"
-	case o.kind == flag:
-		return "--" + o.name
 	}
 	return "--" + o.name + " <" + o.value + ">"
 }
@@ -79,7 +74,7 @@ func (s *spec) help(path []string) string {
 	table(&out, "Commands", commands)
 	table(&out, "Arguments", arguments)
 	table(&out, "Options", options)
-	return shownDefaults(out.String())
+	return out.String()
 }
 
 func table(out *strings.Builder, title string, rows [][2]string) {

@@ -154,7 +154,7 @@ func (r *request) pairBrowser() response {
 	if err != nil {
 		return refused(err)
 	}
-	r.out.Add("Set-Cookie", a.cookies.SetBrowser(secret, r.through != nil && r.through.IsHTTPS()))
+	r.out.Add("Set-Cookie", auth.SetBrowserCookie(secret, r.through != nil && r.through.IsHTTPS()))
 	slog.Info("a browser was paired")
 	return jsonResponse(201, &proto.BrowserKey{Key: secret.Key.Reveal()})
 }
@@ -204,7 +204,7 @@ func (r *request) revokeBrowser() response {
 		return refused(err)
 	}
 	if itself {
-		r.out.Add("Set-Cookie", r.app.cookies.ClearBrowser())
+		r.out.Add("Set-Cookie", auth.ClearBrowserCookie())
 	}
 	return response{code: 204}
 }

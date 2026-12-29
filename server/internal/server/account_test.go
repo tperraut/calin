@@ -49,7 +49,7 @@ func TestSessions(t *testing.T) {
 	w = call(a, "DELETE", path, "", "Cookie", cookie)
 	status(t, w, 204)
 	equal(t, len(w.Header().Values("Set-Cookie")), 1)
-	equal(t, w.Header().Get("Set-Cookie"), a.cookies.ClearSession())
+	equal(t, w.Header().Get("Set-Cookie"), auth.ClearSessionCookie())
 	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
 }
 func token(t *testing.T, a *App, cookie string) proto.CreatedDeviceToken {
@@ -137,7 +137,7 @@ func TestRevokeDiskError(t *testing.T) {
 	status(t, out, 500)
 	requireLog(t, logs, "ERROR", "a revocation is not on disk yet", "error=")
 	requireLog(t, logs, "ERROR", "a sign-out is not on disk yet", "error=")
-	equal(t, out.Header().Get("Set-Cookie"), a.cookies.ClearSession())
+	equal(t, out.Header().Get("Set-Cookie"), auth.ClearSessionCookie())
 	status(t, call(a, "GET", "/api/v1/me", "", "Cookie", cookie), 401)
 	check(t, os.Rename(path, path+".failed"))
 	check(t, os.Rename(path+".old", path))
