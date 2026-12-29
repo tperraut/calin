@@ -609,9 +609,9 @@ function isNoWorkflow(error: unknown): boolean {
   return error instanceof HttpError && error.status === 404 && error.fromServer;
 }
 
-/** The header a confirmed action carries its token in (`calin_proto::CONFIRM_HEADER`). */
+/** The header a confirmed action carries its token in (`proto.ConfirmHeader`). */
 const CONFIRM_HEADER = "x-calin-confirm";
-/** The header this browser's pairing key travels in (`calin_proto::BROWSER_KEY_HEADER`). */
+/** The header this browser's pairing key travels in (`proto.BrowserKeyHeader`). */
 const BROWSER_KEY_HEADER = "x-calin-browser-key";
 
 type ExtraHeaders = Record<string, string>;

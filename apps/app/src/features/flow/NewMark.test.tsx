@@ -106,7 +106,7 @@ async function visit(replies: number, question?: string) {
     await settle();
     say(seq);
   }
-  // As the server does (ws.rs): the replay first, then the frame that says it is complete.
+  // As the server does (proto/ws.go): the replay first, then the frame that says it is complete.
   socket.emit(topic, { op: "subscribed", topic, head_seq: replies + 1 });
   await until(() => host.textContent?.includes(`Answer ${replies + 1}`) === true);
   await settle();

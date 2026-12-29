@@ -1,14 +1,13 @@
 # Calin: one entry point for every routine command.
-# The toolchains live in the home directory, so put them on PATH here
-# instead of relying on the caller's shell profile.
+# Put the toolchains on PATH here instead of relying on the caller's shell profile.
 SHELL := /bin/bash
 export PATH := $(HOME)/.local/share/vite-plus/bin:$(HOME)/.vite-plus/bin:$(PATH):/usr/local/go/bin
 
-# GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 SERVER := server
 PROTO := $(SERVER)/internal/proto
 SERVER_BINARY := target/go/calin
 SIGNIN_PROVIDER := target/go/signin-provider
+# GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
 
 # The web app the binary serves (docs/design/redesign).

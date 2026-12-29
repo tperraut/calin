@@ -30,7 +30,7 @@ export type Device = {
   kept?: string;
 };
 
-/** The limit the server holds a token's name to (server/internal/server/account.go). */
+/** The limit the server holds a token's name to (`validDeviceName` in server/internal/auth/store.go). */
 export const TOKEN_NAME_MAX = 80;
 
 /** Why a device token name cannot be sent, or undefined when it can. */

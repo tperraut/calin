@@ -31,8 +31,9 @@ with the same `PATH` the Makefile exports.
 ## CI
 
 `.github/workflows/ci.yml` runs `make ci` (lint and tests, no build and no browser) on every push to
-`main` and every pull request. The runner's own Go downloads the version
-`server/go.mod` names, as on a developer's machine. The gate has one definition, in the Makefile. Change a check there, not in the workflow.
+`main` and every pull request. The runner's own Go downloads the version `server/go.mod` names, as
+on a developer's machine. The gate has one definition, in the Makefile. Change a check there, not in
+the workflow.
 
 ## Merging pull requests
 
