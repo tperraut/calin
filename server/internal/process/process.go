@@ -127,6 +127,7 @@ func (p *Process) connect(cmd *exec.Cmd, pipes Pipes) (theirs []*os.File, err er
 }
 
 func (p *Process) reap() {
+	awaitExit(p.PID())
 	if p.sweep != nil {
 		p.sweep(p.PID())
 	}
