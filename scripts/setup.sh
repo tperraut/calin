@@ -3,47 +3,44 @@
 # Run it through `make setup`. Safe to run again: it skips what is already installed.
 #
 # Installs, for the current user only (no sudo):
-#   - rustup, and the Rust version pinned in rust-toolchain.toml
+#   - the Go version server/go.mod names, downloaded by the Go already installed
 #   - Vite+ (https://viteplus.dev), which brings its own Node and Bun
 #   - the web app's dependencies (`make install`)
-# Checks, and only reports: git, curl, a C compiler, a Chromium-family browser,
+# Checks, and only reports: git, curl, a C compiler (SQLite is C), Go, a Chromium-family browser,
 # and the optional CLIs Calin drives (gh, claude, codex).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Where Vite+ puts its commands: the Makefile adds the same two folders to PATH.
+# Where Vite+ puts its commands: the Makefile adds the same folders to PATH.
 VP_LINUX_BIN="$HOME/.local/share/vite-plus/bin"
 VP_PINNED_HOME="$HOME/.vite-plus"
-export PATH="$HOME/.cargo/bin:$VP_LINUX_BIN:$VP_PINNED_HOME/bin:$PATH"
+export PATH="$VP_LINUX_BIN:$VP_PINNED_HOME/bin:$PATH:/usr/local/go/bin"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '%s\n' "$*"; }
 
 missing=()
-for tool in git curl cc; do
+for tool in git curl cc go; do
   have "$tool" || missing+=("$tool")
 done
 if [ "${#missing[@]}" -gt 0 ]; then
   say "Missing: ${missing[*]}. Install them with your system's package manager, then run make setup again."
-  say "  Fedora:  sudo dnf install git curl gcc"
-  say "  Debian:  sudo apt install git curl build-essential"
-  say "  macOS:   xcode-select --install"
+  say "  Fedora:  sudo dnf install git curl gcc golang"
+  say "  Debian:  sudo apt install git curl build-essential, and Go from https://go.dev/dl"
+  say "  macOS:   xcode-select --install, and Go from https://go.dev/dl"
   exit 1
 fi
 
-if have rustup; then
-  say "ok       rustup"
-else
-  say "install  rustup"
-  curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+# Go downloads another version by itself since 1.21. The Makefile names the same one.
+GO_INSTALLED="$(GOTOOLCHAIN=local go env GOVERSION)"
+if [[ "$GO_INSTALLED" =~ go1\.([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -lt 21 ]; then
+  say "Go is too old ($GO_INSTALLED): Calin needs 1.21 or newer. Install it from https://go.dev/dl, then run make setup again."
+  exit 1
 fi
-# Install the version pinned in rust-toolchain.toml by name: this works with or without
-# a default toolchain. The Makefile names the same version for every Rust command.
-RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-export RUSTUP_TOOLCHAIN
-rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --no-self-update
-say "ok       $(cargo --version)"
+GOTOOLCHAIN="go$(sed -n 's/^go //p' server/go.mod)"
+export GOTOOLCHAIN
+say "ok       $(go version)"
 
 if have vp; then
   say "ok       Vite+"
@@ -86,4 +83,4 @@ else
 fi
 
 say ""
-say "Next: make build, then target/release/calin serve"
+say "Next: make build, then target/go/calin serve"
