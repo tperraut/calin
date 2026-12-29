@@ -49,7 +49,11 @@ func (t *Terminal) read(out chan<- []byte) {
 		select {
 		case out <- append([]byte(nil), buf[:n]...):
 		case <-t.closed:
-			return
+			// macOS ends a killed session leader only once its output is read.
+			// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_exit.c
+			if draining {
+				return
+			}
 		}
 		if draining {
 			after += n
