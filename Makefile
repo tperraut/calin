@@ -22,7 +22,7 @@ APP_DIST := $(APP)/dist/index.html
 APP_INPUTS := $(shell find $(APP)/src $(APP)/public $(CLIENT)/src -type f ! -name '*.test.*') \
   $(wildcard $(APP)/index.html $(APP)/vite.config.ts $(APP)/package.json $(APP)/bun.lock $(APP)/tsconfig*.json)
 
-.PHONY: help setup install check ci check-server check-client check-app build-app gen gen-check samples fmt build dev-server dev-app e2e load readme-shots
+.PHONY: help setup install check ci check-server check-client check-app build-app gen gen-check samples fmt build dev-server dev-app e2e e2e-deps e2e-app e2e-signin e2e-private load readme-shots
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -91,11 +91,20 @@ dev-server: ## run the server with the mock runner on 127.0.0.1:4680, its data i
 dev-app: ## run the web app's dev server on port 5174, proxying /api to the server
 	cd $(APP) && vp dev
 
-e2e: build ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser)
+e2e: e2e-app e2e-signin e2e-private ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser; make -j3 runs the three at once)
+
+e2e-deps: build
 	cd $(SERVER) && go build -o ../$(SIGNIN_PROVIDER) ./tools/signin-provider
-	cd e2e && vp install && node run.mjs ../$(SERVER_BINARY) \
-	  && node signin.mjs ../$(SERVER_BINARY) ../$(SIGNIN_PROVIDER) \
-	  && node private.mjs ../$(SERVER_BINARY)
+	cd e2e && vp install
+
+e2e-app: e2e-deps
+	cd e2e && node run.mjs ../$(SERVER_BINARY)
+
+e2e-signin: e2e-deps
+	cd e2e && node signin.mjs ../$(SERVER_BINARY) ../$(SIGNIN_PROVIDER)
+
+e2e-private: e2e-deps
+	cd e2e && node private.mjs ../$(SERVER_BINARY)
 
 BINARY ?= $(SERVER_BINARY)
 load: ## measure a server with ten mock agents (BINARY); prints JSON only, so it can go to a file
