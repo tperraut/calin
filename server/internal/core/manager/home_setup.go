@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -21,6 +22,11 @@ func (m *Manager) PreviewHome(path string) (proto.HomeSetupPlan, error) { return
 
 func (m *Manager) SetUpHome(ctx context.Context, path string) (proto.HomeSetup, error) {
 	ctx = context.WithoutCancel(ctx)
+	if filepath.IsAbs(path) {
+		if err := m.refusePath(ctx, path); err != nil {
+			return proto.HomeSetup{}, err
+		}
+	}
 	report, err := repos.Init(ctx, path, nil)
 	if err != nil {
 		return proto.HomeSetup{}, err
@@ -38,6 +44,15 @@ func (m *Manager) homeRepoPath() (string, error) {
 		return "", conflict("no home repo is set: set one up in Settings first")
 	}
 	return *path, nil
+}
+
+// writableHome is the home repo for what changes a file in it.
+func (m *Manager) writableHome(ctx context.Context) (string, error) {
+	path, err := m.homeRepoPath()
+	if err != nil {
+		return "", err
+	}
+	return path, m.refusePath(context.WithoutCancel(ctx), path)
 }
 
 func (m *Manager) HomeTerminalDir() (string, error) {
@@ -86,7 +101,7 @@ func (m *Manager) ScanFolder(ctx context.Context, path string) (proto.FolderScan
 func (m *Manager) AddRepos(ctx context.Context, request proto.AddReposRequest) (proto.AddedRepos, error) {
 	ctx = context.WithoutCancel(ctx)
 	var result proto.AddedRepos
-	home, err := m.homeRepoPath()
+	home, err := m.writableHome(ctx)
 	if err != nil {
 		return result, err
 	}
@@ -149,7 +164,7 @@ func (m *Manager) HomeStatus(ctx context.Context) (proto.HomeStatus, error) {
 
 func (m *Manager) CommitHomeRepos(ctx context.Context) (proto.HomeCommit, error) {
 	ctx = context.WithoutCancel(ctx)
-	home, err := m.homeRepoPath()
+	home, err := m.writableHome(ctx)
 	if err != nil {
 		return proto.HomeCommit{}, err
 	}

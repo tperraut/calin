@@ -105,7 +105,7 @@ func copyPullStatus(status proto.HomePull) proto.HomePull {
 }
 
 func (m *Manager) PullHomeNow(ctx context.Context) (proto.HomePull, error) {
-	home, err := m.homeRepoPath()
+	home, err := m.writableHome(ctx)
 	if err != nil {
 		return proto.HomePull{}, err
 	}
