@@ -511,19 +511,6 @@ test_refuses_what_is_not_its_own() {
   nothing_changed
 }
 
-test_trial() {
-  new_case trial
-  echo x >work/other
-  git -C work add other
-  commit 'chore: other'
-  equal 'another file' version= "$(release trial HEAD~1 2>/dev/null)"
-  echo x >work/Makefile
-  git -C work add Makefile
-  commit 'chore: build'
-  equal 'the Makefile' version=0.0.0 "$(release trial HEAD~1 2>/dev/null)"
-  ! release trial no-such-commit >/dev/null 2>&1 || fail 'must fail on an unknown commit'
-}
-
 run_one() {
   if (set -e; "$1") >"$ROOT/$1.log" 2>&1; then
     echo "ok    $1"

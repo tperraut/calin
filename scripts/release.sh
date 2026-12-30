@@ -3,14 +3,12 @@
 # macOS runs it too, with bash 3.2.
 #
 #   release.sh plan                      print version=X.Y.Z, empty when there is nothing to release
-#   release.sh trial BASE                print version=0.0.0 when HEAD changes how a release is made
 #   release.sh check BINARY VERSION      start a release binary and check what it serves
 #   release.sh publish VERSION FOLDER    publish the binaries in FOLDER, or leave everything as it was
 #   release.sh recover                   undo what a publication that was killed left behind
 set -euo pipefail
 
 ASSETS="calin-linux-amd64 calin-darwin-arm64"
-RELEASE_FILES=".github/workflows/ci.yml scripts/release.sh Makefile"
 REPOSITORY_URL="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-tperraut/calin}"
 RETRY_SECONDS="${RELEASE_RETRY_SECONDS:-3}"
 MAIN=refs/heads/main
@@ -111,14 +109,6 @@ plan() {
     say "nothing to release since v$LAST"
   fi
   echo "version=$NEXT"
-}
-
-trial() {
-  local base="$1" changed
-  # shellcheck disable=SC2086
-  changed="$(git diff --name-only "$base" HEAD -- $RELEASE_FILES)"
-  say "changed among what makes a release: ${changed:-nothing}"
-  echo "version=${changed:+0.0.0}"
 }
 
 # A section newer than the last release was left by a publication that failed.
@@ -348,7 +338,6 @@ usage() {
 
 case "${1:-} $#" in
   'plan 1') plan ;;
-  'trial 2') trial "$2" ;;
   'check 3') check "$2" "$3" ;;
   'recover 1') recover ;;
   'publish 3') publish "$2" "$3" ;;

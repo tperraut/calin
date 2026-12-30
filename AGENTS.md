@@ -40,8 +40,8 @@ On `main` the same run also releases (`docs/specs/2026-12-30-releases-and-update
 messages decide the version and are its notes: `feat`, `fix`, `perf` and `!` or a `BREAKING CHANGE:`
 footer make a release, the other types do not. `CHANGELOG.md` is written by the release: never edit
 it by hand. The logic is in `scripts/release.sh`, tested by `make check-release`; the workflow only
-calls it. A pull request that changes the workflow, that script or the Makefile builds both release
-binaries and publishes nothing.
+calls it. A pull request never builds the release binaries: a build that breaks shows on `main`, where
+it publishes nothing.
 
 ## Merging pull requests
 
