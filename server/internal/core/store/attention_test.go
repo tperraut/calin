@@ -43,7 +43,7 @@ func TestWhatIsOpenDecidesTheAttention(t *testing.T) {
 		// A wait on the user is theirs, whatever runs.
 		{proto.SessionStatusWaiting, "question", openWork{background: true}, proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "", openWork{background: true, question: true}, proto.AttentionQuestion},
-		{proto.SessionStatusDone, "", openWork{background: true}, proto.AttentionDone},
+		{proto.SessionStatusDone, "", openWork{background: true}, proto.AttentionWorking},
 	} {
 		if got := ownAttention(c.status, c.reason, c.open); got != c.want {
 			t.Errorf("%s %q %+v gives %s, want %s", c.status, c.reason, c.open, got, c.want)

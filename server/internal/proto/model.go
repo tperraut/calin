@@ -47,7 +47,7 @@ const (
 	// Queued, preparing or running.
 	AttentionWorking Attention = "working"
 
-	// The session is `done`.
+	// The session is `done`, with no work left in the background.
 	AttentionDone Attention = "done"
 
 	// Stopped by the user (`cancelled`).
