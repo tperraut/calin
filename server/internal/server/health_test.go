@@ -38,7 +38,7 @@ func TestManagedHealth(t *testing.T) {
 			w := m.call("GET", "/health", "")
 			h := read[proto.Health](t, w, 200)
 			equal(t, h.Name, "calin")
-			equal(t, h.Version, "0.0.1")
+			equal(t, h.Version, Version)
 			equal(t, h.DryRun, !tc.live)
 			equal(t, strings.Join(h.Runners, ","), tc.runners)
 			equal(t, h.PrivateNetwork == nil, true)

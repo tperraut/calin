@@ -13,7 +13,7 @@ import (
 	"calin/internal/server"
 )
 
-const version = server.Version
+var version = server.Version
 
 func main() {
 	os.Exit(calin(context.Background(), os.Args[1:], os.Stdout, os.Stderr))

@@ -22,7 +22,9 @@ import (
 	"calin/internal/proto"
 )
 
-const Version = "0.0.1"
+// Version is set by the release build (docs/specs/2026-12-30-releases-and-updates.md, section 1).
+var Version = "dev"
+
 const apiRoot = "/api/v1"
 const AuthFile = "auth.json"
 const BrowsersFile = "browsers.json"
