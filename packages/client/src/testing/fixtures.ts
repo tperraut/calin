@@ -19,6 +19,7 @@ import type { SessionRepo } from "../gen/SessionRepo";
 import type { SessionStatus } from "../gen/SessionStatus";
 import type { CatalogEntry } from "../gen/CatalogEntry";
 import type { RunnerInfo } from "../gen/RunnerInfo";
+import type { UpdateStatus } from "../gen/UpdateStatus";
 import type { WorkflowInfo } from "../gen/WorkflowInfo";
 
 // What the index fills in `Session.attention` from a session's status when nothing else is open
@@ -67,6 +68,21 @@ export const makeDetail = (session: Session, repos: SessionRepo[] = []): Session
   repos,
   links: [],
 });
+
+/** What `GET /update` answers on a released Calin that is up to date and has not checked yet. */
+export function makeUpdateStatus(patch: Partial<UpdateStatus> = {}): UpdateStatus {
+  return {
+    version: "1.0.0",
+    checks: true,
+    checked_at: null,
+    check_error: null,
+    available: null,
+    running_tasks: 0,
+    phase: null,
+    failure: null,
+    ...patch,
+  };
+}
 
 /** The pull request of the session repo `sessionRepoId`: an open one with nothing reported yet. */
 export function makePullRequest(
@@ -399,6 +415,10 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     getUsageLimits: () => Promise.resolve([]),
     // The memory read fails unless a test says so: the status bar then shows nothing of it.
     getSystemMemory: missing("getSystemMemory"),
+    // A build that never updates unless a test says so: the app then shows nothing of it.
+    getUpdate: () => Promise.resolve(makeUpdateStatus({ version: "dev", checks: false })),
+    checkForUpdate: missing("checkForUpdate"),
+    applyUpdate: missing("applyUpdate"),
     // No gcloud on this machine unless a test says so: the app then shows nothing of it.
     getGcloud: () =>
       Promise.resolve({ installed: false, account: null, signed_in: false, login: null }),
