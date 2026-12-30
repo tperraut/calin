@@ -50,6 +50,15 @@ describe("the use of the machine in the status bar", () => {
     expect(blocks[2]?.textContent).toContain("846 GB free of 929 GB");
   });
 
+  it("opens its tooltip on keyboard focus", async () => {
+    const { host } = await mountApp("/", { api: memory });
+    await until(() => item(host) !== null);
+    const shown = find(host, "footer [data-memory]");
+    expect(shown.tabIndex).toBe(0);
+    shown.focus();
+    await until(() => document.querySelector('[role="tooltip"] [data-reading]') !== null);
+  });
+
   it("leaves the disk out where its space is not known", async () => {
     const { host } = await mountApp("/", {
       api: { getSystemMemory: () => Promise.resolve({ ...use, disk_free_bytes: null }) },
