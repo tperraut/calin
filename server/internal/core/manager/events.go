@@ -305,7 +305,10 @@ func (d *driver) itemCompleted(event *proto.Event, item *proto.Item, subagent *s
 		}
 	}
 	d.m.callEnded(item, startedAt)
-	d.m.mergeEnded(d.id, item)
+	if d.m.mayMerge(item) {
+		d.agent.mergeCalls[item.ID] = true
+		d.m.mergeEnded(d.id)
+	}
 	return nil
 }
 
@@ -452,6 +455,10 @@ func (d *driver) subagentEnded(key string, ok bool) error {
 		return nil
 	}
 	delete(d.agent.subagents, key)
+	if d.agent.mergeCalls[key] {
+		delete(d.agent.mergeCalls, key)
+		d.m.mergeEnded(d.id)
+	}
 	void := d.takeRequests(func(request *openRequest) bool { return samePtr(request.agentID, &agentID) })
 	for _, request := range void {
 		if err := d.expire(request); err != nil {

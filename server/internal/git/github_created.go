@@ -222,6 +222,7 @@ func plainTitle(value string) string {
 
 type apiCall struct {
 	endpoint string
+	method   string
 	posts    bool
 	title    string
 
@@ -250,7 +251,7 @@ func readAPICall(args []string) apiCall {
 		case "--input":
 			sendsFields = true
 			at++
-		case "-H", "--header", "--jq", "-q", "--template":
+		case "-H", "--header", "--jq", "-q", "--template", "-t", "--hostname", "--cache", "-p", "--preview":
 			at++
 		default:
 			if value, has := strings.CutPrefix(word, "--method="); has {
@@ -262,10 +263,13 @@ func readAPICall(args []string) apiCall {
 			}
 		}
 	}
-	call.posts = sendsFields
+	call.method = "GET"
 	if method != nil {
-		call.posts = sameName(*method, "POST")
+		call.method = strings.ToUpper(*method)
+	} else if sendsFields {
+		call.method = "POST"
 	}
+	call.posts = call.method == "POST"
 	return call
 }
 

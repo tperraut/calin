@@ -116,6 +116,9 @@ type agentState struct {
 	// taskCalls are the `item_started` events of the finished calls that may still start a
 	// subagent, by item id.
 	taskCalls map[string]string
+	// mergeCalls are the finished calls that merge a pull request, by item id: a command left
+	// running in the background ends later, as the subagent with that key.
+	mergeCalls map[string]bool
 }
 
 // turnState is the lead's current turn.
@@ -198,7 +201,7 @@ func newDriver(m *Manager, sessionID string, self *driverHandle) *driver {
 }
 
 func newAgentState() agentState {
-	return agentState{granted: map[string]bool{}, subagents: map[string]string{}, taskCalls: map[string]string{}}
+	return agentState{granted: map[string]bool{}, subagents: map[string]string{}, taskCalls: map[string]string{}, mergeCalls: map[string]bool{}}
 }
 
 // run drives the session until there is nothing left to do, then releases all the driver holds.

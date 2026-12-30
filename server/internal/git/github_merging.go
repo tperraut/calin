@@ -24,12 +24,12 @@ func ghMerges(args []string) bool {
 	case "pr":
 		return words[1] == "merge"
 	case "api":
-		endpoint := readAPICall(words[1:]).endpoint
-		if endpoint == "graphql" {
+		call := readAPICall(words[1:])
+		if call.endpoint == "graphql" {
 			return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, "mergePullRequest") })
 		}
-		parts := strings.Split(strings.TrimLeft(endpoint, "/"), "/")
-		return len(parts) == 6 && parts[0] == "repos" && parts[3] == "pulls" && parts[5] == "merge"
+		parts := strings.Split(strings.TrimLeft(call.endpoint, "/"), "/")
+		return call.method == "PUT" && len(parts) == 6 && parts[0] == "repos" && parts[3] == "pulls" && parts[5] == "merge"
 	}
 	return false
 }

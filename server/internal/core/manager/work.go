@@ -100,6 +100,16 @@ func (m *Manager) githubViewer(ctx context.Context) *string {
 	return login
 }
 
+// githubSlot waits for one of the reads that may ask GitHub at a time; release gives it back.
+func (m *Manager) githubSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case m.githubSlots <- struct{}{}:
+		return func() { <-m.githubSlots }, nil
+	}
+}
+
 type repoResult[T any] struct {
 	value T
 	err   error
