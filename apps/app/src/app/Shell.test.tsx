@@ -57,7 +57,7 @@ describe("the desk layout", () => {
     const corner = [...top.querySelectorAll("a")];
     expect(corner[0].textContent).toBe("Calin - v9.9.9");
     expect(corner[0].getAttribute("href")).toBe("/");
-    expect(corner[0].parentElement?.className).toContain("flex-1");
+    expect(corner[0].className).toContain("flex-1");
     expect(corner.slice(1).map((button) => button.getAttribute("aria-label"))).toEqual([
       "Settings",
       "Search",
