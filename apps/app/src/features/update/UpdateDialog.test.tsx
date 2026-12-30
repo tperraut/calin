@@ -81,12 +81,12 @@ describe("the update's dialog", () => {
         },
       ),
     );
-    expect(dialog().textContent).toContain("2 tasks are running.");
+    expect(dialog().textContent).toContain("2 tasks are still running.");
     running = 1;
     await app.data.updates.refresh();
     await settle();
-    expect(dialog().textContent).toContain("1 task is running.");
-    expect(dialog().textContent).toContain("marks it failed");
+    expect(dialog().textContent).toContain("1 task is still running.");
+    expect(dialog().textContent).toContain("it can show as failed");
   });
 
   it("applies nothing on Cancel, and the version it named on Update", async () => {

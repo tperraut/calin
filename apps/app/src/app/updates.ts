@@ -58,8 +58,9 @@ export function createUpdates(
   let held: UpdateLock | undefined;
   let locks = 0;
   let asking = false;
-  // Moves on with each read that starts and each frame: only the newest news is taken.
+  // Reads and frames are numbered as they start: news older than what was taken is dropped.
   let news = 0;
+  let taken = 0;
   let pendingSince: number | undefined;
   let watching: ReturnType<typeof setInterval> | undefined;
   let limit: ReturnType<typeof setTimeout> | undefined;
@@ -150,7 +151,10 @@ export function createUpdates(
     pendingSince = Date.now();
     try {
       const next = await ask();
-      if (mine === news) take(next);
+      if (mine > taken) {
+        taken = mine;
+        take(next);
+      }
     } catch (error) {
       // The server stops at once after its last phase, whose frame may not have arrived.
       const gone = error instanceof HttpError && error.unreachable;
@@ -184,7 +188,9 @@ export function createUpdates(
     /** Starts the update the user confirmed and locks the page; rejects when it did not start. */
     async apply(version: string): Promise<void> {
       const before = locks;
+      const asked = ++news;
       await api.applyUpdate(version);
+      taken = Math.max(taken, asked);
       if (locks === before) hold("downloading", version);
       await refresh();
     },
@@ -196,14 +202,14 @@ export function createUpdates(
       const unsubscribe = socket.subscribe(TOPIC_SESSIONS, (msg) => {
         if (msg.op === "subscribed") void refresh();
         else if (msg.op === "update_changed") {
-          news += 1;
+          taken = ++news;
           pendingSince = undefined;
           take(msg.update);
         }
       });
       return () => {
         unsubscribe();
-        news += 1;
+        taken = ++news;
         pendingSince = undefined;
         close();
         release();

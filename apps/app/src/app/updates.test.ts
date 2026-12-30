@@ -78,6 +78,17 @@ describe("while an update is applied", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it("reloads although every answer takes longer than the next read waits", async () => {
+    const { frame, getUpdate, pass, reload } = await setup();
+    frame(offered({ phase: "installing" }));
+    getUpdate.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, READ_PATIENCE_MS + WATCH_MS));
+      return makeUpdateStatus({ version: "1.1.0" });
+    });
+    await pass(4 * READ_PATIENCE_MS);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it("locks a page that opens or connects again during the update", async () => {
     const { updates, answers, socket, pass } = await setup();
     answers(offered({ phase: "installing" }));
