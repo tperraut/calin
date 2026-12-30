@@ -86,7 +86,7 @@ func (d *driver) note(agentID, to string, kind proto.MessageKind, text string) (
 	if err != nil {
 		return none, err
 	}
-	if err := d.m.deliver(delivery{message: message, cause: sent.ID, text: route.handed}); err != nil {
+	if err := d.deliver(delivery{message: message, cause: sent.ID, text: route.handed}); err != nil {
 		return none, err
 	}
 	if isOver(&other.Session) {
@@ -178,8 +178,19 @@ type delivery struct {
 }
 
 // deliver posts a message to the session it is for. Nobody waits for it to arrive.
-func (m *Manager) deliver(one delivery) error {
-	return m.notify(one.message.ToSessionID, "could not deliver a message", func(d *driver) error { return d.receive(&one) })
+func (d *driver) deliver(one delivery) error {
+	m, rootID := d.m, d.rootSessionID
+	arrived := m.messages.begin(rootID)
+	return m.post(one.message.ToSessionID, command{
+		run: func(d *driver) bool {
+			defer m.background.start(func(ctx context.Context) {
+				arrived()
+				m.finishDelivered(ctx, rootID)
+			})
+			return d.goesOn(d.receive(&one), "could not deliver a message")
+		},
+		drop: arrived,
+	})
 }
 
 // receive records a message from another session, then hands it to the agent as its next input, at

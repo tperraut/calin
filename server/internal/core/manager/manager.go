@@ -43,6 +43,7 @@ type Manager struct {
 	queue        *queue
 	drivers      drivers
 	background   *background
+	messages     inFlight
 	trackers     trackers
 	autoResumes  timers
 	overloads    overloads
@@ -126,6 +127,7 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		m.Shutdown()
 		return nil, err
 	}
+	m.watchDelivered()
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
 	if config.Automations {

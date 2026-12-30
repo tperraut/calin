@@ -23,6 +23,7 @@ type sampleChange struct {
 	comments  []proto.WorkComment
 	state     proto.PullRequestState
 	head      *string
+	updatedAt int64
 	issue     proto.IssueState
 	reviewers []string
 }
@@ -51,6 +52,7 @@ func (o *sampleOverlay) onPulls(items []proto.WorkPullRequest) {
 			if change.head != nil {
 				p.HeadSHA = change.head
 			}
+			p.UpdatedAt = max(p.UpdatedAt, change.updatedAt)
 		}
 	}
 }

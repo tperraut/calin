@@ -37,6 +37,8 @@ type driver struct {
 
 	status   proto.SessionStatus
 	archived bool
+	// deliveryOwed is true while the task may be `done` once its lead rests.
+	deliveryOwed bool
 	// releaseOwed is true from the move to `done` until the idle agent is released, once whoever
 	// asked for the move has its answer.
 	releaseOwed bool
@@ -308,6 +310,9 @@ func (d *driver) afterStep() bool {
 		if !d.goesOn(d.runPending(), "could not go on after the workflow") {
 			return false
 		}
+	}
+	if d.deliveryOwed && !d.goesOn(d.finishDelivered(), "could not make the task done") {
+		return false
 	}
 	if d.releaseOwed && !d.goesOn(d.releaseAgent(), "could not release the agent of a session that is done") {
 		return false

@@ -2,9 +2,11 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 
+	"calin/internal/core/store"
 	"calin/internal/proto"
 )
 
@@ -19,6 +21,17 @@ type taskPull struct {
 
 func (p *taskPull) isMerged() bool {
 	return p.seen != nil && p.seen.State == proto.PullRequestStateMerged
+}
+
+func (p *taskPull) mayBeOpen() bool { return p.seen == nil || p.seen.State.IsOpen() }
+
+// mergedBefore is true when the pull request was merged when its task was last `done`: it is on
+// record, or nothing happened to it since.
+func (p *taskPull) mergedBefore(last *store.LastDone) bool {
+	if last == nil {
+		return false
+	}
+	return last.Merged != nil && slices.Contains(*last.Merged, p.item) || p.isMerged() && p.seen.UpdatedAt <= last.At
 }
 
 func (m *Manager) taskPulls(links *pullLinks, sessionID string) []taskPull {
@@ -38,6 +51,119 @@ func (m *Manager) taskPulls(links *pullLinks, sessionID string) []taskPull {
 		pulls = append(pulls, pull)
 	}
 	return pulls
+}
+
+// isDelivered is the rule that makes a task `done` by itself, as far as the store and GitHub know.
+func (m *Manager) isDelivered(ctx context.Context, links *pullLinks, task *proto.Session) (bool, error) {
+	if !mayBeDelivered(task) {
+		return false, nil
+	}
+	pulls := m.taskPulls(links, task.ID)
+	if slices.ContainsFunc(pulls, func(p taskPull) bool { return p.mayBeOpen() }) {
+		return false, nil
+	}
+	last, err := m.store.LastDone(ctx, task.ID)
+	if err != nil {
+		return false, err
+	}
+	if !slices.ContainsFunc(pulls, func(p taskPull) bool { return p.isMerged() && !p.mergedBefore(last) }) {
+		return false, nil
+	}
+	detail, err := m.Get(ctx, task.ID)
+	return err == nil && !slices.ContainsFunc(detail.Steps, hasWorkLeft), err
+}
+
+func mayBeDelivered(task *proto.Session) bool {
+	return task.ParentSessionID == nil && !task.Archived && task.Imported == nil &&
+		task.Status == proto.SessionStatusReview &&
+		task.Attention != nil && *task.Attention == proto.AttentionReview
+}
+
+func hasWorkLeft(step proto.TaskStep) bool {
+	return step.State != proto.StepStateDone || slices.ContainsFunc(step.Todos, func(todo proto.TaskTodo) bool {
+		switch todo := todo.(type) {
+		case *proto.TaskTodoAgent:
+			return !todo.Done
+		case *proto.TaskTodoManual:
+			return !todo.Done
+		}
+		return false
+	})
+}
+
+// watchDelivered looks at a task each time it or its team changes, and at every task when a repo's
+// pull requests do. The task's driver has the last word.
+func (m *Manager) watchDelivered() {
+	m.background.start(func(ctx context.Context) {
+		for {
+			_, live, err := m.store.SubscribeSessions(ctx)
+			if err != nil {
+				return
+			}
+			m.finishDelivered(ctx, "")
+			err = m.followDelivered(ctx, live)
+			live.Close()
+			if _, lagged := errors.AsType[*store.LaggedError](err); !lagged {
+				return
+			}
+		}
+	})
+}
+
+func (m *Manager) followDelivered(ctx context.Context, live *store.Live[store.Feed]) error {
+	for {
+		changed, err := live.Next(ctx)
+		if err != nil {
+			return err
+		}
+		if changed.Session == nil {
+			m.finishDelivered(ctx, "")
+		} else if mayBeDelivered(changed.Session) {
+			m.finishDelivered(ctx, changed.Session.ID)
+		}
+	}
+}
+
+// finishDelivered asks the driver of that task, or of every task when it is empty, to make it `done`
+// if its work was merged.
+func (m *Manager) finishDelivered(ctx context.Context, taskID string) {
+	links, err := m.readPullLinks(ctx)
+	if err != nil {
+		slog.Warn("could not look for tasks whose work was merged", "err", err)
+		return
+	}
+	for _, task := range links.sessions {
+		if taskID != "" && task.ID != taskID {
+			continue
+		}
+		delivered, err := m.isDelivered(ctx, links, &task)
+		if err != nil {
+			slog.Warn("could not tell whether the task's work was merged", "session", task.ID, "err", err)
+		}
+		if delivered {
+			_ = m.notify(task.ID, "could not make the task done", (*driver).finishDelivered)
+		}
+	}
+}
+
+func (d *driver) finishDelivered() error {
+	d.deliveryOwed = d.status == proto.SessionStatusReview && !d.isIdle()
+	// A message that arrives has the task looked at again.
+	if d.status != proto.SessionStatusReview || d.deliveryOwed || d.m.messages.any(d.id) {
+		return nil
+	}
+	links, err := d.m.readPullLinks(d.ctx)
+	if err != nil {
+		return err
+	}
+	task := links.session(d.id)
+	if task == nil {
+		return nil
+	}
+	if delivered, err := d.m.isDelivered(d.ctx, links, task); err != nil || !delivered {
+		return err
+	}
+	return d.becomeDone(false)
 }
 
 // becomeDone moves the session to `done`, and owes the release of its agent if that one is idle. For

@@ -61,6 +61,9 @@ func (d *driver) keepReport(summary string) error {
 // settle moves the session to a status no agent works in, and tells the agent that dispatched it when
 // it owes that a report.
 func (d *driver) settle(status proto.SessionStatus, reason *string, owesReport bool, end ending) error {
+	if owesReport {
+		defer d.m.messages.begin(d.rootSessionID)()
+	}
 	if err := d.setStatus(status, reason); err != nil || !owesReport {
 		return err
 	}
@@ -112,7 +115,7 @@ func (d *driver) sendReport(end ending) error {
 	if err != nil {
 		return err
 	}
-	if err := d.m.deliver(delivery{message: message, cause: sent.ID, text: text, ended: &ended}); err != nil {
+	if err := d.deliver(delivery{message: message, cause: sent.ID, text: text, ended: &ended}); err != nil {
 		slog.Warn("could not hand a report over", "session", d.id, "err", err)
 	}
 	return nil
