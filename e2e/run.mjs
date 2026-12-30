@@ -2111,6 +2111,21 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const mergedPull = page.getByRole("complementary", { name: "Task details" }).locator(`[data-pull="${previewPull.number}"] a[href*="pull="]`);
   await mergedPull.getByText("Merged", { exact: true }).waitFor({ timeout: 15000 });
   check("the task's Info panel agrees with the merged preview", !(await mergedPull.innerText()).includes("Open"), await mergedPull.innerText());
+  // Its only pull request merged: the task is done by itself, and still takes a message.
+  check("merging a task's last pull request makes the task done", (await settled(previewId, "done")) === "done");
+  const doneGroup = page.getByRole("region", { name: "Current tasks" }).getByRole("group", { name: "Done" });
+  await doneGroup.getByRole("link", { name: "Review from the preview" }).waitFor({ timeout: 15000 });
+  await page.goto(`${base}/tasks/${previewId}?agent=${(await api("GET", `/sessions/${previewId}`)).body.agents[0].id}`);
+  const doneBox = page.getByRole("combobox", { name: /^Message / });
+  await doneBox.waitFor({ timeout: 15000 });
+  check("a done task is in the Done group, its message box is open and it has no Stop task", (await doneBox.isEnabled()) && (await page.getByRole("button", { name: "Stop task" }).count()) === 0);
+  await prView.shot("task-done");
+  await doneBox.fill("One more thing on the greeting");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await prView.bodyHas("One more thing on the greeting", 15000);
+  check("a message to a done task starts its agent again, and the task then stays to review", (await settled(previewId, "review")) === "review");
+  await page.waitForTimeout(1000);
+  check("without a new pull request it is not done again", (await api("GET", `/sessions/${previewId}`)).body.session.status === "review");
   check("the pull requests console is clean", prView.errors.length === 0, JSON.stringify(prView.errors).slice(0, 300));
 
   // ---- Current tasks: pin, archive, unarchive; the archived page.
