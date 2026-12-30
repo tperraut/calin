@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,11 +43,6 @@ func (s *cleanupTask) merge() {
 	runGit(s.t, s.clone, "push", "-q", "origin", "main")
 }
 
-func (s *cleanupTask) recordPull(state proto.PullRequestState) {
-	s.t.Helper()
-	s.append(s.id, &proto.EventPullRequestOpened{PullRequest: proto.PullRequest{SessionRepoID: s.repo.ID, Number: 7, URL: "https://github.com/o/api/pull/7", Title: "fix", State: state, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone}})
-}
-
 func cleanupTargets(plan proto.CleanupPlan) []proto.CleanupTarget {
 	var targets []proto.CleanupTarget
 	for _, i := range plan.Items {
@@ -57,7 +51,7 @@ func cleanupTargets(plan proto.CleanupPlan) []proto.CleanupTarget {
 	return targets
 }
 
-func (s *cleanupTask) pulls(_ context.Context, id string) ([]proto.WorkPullRequest, bool) {
+func (s *cleanupTask) pulls(id string) ([]proto.WorkPullRequest, bool) {
 	return s.listed, id == s.repo.RepoID
 }
 
@@ -234,7 +228,6 @@ func (s *cleanupTask) pushedFix() string {
 
 func (s *cleanupTask) mergedPull() string {
 	head := s.pushedFix()
-	s.recordPull(proto.PullRequestStateMerged)
 	s.listed = []proto.WorkPullRequest{{Number: 7, State: proto.PullRequestStateMerged, Branch: s.repo.Branch, Base: new("main"), HeadSHA: &head}}
 	s.archiveTask()
 	return head
@@ -292,9 +285,8 @@ func TestCleanupMergeRequiresHeadMergedBaseAndNoOpenPull(t *testing.T) {
 	equal(t, *s.plan().Items[0].BranchKept, unknown)
 	fresh := cleanupFixture(t)
 	fresh.pushedFix()
-	fresh.recordPull(proto.PullRequestStateMerged)
 	fresh.archiveTask()
-	equal(t, *fresh.plan().Items[0].BranchKept, unknown)
+	equal(t, *fresh.plan().Items[0].BranchKept, "not merged: its commits are not in main")
 	fresh.merge()
 	item := fresh.plan().Items[0]
 	equal(t, item.Merged, &proto.CleanupMergedTarget{Target: "main"})
@@ -415,7 +407,7 @@ func (s *cleanupTask) reclaim(plan proto.CleanupPlan) {
 func TestCleanupClosedPullKeepsBranch(t *testing.T) {
 	s := cleanupFixture(t)
 	s.pushedFix()
-	s.recordPull(proto.PullRequestStateClosed)
+	s.listed = []proto.WorkPullRequest{{Number: 7, State: proto.PullRequestStateClosed, Branch: s.repo.Branch, Base: new("main")}}
 	plan := s.plan()
 	equal(t, plan.AllMerged, false)
 	equal(t, *plan.Items[0].BranchKept, "not merged: pull request #7 was closed without merging")
@@ -526,10 +518,9 @@ func TestCleanupIncludesMergedChild(t *testing.T) {
 	f.root.endTurn()
 	f.root.message()
 	f.root.endLastTurn()
-	f.append(f.root.id, &proto.EventPullRequestOpened{PullRequest: proto.PullRequest{SessionRepoID: root.ID, Number: 9, URL: "https://github.com/o/api/pull/9", Title: "root", State: proto.PullRequestStateMerged, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone}})
 	tip := runGit(t, root.Path, "rev-parse", "HEAD")
 	listed := []proto.WorkPullRequest{{Number: 9, State: proto.PullRequestStateMerged, Branch: root.Branch, Base: new("main"), HeadSHA: &tip}}
-	pulls := func(context.Context, string) ([]proto.WorkPullRequest, bool) { return listed, true }
+	pulls := func(string) ([]proto.WorkPullRequest, bool) { return listed, true }
 	batch, err := f.m.gather(f.ctx, &proto.CleanupScopeTask{SessionID: child.id}, pulls)
 	check(t, err)
 	plan := batch.plan()

@@ -143,18 +143,14 @@ type Session struct {
 	// has it in full. Absent in session files written before it existed.
 	AttachedRepos []SessionRepoSummary `json:"attached_repos" wire:"default"` // `repos` in session.json is the creation request's
 
-	// The pull requests the session opened, in short, as last recorded:
-	// what a list of sessions shows. Filled in from the index.
-	PullRequests []PullRequestBrief `json:"pull_requests" wire:"default"`
-
 	// The issues the session is linked to by hand (GitHub work spec,
 	// section 1), oldest first; the one it started from is `issue`. Filled
 	// in from the index.
 	LinkedIssues []LinkedIssue `json:"linked_issues" wire:"default"`
 
-	// The pull requests the session is linked to and did not open: by hand,
-	// by branch, or for an impact report (GitHub work spec, section 4),
-	// oldest first. Their state is not stored. Filled in from the index.
+	// The pull requests the session is linked to: opened by one of its agents,
+	// by hand, by branch, or for an impact report (GitHub work spec, section
+	// 4), oldest first. Their state is not stored. Filled in from the index.
 	LinkedPullRequests []WorkRef `json:"linked_pull_requests" wire:"default"`
 	ParentSessionID    *string   `json:"parent_session_id"`
 

@@ -38,8 +38,6 @@ type driver struct {
 	status proto.SessionStatus
 	title  string
 	prompt string
-	// issue is what the session was started from: its pull requests close it.
-	issue *proto.IssueRef
 	// rootSessionID is the root of the session's tree: the session itself unless it is a child.
 	rootSessionID string
 	// advisor is true when the lead may use its advisor at its next start: the task's option, and
@@ -53,8 +51,6 @@ type driver struct {
 	headSeq        uint64
 	// repos are those attached so far, in order.
 	repos []proto.SessionRepo
-	// pullRequests are the session's on record, at most one per repo.
-	pullRequests []proto.PullRequest
 
 	runner       agents.Runner
 	lead         *lead
@@ -353,14 +349,13 @@ func (d *driver) load() error {
 	d.setup = *setup
 	d.setup.Model, d.setup.Effort = session.SelectedModel, session.Effort
 	d.status = session.Status
-	d.title, d.prompt, d.issue = session.Title, session.Prompt, session.Issue
+	d.title, d.prompt = session.Title, session.Prompt
 	d.rootSessionID = session.RootSessionID
 	d.advisor = session.ParentSessionID == nil && session.Advisor != nil && *session.Advisor
 	d.runnerID = session.Runner
 	d.permissionMode = session.PermissionMode
 	d.headSeq = session.HeadSeq
 	d.repos = detail.Repos
-	d.pullRequests = detail.PullRequests
 	d.lead = leadOf(detail.Agents)
 	// A question outlives the driver that recorded it: the agent may have exited while the user was
 	// still thinking.

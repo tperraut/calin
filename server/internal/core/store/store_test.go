@@ -330,67 +330,6 @@ func TestAgentSessionsReposAndPermissionsAreProjected(t *testing.T) {
 	}
 }
 
-func TestPullRequestsAreProjectedPerRepoAndSurviveAReindex(t *testing.T) {
-	s := open(t, t.TempDir())
-	id, other := create(s, "ship").ID, create(s, "other").ID
-	api, web, docs := sessionRepo(id, "api", true), sessionRepo(id, "web", false), sessionRepo(id, "docs", false)
-	elsewhere := sessionRepo(other, "api", true)
-	for _, repo := range []proto.SessionRepo{api, web, docs} {
-		add(s, id, "", attached(repo))
-	}
-	add(s, other, "", attached(elsewhere))
-	if pulls := detailOf(s, id).PullRequests; len(pulls) != 0 {
-		t.Fatalf("%v", pulls)
-	}
-
-	pull := func(repo proto.SessionRepo, number uint32, state proto.PullRequestState) proto.PullRequest {
-		return proto.PullRequest{
-			SessionRepoID: repo.ID, Number: number, URL: fmt.Sprintf("https://example.invalid/x/pull/%d", number),
-			Title: "Add the thing", State: state, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone,
-			UpdatedAt: 1000 + int64(number),
-		}
-	}
-	opened := func(session string, pull proto.PullRequest) {
-		add(s, session, "", &proto.EventPullRequestOpened{PullRequest: pull})
-	}
-	updated := func(pull proto.PullRequest) { add(s, id, "", &proto.EventPullRequestUpdated{PullRequest: pull}) }
-	// Opened in another order than the repos were attached in.
-	opened(id, pull(docs, 7, proto.PullRequestStateDraft))
-	opened(id, pull(api, 3, proto.PullRequestStateDraft))
-	opened(other, pull(elsewhere, 5, proto.PullRequestStateOpen))
-	// An update replaces the whole value; so does a newer pull request for the same repo.
-	approved := pull(api, 3, proto.PullRequestStateOpen)
-	approved.Checks, approved.Review = proto.CheckStatePassing, proto.ReviewStateApproved
-	approved.Title, approved.UpdatedAt = "Renamed on GitHub", 9000
-	updated(approved)
-	opened(id, pull(docs, 8, proto.PullRequestStateOpen))
-	// An update for a repo that has none on record yet still counts.
-	updated(pull(web, 4, proto.PullRequestStateMerged))
-
-	before := detailOf(s, id)
-	same(t, before.PullRequests, []proto.PullRequest{
-		approved, pull(web, 4, proto.PullRequestStateMerged), pull(docs, 8, proto.PullRequestStateOpen),
-	})
-	same(t, detailOf(s, other).PullRequests, []proto.PullRequest{pull(elsewhere, 5, proto.PullRequestStateOpen)})
-
-	// Numbers are counted per repo across sessions, among URLs that match.
-	reopened := rebuilt(t, s)
-	same(t, detailOf(reopened, id), before)
-	for _, c := range []struct {
-		repo, prefix string
-		want         uint32
-	}{
-		{"repo-api", "https://example.invalid/", 5},
-		{"repo-docs", "https://example.invalid/", 8},
-		{"repo-api", "https://github.com/", 0},
-		{"repo-none", "https://example.invalid/", 0},
-	} {
-		if got := must(reopened.LastPullRequestNumber(ctx, c.repo, c.prefix)); got != c.want {
-			t.Errorf("the last number of %s under %s is %d, want %d", c.repo, c.prefix, got, c.want)
-		}
-	}
-}
-
 func TestWhatASessionWasCreatedWithSurvivesAReindex(t *testing.T) {
 	s := open(t, t.TempDir())
 	asked := newSession("configured")

@@ -28,24 +28,6 @@ func (m *Manager) SessionPullRequests(ctx context.Context, id string) ([]proto.W
 	}
 	var cards []proto.WorkPullRequest
 	for _, s := range tree {
-		detail := root
-		if s.ID != id {
-			detail, err = m.Get(ctx, s.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-		for _, p := range detail.PullRequests {
-			for _, repo := range detail.Repos {
-				if repo.ID == p.SessionRepoID {
-					entry := recordedEntry(repo.RepoID, p, listed(repo.RepoID))
-					addCard(&cards, entry, linkedSession(&s, proto.LinkOriginOpened))
-					break
-				}
-			}
-		}
-	}
-	for _, s := range tree {
 		links, err := m.Links(ctx, store.LinkFilter{SessionID: &s.ID, Kind: new(proto.WorkKindPullRequest)})
 		if err != nil {
 			return nil, err
@@ -86,24 +68,6 @@ func listedEntry(id string, p proto.WorkPullRequest) proto.WorkPullRequest {
 		}
 	}
 	return p
-}
-
-func recordedEntry(id string, p proto.PullRequest, listed []proto.WorkPullRequest) proto.WorkPullRequest {
-	var entry proto.WorkPullRequest
-	for _, seen := range listed {
-		if seen.Number != p.Number || seen.URL != p.URL {
-			continue
-		}
-		if supersedes(seen, p.State, p.UpdatedAt) {
-			return listedEntry(id, seen)
-		}
-		entry = seen
-		entry.Unread = nil
-		break
-	}
-	entry.Title, entry.State, entry.URL, entry.Number = p.Title, p.State, p.URL, p.Number
-	entry.Checks, entry.Review, entry.UpdatedAt = p.Checks, p.Review, p.UpdatedAt
-	return listedEntry(id, entry)
 }
 
 func linkedEntry(link proto.WorkLink, listed []proto.WorkPullRequest) proto.WorkPullRequest {

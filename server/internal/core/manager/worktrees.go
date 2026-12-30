@@ -113,19 +113,12 @@ func (m *Manager) worktreeSize(path string) *uint64 {
 	return known.Bytes
 }
 
-// pullRequestsOf are the pull requests of one repo of a session, from the links projection
-// (github-work spec, section 1): those it opened, then those only linked, each once, their state
-// from seen (the watcher's last read).
+// pullRequestsOf are the pull requests one repo of a session is linked to (github-work spec,
+// section 1), their state from seen (the watcher's last read).
 func pullRequestsOf(detail *proto.SessionDetail, repo *proto.SessionRepo, seen []proto.WorkPullRequest) []proto.PullRequest {
 	found := []proto.PullRequest{}
-	for _, pull := range detail.PullRequests {
-		if pull.SessionRepoID == repo.ID {
-			found = append(found, refreshed(pull, seen))
-		}
-	}
 	for _, link := range detail.Links {
-		if link.Kind != proto.WorkKindPullRequest || link.RepoID != repo.RepoID ||
-			slices.ContainsFunc(found, func(pull proto.PullRequest) bool { return pull.Number == link.Number }) {
+		if link.Kind != proto.WorkKindPullRequest || link.RepoID != repo.RepoID {
 			continue
 		}
 		found = append(found, linkedPullRequest(&link, repo.ID, seen))
@@ -133,9 +126,8 @@ func pullRequestsOf(detail *proto.SessionDetail, repo *proto.SessionRepo, seen [
 	return found
 }
 
-// linkedPullRequest is a pull request linked to a session that the session did not open: its state
-// as GitHub last told the watcher, or open with nothing known (so the worktree is never taken as
-// safe to delete on a guess).
+// linkedPullRequest is a pull request linked to a session: its state as GitHub last told the
+// watcher, or open with nothing known (so the worktree is never taken as safe to delete on a guess).
 func linkedPullRequest(link *proto.WorkLink, sessionRepoID string, seen []proto.WorkPullRequest) proto.PullRequest {
 	pull := proto.PullRequest{
 		SessionRepoID: sessionRepoID,

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"calin/internal/core"
+	"calin/internal/git"
 	"calin/internal/proto"
 )
 
@@ -104,7 +105,8 @@ func TestProjectAutoMove(t *testing.T) {
 	gh := newWorkGH(t)
 	f := gh.start().gitHubTree()
 	gh.set("items.json", `{"items":[{"id":"I","content":{"type":"PullRequest","repository":"ACME/api","number":1}}]}`)
-	f.recordPull(f.root.id, 1, proto.PullRequestStateOpen)
+	f.linkOpened(f.root.id, 1)
+	f.m.board.repo(f.m.ListRepos()[0].ID).storeList(git.AllPullRequests, []proto.WorkPullRequest{listedPull(1, proto.PullRequestStateOpen)}, nil)
 	setting := proto.Settings{GithubProject: new("acme/1")}
 	f.configure(setting)
 	f.m.projectAutoMove(f.ctx)

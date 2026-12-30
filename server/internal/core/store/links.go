@@ -31,23 +31,6 @@ func linkedItem(link *proto.WorkLink) proto.WorkRef {
 	return proto.WorkRef{RepoID: link.RepoID, Kind: link.Kind, Number: link.Number}
 }
 
-func indexOpened(db *database, event *proto.Event, pull *proto.PullRequest) error {
-	var repoID string
-	var branch *string
-	found, err := db.queryOne("SELECT repo_id, branch FROM session_repos WHERE id = ?1", func(r *row) {
-		repoID, branch = r.text(0), r.optionalText(1)
-	}, text(pull.SessionRepoID))
-	if err != nil || !found {
-		return err
-	}
-	return db.exec(`INSERT INTO work_links (session_id, repo_id, kind, number, url, title, origin, branch, 
-         linked_at, seq) VALUES (?1, ?2, 'pull_request', ?3, ?4, ?5, 'opened', ?6, ?7, ?8) 
-         ON CONFLICT (session_id, repo_id, kind, number) DO UPDATE SET url = excluded.url, 
-         title = excluded.title, origin = 'opened', branch = excluded.branch`,
-		text(event.SessionID), text(repoID), integer(pull.Number), text(pull.URL), text(pull.Title),
-		optionalText(branch), integer(event.TS), integer(event.Seq))
-}
-
 func indexLinked(db *database, event *proto.Event, link *proto.WorkLink) error {
 	return db.exec(`INSERT INTO work_links (session_id, repo_id, kind, number, url, title, origin, branch, 
          linked_at, seq) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) 
@@ -158,22 +141,6 @@ func startedFrom(db *database, sessionID *string) ([]proto.WorkLink, error) {
 		}
 	}
 	return links, nil
-}
-
-// RecordedPullRequest is a pull request a session of this machine recorded.
-type RecordedPullRequest struct {
-	SessionID   string
-	PullRequest proto.PullRequest
-	Branch      *string
-}
-
-func recordedPullRequests(db *database, repoID string) ([]RecordedPullRequest, error) {
-	return queryAll(db, `SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, 
-         p.review, p.updated_at, r.branch FROM pull_requests p 
-         JOIN session_repos r ON r.id = p.session_repo_id WHERE r.repo_id = ?1 
-         ORDER BY p.updated_at DESC, p.number DESC`, func(r *row) RecordedPullRequest {
-		return RecordedPullRequest{r.text(0), pullRequestAt(r, 1), r.optionalText(9)}
-	}, text(repoID))
 }
 
 func sessionsOnBranch(db *database, repoID, branch string) ([]string, error) {

@@ -158,10 +158,12 @@ describe("countTasks", () => {
 });
 
 describe("pullRequestCount", () => {
-  it("counts the pull requests a task opened and the ones linked to it", () => {
+  it("counts the pull requests linked to a task", () => {
     const session = makeSession("s1", 1000, {
-      pull_requests: [{ number: 1, state: "open", checks: "none", review: "none" }],
-      linked_pull_requests: [{ repo_id: "api", kind: "pull_request", number: 2 }],
+      linked_pull_requests: [
+        { repo_id: "api", kind: "pull_request", number: 1 },
+        { repo_id: "api", kind: "pull_request", number: 2 },
+      ],
     });
     expect(pullRequestCount(session)).toBe(2);
   });
@@ -185,14 +187,11 @@ describe("repoLines", () => {
     expect(api.pulls).toEqual([{ number: 7, state: "closed", checks: "passing" }, { number: 8 }]);
   });
 
-  it("lists the attached repos in order, each with its pull requests and linked ones", () => {
+  it("lists the attached repos in order, each with the pull requests linked to it", () => {
     const session = makeSession("s1", 1000, {
       attached_repos: [
         { id: "r1", repo_id: "api", name: "api", mode: "write", primary: true },
         { id: "r2", repo_id: "web", name: "web", mode: "write", primary: false },
-      ],
-      pull_requests: [
-        { repo_id: "api", number: 412, state: "draft", checks: "passing", review: "none" },
       ],
       linked_pull_requests: [
         { repo_id: "api", kind: "pull_request", number: 409 },
@@ -203,20 +202,16 @@ describe("repoLines", () => {
       {
         repoId: "api",
         name: "api",
-        pulls: [{ number: 409 }, { number: 412, state: "draft", checks: "passing" }],
+        pulls: [{ number: 409 }, { number: 412 }],
       },
       { repoId: "web", name: "web", pulls: [] },
     ]);
   });
 
-  it("adds a repo that only a pull request names, and says when the repo is unknown", () => {
+  it("adds a repo that only a pull request names", () => {
     const session = makeSession("s1", 1000, {
-      pull_requests: [{ number: 3, state: "open", checks: "none", review: "none" }],
       linked_pull_requests: [{ repo_id: "infra", kind: "pull_request", number: 31 }],
     });
-    expect(repoLines(session, name).map((line) => line.name)).toEqual([
-      "Repo unknown",
-      "name of infra",
-    ]);
+    expect(repoLines(session, name).map((line) => line.name)).toEqual(["name of infra"]);
   });
 });

@@ -16,11 +16,13 @@ const task = () =>
       { id: "r1", repo_id: "api", name: "api", mode: "write", primary: true },
       { id: "r2", repo_id: "web", name: "web", mode: "write", primary: false },
     ],
-    pull_requests: [
-      { repo_id: "api", number: 412, state: "draft", checks: "passing", review: "none" },
+    linked_pull_requests: [
+      { repo_id: "api", kind: "pull_request", number: 409 },
+      { repo_id: "api", kind: "pull_request", number: 412 },
     ],
-    linked_pull_requests: [{ repo_id: "api", kind: "pull_request", number: 409 }],
   });
+
+const draft = makeWorkPull("api", 412, { state: "draft" });
 
 const rowOf = (host: HTMLElement) =>
   find(host, 'section[aria-label="Current tasks"] a[href="/tasks/run"]')
@@ -38,7 +40,7 @@ describe("a task's card on a desk", () => {
     let linked = makeWorkPull("api", 409);
     const { host, socket } = await mountApp("/", {
       sessions: [task()],
-      api: { sessionPullRequests: async () => [linked] },
+      api: { sessionPullRequests: async () => [linked, draft] },
     });
     enter(rowOf(host));
     vi.advanceTimersByTime(CARD_OPEN_MS);
@@ -55,11 +57,15 @@ describe("a task's card on a desk", () => {
 
   it("opens to the right of the row after a rest, with its repos and pull requests", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { host } = await mountApp("/", { sessions: [task()] });
+    const { host } = await mountApp("/", {
+      sessions: [task()],
+      api: { sessionPullRequests: async () => [draft] },
+    });
     enter(rowOf(host));
     expect(card()).toBeNull();
     vi.advanceTimersByTime(CARD_OPEN_MS);
     flush();
+    await settle();
     const shown = card() as HTMLElement;
     expect(shown.textContent).toContain("Export invoices as PDF");
     expect(shown.textContent).toContain("Needs you: an agent asks your permission.");

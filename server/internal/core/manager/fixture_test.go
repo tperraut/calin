@@ -569,7 +569,6 @@ func label(event *proto.Event) string {
 		*proto.EventContextUsage, *proto.EventIdleReturn, *proto.EventIgnored,
 		*proto.EventInputHanded, *proto.EventInputWithdrawn, *proto.EventItemCompleted,
 		*proto.EventItemDelta, *proto.EventItemStarted, *proto.EventLimits, *proto.EventPlanUpdated,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated,
 		*proto.EventRepoCommandsProposed, *proto.EventToolOutputMeasured, *proto.EventUsage,
 		*proto.EventWorkLinked, *proto.EventWorkUnlinked, *proto.EventWorkflowStarted,
 		*proto.EventWorktreeRemoved, *proto.EventWorktreeRestored:

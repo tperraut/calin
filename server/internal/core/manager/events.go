@@ -109,10 +109,6 @@ func (d *driver) append(draft store.EventDraft) (*proto.Event, error) {
 		}
 	case *proto.EventRepoAttached:
 		d.repoAttached(body.Repo)
-	case *proto.EventPullRequestOpened:
-		d.pullRequestRecorded(body.PullRequest)
-	case *proto.EventPullRequestUpdated:
-		d.pullRequestRecorded(body.PullRequest)
 	case *proto.EventAdvisorChanged, *proto.EventAgentSpawned, *proto.EventAttachmentsDeleted,
 		*proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged, *proto.EventBranchDeleted,
 		*proto.EventBuildFoldersFreed, *proto.EventCompaction, *proto.EventContextUsage,
@@ -259,8 +255,7 @@ func (d *driver) agentEvent(body proto.EventBody, subagent *string) error {
 		*proto.EventInputHanded, *proto.EventInputQueued, *proto.EventInputWithdrawn,
 		*proto.EventItemDelta, *proto.EventLimits, *proto.EventMessageReceived,
 		*proto.EventMessageSent, *proto.EventModelChanged, *proto.EventPermissionRequested,
-		*proto.EventPermissionResolved, *proto.EventPlanUpdated, *proto.EventPullRequestOpened,
-		*proto.EventPullRequestUpdated, *proto.EventQuestionAnswered, *proto.EventQuestionAsked,
+		*proto.EventPermissionResolved, *proto.EventPlanUpdated, *proto.EventQuestionAnswered, *proto.EventQuestionAsked,
 		*proto.EventRepoAttached, *proto.EventRepoCommandsProposed, *proto.EventSessionArchived,
 		*proto.EventSessionPinned, *proto.EventSessionRenamed, *proto.EventSessionStatus,
 		*proto.EventStepsSet, *proto.EventTodoChanged, *proto.EventToolOutputMeasured,

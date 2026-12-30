@@ -78,7 +78,7 @@ func conversationKeys(event *proto.Event) (key string, tool *string) {
 		*proto.EventAgentSession, *proto.EventPlanUpdated, *proto.EventUsage,
 		*proto.EventContextUsage, *proto.EventCompaction, *proto.EventIdleReturn,
 		*proto.EventToolOutputMeasured, *proto.EventRepoAttached, *proto.EventFileChanged,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventWorkLinked,
+		*proto.EventWorkLinked,
 		*proto.EventWorkUnlinked, *proto.EventWorkflowStarted, *proto.EventWorkflowNode,
 		*proto.EventWorkflowFinished, *proto.EventLimits, *proto.EventSessionArchived,
 		*proto.EventSessionPinned, *proto.EventSessionRenamed, *proto.EventStepsSet,

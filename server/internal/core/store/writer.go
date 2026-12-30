@@ -200,8 +200,7 @@ func shownInLists(body proto.EventBody) bool {
 		*proto.EventItemCompleted, *proto.EventPlanUpdated, *proto.EventUsage,
 		*proto.EventContextUsage, *proto.EventCompaction, *proto.EventIdleReturn,
 		*proto.EventToolOutputMeasured, *proto.EventPermissionRequested,
-		*proto.EventPermissionResolved, *proto.EventFileChanged, *proto.EventPullRequestOpened,
-		*proto.EventPullRequestUpdated, *proto.EventMessageSent, *proto.EventMessageReceived,
+		*proto.EventPermissionResolved, *proto.EventFileChanged, *proto.EventMessageSent, *proto.EventMessageReceived,
 		*proto.EventQuestionAsked, *proto.EventQuestionAnswered, *proto.EventWorkflowStarted,
 		*proto.EventWorkflowNode, *proto.EventWorkflowFinished, *proto.EventLimits,
 		*proto.EventEffortChanged, *proto.EventAutoResumeChanged, *proto.EventAdvisorChanged,
@@ -311,9 +310,6 @@ func readDetail(db *database, sessionID string) (*proto.SessionDetail, error) {
 		return nil, err
 	}
 	if detail.Repos, err = sessionRepos(db, sessionID); err != nil {
-		return nil, err
-	}
-	if detail.PullRequests, err = pullRequests(db, sessionID); err != nil {
 		return nil, err
 	}
 	if detail.Links, err = readLinks(db, LinkFilter{SessionID: &sessionID}); err != nil {

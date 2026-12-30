@@ -17,8 +17,8 @@ func (f *fixture) cards(id string) []proto.WorkPullRequest {
 func TestDescendantPulls(t *testing.T) {
 	f := newFixture(t).gitHubTree()
 	child := f.dispatch("Child")
-	f.recordPull(f.root.id, 1, proto.PullRequestStateOpen)
-	f.recordPull(child.id, 2, proto.PullRequestStateOpen)
+	f.linkOpened(f.root.id, 1)
+	f.linkOpened(child.id, 2)
 	root := f.cards(f.root.id)
 	equal(t, len(root), 2)
 	for i, id := range []string{f.root.id, child.id} {
@@ -29,25 +29,6 @@ func TestDescendantPulls(t *testing.T) {
 	equal(t, f.cards(child.id), root[1:])
 	_, err := f.m.SessionPullRequests(f.ctx, "nobody")
 	refused(t, err, core.NotFound, "")
-}
-
-func TestCardMerges(t *testing.T) {
-	p := listedPull(12, proto.PullRequestStateMerged)
-	p.UpdatedAt, p.Author, p.Additions, p.Deletions, p.Checks = 6, new("octocat"), new(uint32(40)), new(uint32(7)), proto.CheckStatePassing
-	known := proto.PullRequest{URL: p.URL, Title: "known", Number: 12, State: proto.PullRequestStateOpen, UpdatedAt: 5}
-	bare := recordedEntry("api", known, nil)
-	equal(t, *bare.Repository, "acme/api")
-	equal(t, bare.Additions == nil, true)
-	got := recordedEntry("api", known, []proto.WorkPullRequest{p})
-	p.RepoID = "api"
-	equal(t, got, p)
-	known.State = proto.PullRequestStateMerged
-	p.State = proto.PullRequestStateOpen
-	got = recordedEntry("api", known, []proto.WorkPullRequest{p})
-	equal(t, got.State, proto.PullRequestStateMerged)
-	equal(t, *got.Additions, uint32(40))
-	p.URL += "2"
-	equal(t, recordedEntry("api", known, []proto.WorkPullRequest{p}), recordedEntry("api", known, nil))
 }
 
 func TestCardSessions(t *testing.T) {

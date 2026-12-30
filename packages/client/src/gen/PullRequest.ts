@@ -4,7 +4,7 @@ import type { PullRequestState } from "./PullRequestState";
 import type { ReviewState } from "./ReviewState";
 
 /**
- * The pull request of one repo of a session. A session has at most one per repo.
+ * A pull request linked to a session, under the session repo it belongs to.
  */
 export type PullRequest = { session_repo_id: string, number: number, url: string, title: string, state: PullRequestState, checks: CheckState, review: ReviewState, 
 /**

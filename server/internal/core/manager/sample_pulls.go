@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"context"
 	"fmt"
 	"slices"
 
@@ -24,39 +23,21 @@ func (s samplePull) summary(repo proto.Repo) proto.WorkPullRequest {
 	return p
 }
 
-func (m *Manager) samplePulls(ctx context.Context, repo proto.Repo) ([]proto.WorkPullRequest, error) {
-	recorded, err := m.store.RecordedPullRequests(ctx, repo.ID)
-	if err != nil {
-		return nil, err
-	}
-	var pulls []proto.WorkPullRequest
-	for _, one := range recorded {
-		p := one.PullRequest
-		pulls = append(pulls, proto.WorkPullRequest{RepoID: repo.ID, Number: p.Number, Title: p.Title, State: p.State, UpdatedAt: p.UpdatedAt, URL: p.URL, Branch: one.Branch, Base: new("main"), Checks: p.Checks, Review: p.Review, Repository: new(sampleRepository(repo)), Additions: new(12 + p.Number*37%300), Deletions: new(3 + p.Number*11%60)})
-	}
-	for _, s := range samplePulls {
-		if !slices.ContainsFunc(pulls, func(p proto.WorkPullRequest) bool { return p.Number == s.number }) {
-			pulls = append(pulls, s.summary(repo))
-		}
+func (m *Manager) samplePulls(repo proto.Repo) []proto.WorkPullRequest {
+	pulls := make([]proto.WorkPullRequest, len(samplePulls))
+	for i, s := range samplePulls {
+		pulls[i] = s.summary(repo)
 	}
 	m.overlay.onPulls(pulls)
-	return pulls, nil
+	return pulls
 }
 
-func (m *Manager) sampleDetail(ctx context.Context, repo proto.Repo, n uint32) (proto.PullRequestDetail, error) {
-	pulls, err := m.samplePulls(ctx, repo)
-	if err != nil {
-		return proto.PullRequestDetail{}, err
-	}
-	for _, p := range pulls {
+func (m *Manager) sampleDetail(repo proto.Repo, n uint32) (proto.PullRequestDetail, error) {
+	for _, p := range m.samplePulls(repo) {
 		if p.Number != n {
 			continue
 		}
 		detail := proto.PullRequestDetail{PullRequest: p, HeadSHA: new(sampleHead(n)), Additions: *p.Additions, Deletions: *p.Deletions, AllowedMergeMethods: []proto.MergeMethod{proto.MergeMethodMerge, proto.MergeMethodSquash, proto.MergeMethodRebase}}
-		if p.Author == nil {
-			detail.Body = "(Opened by a Calin session in dry run: nothing was pushed.)"
-			return detail, nil
-		}
 		for _, s := range samplePulls {
 			if s.number != n {
 				continue

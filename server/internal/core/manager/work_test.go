@@ -437,7 +437,7 @@ func TestArchivedLink(t *testing.T) {
 	next := f.restart(options{config: func(c *Config) { gh.config(c); c.PullRequestPoll = 0 }})
 	repo := next.m.ListRepos()[0]
 	before := next.get(p.id)
-	equal(t, before.Session.Archived && len(before.PullRequests) == 0, true)
+	equal(t, before.Session.Archived, true)
 	equal(t, next.cards(p.id)[0].Unread, new(true))
 	next.m.watchWork(next.ctx)
 	equal(t, len(gh.calls("pr view 12 ")), 1)
@@ -464,25 +464,25 @@ func TestArchivedLink(t *testing.T) {
 
 func TestWorkDryRun(t *testing.T) {
 	f, repo, id := issueSession(t)
-	f.recordPull(id, 1, proto.PullRequestStateDraft)
+	f.linkOpened(id, 6)
 	all := f.pulls(git.AllPullRequests, false)
 	equal(t, len(all.Problems), 0)
 	equal(t, *all.Viewer, "sample-user")
 	equal(t, all.GithubLimit == nil, true)
-	equal(t, len(all.Items), 4)
-	for i, n := range []uint32{1, 7, 6, 5} {
+	equal(t, len(all.Items), 3)
+	for i, n := range []uint32{7, 6, 5} {
 		equal(t, all.Items[i].Number, n)
 	}
-	one := all.Items[0]
+	one := all.Items[1]
 	equal(t, one.RepoID, repo.ID)
 	equal(t, one.State, proto.PullRequestStateDraft)
 	equal(t, one.Sessions[0].Origin, proto.LinkOriginOpened)
 	equal(t, one.Sessions[0].SessionID, id)
-	equal(t, all.Items[3].Checks, proto.CheckStateFailing)
+	equal(t, all.Items[2].Checks, proto.CheckStateFailing)
 	open, err := f.m.WorkPullRequests(f.ctx, &repo.ID, git.OpenPullRequests, false)
 	check(t, err)
-	equal(t, len(open.Items), 3)
-	for i, n := range []uint32{1, 6, 5} {
+	equal(t, len(open.Items), 2)
+	for i, n := range []uint32{6, 5} {
 		equal(t, open.Items[i].Number, n)
 	}
 	list := f.openIssues(true, false)
@@ -507,9 +507,9 @@ func TestWorkDryRun(t *testing.T) {
 	byName, err := f.m.PullRequestDetail(f.ctx, *five.PullRequest.Repository, 5)
 	check(t, err)
 	equal(t, byName, five)
-	first, err := f.m.PullRequestDetail(f.ctx, repo.ID, 1)
+	six, err := f.m.PullRequestDetail(f.ctx, repo.ID, 6)
 	check(t, err)
-	equal(t, first.PullRequest.Sessions[0].SessionID, id)
+	equal(t, six.PullRequest.Sessions[0].SessionID, id)
 	_, err = f.m.PullRequestDetail(f.ctx, repo.ID, 99)
 	refused(t, err, core.Missing, "")
 	_, err = f.m.PullRequestDetail(f.ctx, "nope", 1)

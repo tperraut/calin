@@ -389,7 +389,6 @@ func (r *idleReadings) apply(event *proto.Event, leadID string) {
 		*proto.EventInputWithdrawn, *proto.EventItemCompleted, *proto.EventItemDelta,
 		*proto.EventItemStarted, *proto.EventLimits, *proto.EventMessageSent,
 		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated,
 		*proto.EventRepoCommandsProposed, *proto.EventSessionArchived, *proto.EventSessionPinned,
 		*proto.EventSessionRenamed, *proto.EventSessionStatus, *proto.EventToolOutputMeasured,
 		*proto.EventUsage, *proto.EventWorkLinked, *proto.EventWorkUnlinked:
@@ -434,7 +433,7 @@ func (r *idleReadings) leadEvent(event *proto.Event) {
 		*proto.EventItemDelta, *proto.EventItemStarted, *proto.EventLimits,
 		*proto.EventMessageReceived, *proto.EventMessageSent, *proto.EventModelChanged,
 		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAnswered,
 		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
 		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
 		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,

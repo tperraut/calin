@@ -185,16 +185,11 @@ func TestFailingCISkipsImported(t *testing.T) {
 
 func TestActionObserved(t *testing.T) {
 	f, api, id := issueSession(t)
-	f.recordPull(id, 1, proto.PullRequestStateDraft)
-	head := f.head(id)
-	check(t, f.m.MarkReady(f.ctx, api.ID, 1))
-	f.stepOver(id)
-	equal(t, f.get(id).PullRequests[0].State, proto.PullRequestStateOpen)
-	check(t, f.m.Merge(f.ctx, api.ID, 1, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: 1, HeadSHA: f.prDetail(api.ID, 1).HeadSHA}))
-	f.stepOver(id)
-	d := f.get(id)
-	equal(t, d.PullRequests[0].State, proto.PullRequestStateMerged)
-	equal(t, d.Session.PullRequests[0].State, proto.PullRequestStateMerged)
-	wantLabels(t, f.log(id)[head:], "pull_request_updated", "pull_request_updated")
-	equal(t, d.Session.Status, proto.SessionStatusReview)
+	f.linkOpened(id, 6)
+	equal(t, f.cards(id)[0].State, proto.PullRequestStateDraft)
+	check(t, f.m.MarkReady(f.ctx, api.ID, 6))
+	equal(t, f.cards(id)[0].State, proto.PullRequestStateOpen)
+	check(t, f.m.Merge(f.ctx, api.ID, 6, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: 6, HeadSHA: f.prDetail(api.ID, 6).HeadSHA}))
+	equal(t, f.cards(id)[0].State, proto.PullRequestStateMerged)
+	equal(t, f.get(id).Session.Status, proto.SessionStatusReview)
 }

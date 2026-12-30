@@ -14,30 +14,6 @@ func listedPull(n uint32, state proto.PullRequestState) proto.WorkPullRequest {
 	return proto.WorkPullRequest{Number: n, State: state, URL: fmt.Sprintf("https://github.com/acme/api/pull/%d", n), Title: fmt.Sprintf("#%d", n), Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, Repository: new("acme/api")}
 }
 
-func TestRecordedMergeHead(t *testing.T) {
-	b := newWorkBoard()
-	r := b.repo("api")
-	p := listedPull(7, proto.PullRequestStateOpen)
-	p.HeadSHA, p.Base, p.UpdatedAt = new("before"), new("old-base"), 1
-	r.storeList(git.AllPullRequests, []proto.WorkPullRequest{p}, nil)
-	recorded := proto.PullRequest{SessionRepoID: "one", Number: 7, URL: p.URL, Title: p.Title, State: proto.PullRequestStateMerged, Checks: p.Checks, Review: p.Review, UpdatedAt: 3}
-	equal(t, r.recordMerge(recorded), true)
-	cached, _ := r.latestPulls()
-	equal(t, cached[0].State, proto.PullRequestStateMerged)
-	equal(t, cached[0].HeadSHA == nil && cached[0].Base == nil, true)
-	merged := listedPull(7, proto.PullRequestStateMerged)
-	merged.HeadSHA, merged.Base, merged.UpdatedAt = new("merged"), new("main"), 2
-	r.storeList(git.AllPullRequests, []proto.WorkPullRequest{merged}, nil)
-	fresh, _ := r.latestPulls()
-	equal(t, *fresh[0].HeadSHA, "merged")
-	equal(t, *fresh[0].Base, "main")
-	p.UpdatedAt = 2
-	r.reconcileMerge(&p, recorded)
-	r.storeList(git.AllPullRequests, []proto.WorkPullRequest{p}, nil)
-	got, _ := r.latestPulls()
-	equal(t, got, fresh)
-}
-
 func TestMissingRotation(t *testing.T) {
 	r := newWorkBoard().repo("api")
 	links := map[uint32]bool{}
@@ -143,35 +119,23 @@ func TestIssuesKeptPerList(t *testing.T) {
 	equal(t, ok, false)
 }
 
-func TestObservedPull(t *testing.T) {
+func TestALinkedRepoIsWatchedUntilItsPullRequestIsOver(t *testing.T) {
 	f, repo, id := issueSession(t)
-	pull := f.recordPull(id, 1, proto.PullRequestStateDraft)
-	seen := listedPull(1, proto.PullRequestStateOpen)
-	seen.URL = pull.URL
-	seen.Checks = proto.CheckStateFailing
-	head := f.head(id)
-	for range 2 {
-		check(t, f.m.observe(f.ctx, repo.ID, []proto.WorkPullRequest{seen}))
-		f.stepOver(id)
+	f.linkOpened(id, 1)
+	board := f.m.board.repo(repo.ID)
+	board.storeList(git.AllPullRequests, nil, nil)
+	watched := func(want bool) {
+		t.Helper()
+		links, err := f.m.linkedRepos(f.ctx)
+		check(t, err)
+		equal(t, links[repo.ID], want)
 	}
-	wantLabels(t, f.log(id)[head:], "pull_request_updated")
-	equal(t, f.get(id).PullRequests[0].Checks, proto.CheckStateFailing)
-	equal(t, f.get(id).Session.PullRequests[0].State, proto.PullRequestStateOpen)
-	listed, err := f.m.List(f.ctx)
-	check(t, err)
-	equal(t, listed[0].PullRequests[0].Checks, proto.CheckStateFailing)
+	watched(true)
 	check(t, f.m.Stop(f.ctx, id))
-	f.m.board.repo(repo.ID).storeList(git.AllPullRequests, nil, nil)
-	watched := func(want bool) { links, err := f.m.linkedRepos(f.ctx); check(t, err); equal(t, links[repo.ID], want) }
 	watched(true)
 	check(t, f.m.SetArchived(f.ctx, id, true))
 	watched(true)
-	seen.State = proto.PullRequestStateMerged
-	check(t, f.m.observe(f.ctx, repo.ID, []proto.WorkPullRequest{seen}))
-	f.stepOver(id)
-	equal(t, f.get(id).PullRequests[0].State, proto.PullRequestStateMerged)
-	equal(t, f.get(id).Session.Status, proto.SessionStatusCancelled)
-	equal(t, f.get(id).Session.Archived, true)
+	board.storeDetails([]proto.WorkPullRequest{listedPull(1, proto.PullRequestStateMerged)})
 	watched(false)
 	check(t, f.m.SetArchived(f.ctx, id, false))
 	watched(false)
@@ -231,43 +195,4 @@ func TestRefreshAfterActionWaitsForPriorList(t *testing.T) {
 	list, err := workRead(f.m, r, &r.pullRead, true, completedEarlierRead, read)
 	check(t, err)
 	equal(t, list.items, proto.PullRequestStateOpen)
-}
-
-func TestDriverRecordsMergeOnWorkBoard(t *testing.T) {
-	for _, opening := range []bool{false, true} {
-		t.Run(fmt.Sprint(opening), func(t *testing.T) {
-			f, repo, id := issueSession(t)
-			pull := proto.PullRequest{SessionRepoID: f.get(id).Repos[0].ID, Number: 5, State: proto.PullRequestStateOpen, Title: "Fix", URL: listedPull(5, proto.PullRequestStateOpen).URL, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, UpdatedAt: nowMS()}
-			record := func(body proto.EventBody) {
-				check(t, f.m.tell(f.ctx, id, func(d *driver) error { return d.record(body) }))
-			}
-			if !opening {
-				record(&proto.EventPullRequestOpened{PullRequest: pull})
-			}
-			r := f.m.board.repo(repo.ID)
-			stale := listedPull(5, proto.PullRequestStateOpen)
-			stale.HeadSHA = new("stale")
-			r.storeList(git.AllPullRequests, []proto.WorkPullRequest{stale}, nil)
-			updates := f.upserts()
-			pull.State = proto.PullRequestStateMerged
-			if opening {
-				record(&proto.EventPullRequestOpened{PullRequest: pull})
-			} else {
-				record(&proto.EventPullRequestUpdated{PullRequest: pull})
-			}
-			cached, _ := r.latestPulls()
-			equal(t, cached[0].State, proto.PullRequestStateMerged)
-			equal(t, cached[0].HeadSHA == nil, true)
-			record(&proto.EventPullRequestUpdated{PullRequest: pull})
-			f.m.store.WorkChanged("sentinel")
-			for _, want := range []string{repo.ID, "sentinel"} {
-				for {
-					if update := nextUpdate(t, updates); update.WorkChanged != nil {
-						equal(t, *update.WorkChanged, want)
-						break
-					}
-				}
-			}
-		})
-	}
 }

@@ -11,29 +11,24 @@ import (
 func TestPullTarget(t *testing.T) {
 	v := []proto.WorkPullRequest{{Number: 7, Branch: new("calin/x"), Base: new("dev"), State: proto.PullRequestStateOpen}}
 	for _, child := range []bool{false, true} {
-		for _, rec := range []*proto.PullRequest{nil, {Number: 7}} {
-			p := targetOf(child, rec, "calin/x", v)
-			if p.started || *p.branch != "dev" || *p.number != 7 {
-				t.Fatal(p)
-			}
+		p := targetOf(child, "calin/x", v)
+		if p.started || *p.branch != "dev" || *p.number != 7 {
+			t.Fatal(p)
 		}
 	}
 }
 func TestDefaultTarget(t *testing.T) {
 	for _, l := range [][]proto.WorkPullRequest{nil, {{Number: 3, Branch: new("calin/x"), Base: new("dev"), State: proto.PullRequestStateClosed}}, {{Number: 4, Branch: new("other"), Base: new("dev"), State: proto.PullRequestStateOpen}}} {
-		if p := targetOf(false, nil, "calin/x", l); p != (comparison{}) {
+		if p := targetOf(false, "calin/x", l); p != (comparison{}) {
 			t.Fatal(p)
 		}
 	}
-	if p := targetOf(false, nil, "calin/x", []proto.WorkPullRequest{{Number: 5, Branch: new("calin/x"), Base: new("dev"), State: proto.PullRequestStateDraft}}); *p.branch != "dev" || *p.number != 5 {
-		t.Fatal(p)
-	}
-	if p := targetOf(false, &proto.PullRequest{Number: 9}, "calin/x", nil); p.started || p.branch != nil || *p.number != 9 {
+	if p := targetOf(false, "calin/x", []proto.WorkPullRequest{{Number: 5, Branch: new("calin/x"), Base: new("dev"), State: proto.PullRequestStateDraft}}); *p.branch != "dev" || *p.number != 5 {
 		t.Fatal(p)
 	}
 }
 func TestChildBase(t *testing.T) {
-	if p := targetOf(true, nil, "calin/child", nil); !p.started || p.number != nil {
+	if p := targetOf(true, "calin/child", nil); !p.started || p.number != nil {
 		t.Fatal(p)
 	}
 }

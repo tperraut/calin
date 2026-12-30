@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Item } from "./gen/Item";
 import type { TranscriptEntry } from "./sessionView";
-import { makePullRequest } from "./testing/fixtures";
 import { makeAgent, makeSubagent } from "./testing/orchestration";
 import { entryAgent, transcriptRows } from "./transcriptRows";
 
@@ -132,16 +131,8 @@ describe("transcriptRows", () => {
     expect(shape(rows)).toEqual(["event:u", "item:m1", "item:t1", "subagent:sub1[item:s1a]#1"]);
   });
 
-  it("says the user's rows and the pull request rows are nobody's", () => {
-    const opened: TranscriptEntry = {
-      kind: "pull_request",
-      key: "pull_request:r1:7:opened",
-      ts: 0,
-      what: "opened",
-      pullRequest: makePullRequest("r1", 7),
-    };
+  it("says the user's rows are nobody's", () => {
     expect(entryAgent(user)).toBeNull();
-    expect(entryAgent(opened)).toBeNull();
     expect(entryAgent(item("m1", "a1"))).toBe("a1");
   });
 

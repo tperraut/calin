@@ -12,9 +12,7 @@ const sessions = () => [
     archived: true,
     updated_at: 9,
     attached_repos: [{ id: "r1", repo_id: "api", name: "api", mode: "write", primary: true }],
-    pull_requests: [
-      { repo_id: "api", number: 409, state: "merged", checks: "passing", review: "none" },
-    ],
+    linked_pull_requests: [{ repo_id: "api", kind: "pull_request", number: 409 }],
   }),
   makeSession("b", 1000, {
     title: "Why do exports time out?",
@@ -48,7 +46,7 @@ describe("the archived page", () => {
     ]);
     const first = rows(host)[0] as HTMLElement;
     expect(first.textContent).toContain("api");
-    expect(first.textContent).toContain("api #409 · Merged");
+    expect(first.textContent).toContain("api #409 · linked");
     expect(rows(host)[1]?.textContent).toContain("No pull request");
     expect(find(first, "a").getAttribute("href")).toBe("/tasks/a");
   });

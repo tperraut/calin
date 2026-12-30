@@ -31,31 +31,19 @@ func (b *branchPulls) consider(p *proto.WorkPullRequest) {
 	}
 }
 
-func pullsOn(branch string, recorded *proto.PullRequest, listed []proto.WorkPullRequest) branchPulls {
+func pullsOn(branch string, listed []proto.WorkPullRequest) branchPulls {
 	var pulls branchPulls
-	var linked *proto.WorkPullRequest
 	for i := range listed {
 		p := &listed[i]
 		if orEmpty(p.Branch) == branch {
 			pulls.consider(p)
 		}
-		if recorded != nil && p.Number == recorded.Number {
-			linked = p
-		}
-	}
-	if recorded != nil {
-		if linked == nil {
-			linked = &proto.WorkPullRequest{Number: recorded.Number, State: recorded.State}
-		}
-		if orEmpty(linked.Branch) != branch {
-			pulls.consider(linked)
-		}
 	}
 	return pulls
 }
 
-func deliveryOf(ctx context.Context, clone, branch string, recorded *proto.PullRequest, listed []proto.WorkPullRequest) (workspace.Delivery, error) {
-	pulls := pullsOn(branch, recorded, listed)
+func deliveryOf(ctx context.Context, clone, branch string, listed []proto.WorkPullRequest) (workspace.Delivery, error) {
+	pulls := pullsOn(branch, listed)
 	delivery := workspace.Delivery{OpenPull: pulls.open, ClosedPull: pulls.closed}
 	merged := pulls.merged
 	if merged == nil {
@@ -96,7 +84,7 @@ func otherBranch(ctx context.Context, clone, path, branch string, listed []proto
 	if err != nil {
 		return nil, err
 	}
-	delivery, err := deliveryOf(ctx, clone, other, nil, listed)
+	delivery, err := deliveryOf(ctx, clone, other, listed)
 	if err != nil {
 		return nil, err
 	}

@@ -25,7 +25,7 @@ type cleanupRead struct {
 
 type repoBranch struct{ repo, branch string }
 type sessionClone struct{ session, repo string }
-type knownPullsOf func(context.Context, string) ([]proto.WorkPullRequest, bool)
+type knownPullsOf func(string) ([]proto.WorkPullRequest, bool)
 
 func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known knownPullsOf) (cleanupBatch, error) {
 	sessions, err := m.List(ctx)
@@ -120,7 +120,7 @@ func (survey *cleanupSurvey) inspect(ctx context.Context, m *Manager, known know
 				read.parentBranch = merged[sessionClone{*s.ParentSessionID, r.RepoID}]
 			}
 			if _, ok := listed[r.RepoID]; !ok && workspace.SkipReason(read.facts.Scope, read.facts.Busy, read.facts.Archived) == "" {
-				pulls, ok := known(ctx, r.RepoID)
+				pulls, ok := known(r.RepoID)
 				listed[r.RepoID] = listedPulls{pulls, ok}
 			}
 			read.pulls = listed[r.RepoID].pulls
@@ -225,17 +225,10 @@ func (r cleanupRead) inspect(ctx context.Context, clone string, entry *cleanupEn
 func (r cleanupRead) checkDelivery(ctx context.Context, clone string, state git.BranchState, target *string, f *workspace.Facts) error {
 	branch := *r.repo.Branch
 	var err error
-	var recorded *proto.PullRequest
-	for _, pull := range r.session.Detail.PullRequests {
-		if pull.SessionRepoID == r.repo.ID {
-			recorded = &pull
-			break
-		}
-	}
 	f.BaseOfOpenPull = slices.ContainsFunc(r.pulls, func(p proto.WorkPullRequest) bool {
 		return orEmpty(p.Base) == branch && p.State.IsOpen()
 	})
-	f.Delivery, err = deliveryOf(ctx, clone, branch, recorded, r.pulls)
+	f.Delivery, err = deliveryOf(ctx, clone, branch, r.pulls)
 	if err != nil {
 		return err
 	}
