@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.1 (2026-12-30)
+
+### Fixes
+
+- **work:** recognise every way gh api writes a merge ([144c27d](https://github.com/tperraut/calin/commit/144c27d104cd781d02c00e5d940a14996c3f9c3e))
+- **work:** read a merge again when its background command ends ([0d7ada9](https://github.com/tperraut/calin/commit/0d7ada93c698ddb9102193cfa6387e13791ab2dd))
+- **work:** show a pull request as merged as soon as an agent's merge ends ([3729c7f](https://github.com/tperraut/calin/commit/3729c7fb55fc38fd50da352519108ee063c429f8))
+
 ## v0.2.0 (2026-12-30)
 
 ### Features
