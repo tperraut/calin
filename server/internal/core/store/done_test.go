@@ -45,3 +45,45 @@ func TestAnEventWrittenForAnEarlierMomentLeavesTheListInOrder(t *testing.T) {
 	same(t, []any{before.Status, before.UpdatedAt}, []any{proto.SessionStatusDone, at})
 	same(t, detailOf(rebuilt(t, s), id).Session, before)
 }
+
+func TestHowTheWorkOfARunEndedOutlivesDoneAndUnarchiving(t *testing.T) {
+	s := open(t, t.TempDir())
+	automated := func(states ...proto.SessionStatus) string {
+		wanted := newSession("run")
+		wanted.AutomationID = new("nightly")
+		id := must(s.CreateSession(ctx, wanted)).ID
+		for _, state := range states {
+			add(s, id, "", status(state))
+		}
+		return id
+	}
+	running, review, failed, done := proto.SessionStatusRunning, proto.SessionStatusReview, proto.SessionStatusFailed, proto.SessionStatusDone
+	want := map[string]proto.SessionStatus{
+		automated(running, failed):                                      failed,
+		automated(running, failed, done):                                failed,
+		automated(running, failed, done, review):                        failed,
+		automated(running, failed, done, review, done, review):          failed,
+		automated(running, failed, done, review, running, review):       review,
+		automated(running, failed, done, review, running, review, done): review,
+		automated(running, review, done, running):                       running,
+	}
+	add(s, create(s, "by hand").ID, "", status(failed))
+	same(t, must(s.RunOutcomes(ctx)), want)
+}
+
+func TestATaskTakesAsLongAsItsWorkNotUntilItIsDone(t *testing.T) {
+	s := open(t, t.TempDir())
+	task := create(s, "task")
+	check(t, s.Close())
+	start := task.CreatedAt
+	writeLog(t, s, task.ID,
+		line{start, "", spawnedOn("a", task.ID, "claude", nil)},
+		line{start, "a", reported(0.25, 30, 2)},
+		at(start+3, proto.SessionStatusRunning),
+		at(start+6, proto.SessionStatusReview),
+		at(start+90, proto.SessionStatusDone),
+		at(start+95, proto.SessionStatusReview))
+	m := currentUsage(open(t, s.home.Root()),
+		&UsageQuery{From: start, To: start + 100, By: proto.UsageBySession, Zone: testZone})
+	same(t, m.MedianDurationMS, new(6.0))
+}

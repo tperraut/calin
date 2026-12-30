@@ -43,3 +43,25 @@ func mergedColumn(merged *[]proto.WorkRef) (value, error) {
 	}
 	return text(written), nil
 }
+
+// lastWorked selects, of the session session_states `s` belongs to, the newest status that work
+// brought it to: not `done`, nor the `review` that unarchiving makes of it.
+const lastWorked = `s.status <> 'done' AND NOT (s.status = 'review' AND 'done' IS (SELECT p.status FROM session_states p 
+         WHERE p.session_id = s.session_id AND p.seq < s.seq ORDER BY p.seq DESC LIMIT 1)) 
+         ORDER BY s.seq DESC LIMIT 1`
+
+// RunOutcomes is how the work of each session an automation started stands or ended, whether or not
+// the session is `done` since.
+func (s *Store) RunOutcomes(ctx context.Context) (map[string]proto.SessionStatus, error) {
+	return call(ctx, s, func() (map[string]proto.SessionStatus, error) {
+		outcomes := make(map[string]proto.SessionStatus)
+		err := s.db.query(`SELECT id, (SELECT s.status FROM session_states s WHERE s.session_id = sessions.id AND `+
+			lastWorked+`) FROM sessions WHERE automation_id IS NOT NULL`, func(r *row) bool {
+			if status := r.optionalText(1); status != nil {
+				outcomes[r.text(0)] = proto.SessionStatus(*status)
+			}
+			return true
+		})
+		return outcomes, err
+	})
+}

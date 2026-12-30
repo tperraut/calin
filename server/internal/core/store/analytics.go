@@ -200,10 +200,10 @@ func (u *usageReader) analyse(p *period) (proto.TaskMetrics, []proto.TaskUsage, 
 		duration *float64
 	}
 	roots := make(map[string]root)
-	err = u.db.query(`SELECT s.id, s.title, (SELECT CASE WHEN last.status IN ('review','done','failed','cancelled') 
-         AND last.ts >= s.created_at THEN last.ts - s.created_at END 
-         FROM session_states last WHERE last.session_id = s.id AND last.ts < ?1 
-         ORDER BY last.seq DESC LIMIT 1) FROM sessions s WHERE s.id = s.root_session_id`, func(r *row) bool {
+	err = u.db.query(`SELECT root.id, root.title, (SELECT CASE WHEN s.status IN ('review','failed','cancelled') 
+         AND s.ts >= root.created_at THEN s.ts - root.created_at END 
+         FROM session_states s WHERE s.session_id = root.id AND s.ts < ?1 AND `+lastWorked+`) 
+         FROM sessions root WHERE root.id = root.root_session_id`, func(r *row) bool {
 		roots[r.text(0)] = root{r.text(1), r.optionalDouble(2)}
 		return true
 	}, integer(p.to))

@@ -899,6 +899,23 @@ func TestTheThirdSessionThatFailsSwitchesItsAutomationOffAtOnce(t *testing.T) {
 	eventually(t, "it is off", func() bool { return !a.automation(flaky.ID).Enabled })
 }
 
+func TestArchivingAFailedRunDoesNotHideItsFailure(t *testing.T) {
+	a := newAutomatedWith(t, options{}, watched)
+	wanted := automation(schedule("0 9 * * *"), "Tick", true)
+	wanted.Session.Runner = new("broken")
+	flaky := a.save(wanted)
+	for n := range 3 {
+		run, err := a.runNow(flaky.ID, 0)
+		check(t, err)
+		a.until(*run.SessionID, 0, proto.SessionStatusFailed)
+		if n < 2 {
+			check(t, a.m.SetArchived(a.ctx, *run.SessionID, true))
+			check(t, a.m.SetArchived(a.ctx, *run.SessionID, n == 0))
+		}
+	}
+	eventually(t, "it is off", func() bool { return !a.automation(flaky.ID).Enabled })
+}
+
 func TestASessionThatFailsBeforeItsRunIsKeptCounts(t *testing.T) {
 	a := newAutomatedWith(t, options{}, watched)
 	wanted := automation(schedule("0 9 * * *"), "Tick", true)
