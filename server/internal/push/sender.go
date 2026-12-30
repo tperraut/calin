@@ -92,8 +92,6 @@ func allows(p proto.PushPreferences, k proto.PushKind) bool {
 		return p.Review
 	case proto.PushKindFailed:
 		return p.Failed
-	case proto.PushKindMerged:
-		return p.Merged
 	case proto.PushKindTest:
 		return true
 	}

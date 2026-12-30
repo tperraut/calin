@@ -119,7 +119,7 @@ func TestMarkdownIsServedAsTextAndAPageAsHTML(t *testing.T) {
 }
 
 func TestEveryEventNotifiesByDefault(t *testing.T) {
-	expectEqual(t, DefaultPushPreferences(), PushPreferences{Waiting: true, Review: true, Failed: true, Merged: true})
+	expectEqual(t, DefaultPushPreferences(), PushPreferences{Waiting: true, Review: true, Failed: true})
 }
 
 func TestARepoInTheOlderShapeParsesAsAnAvailableClone(t *testing.T) {

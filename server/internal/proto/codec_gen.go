@@ -9849,11 +9849,11 @@ func (v *PushKey) decode(d *decoder) {
 func (v PushKey) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *PushKey) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var variantsOfPushKind = []string{"waiting", "review", "failed", "merged", "test"}
+var variantsOfPushKind = []string{"waiting", "review", "failed", "test"}
 
 func (v PushKind) valid() bool {
 	switch v {
-	case PushKindWaiting, PushKindReview, PushKindFailed, PushKindMerged, PushKindTest:
+	case PushKindWaiting, PushKindReview, PushKindFailed, PushKindTest:
 		return true
 	}
 	return false
@@ -9870,8 +9870,6 @@ func (v *PushKind) decode(d *decoder) {
 		*v = PushKindReview
 	case "failed":
 		*v = PushKindFailed
-	case "merged":
-		*v = PushKindMerged
 	case "test":
 		*v = PushKindTest
 	default:
@@ -9938,7 +9936,7 @@ func (v *PushPayload) decode(d *decoder) {
 func (v PushPayload) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *PushPayload) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfPushPreferences = []string{"waiting", "review", "failed", "merged"}
+var fieldsOfPushPreferences = []string{"waiting", "review", "failed"}
 
 func (v *PushPreferences) encode(e *encoder) {
 	e.raw(`{"waiting":`)
@@ -9947,8 +9945,6 @@ func (v *PushPreferences) encode(e *encoder) {
 	writeBool(&v.Review, e)
 	e.raw(`,"failed":`)
 	writeBool(&v.Failed, e)
-	e.raw(`,"merged":`)
-	writeBool(&v.Merged, e)
 	e.raw(`}`)
 }
 
@@ -9971,15 +9967,11 @@ func (v *PushPreferences) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<2, "failed") {
 				readBool(&v.Failed, d)
 			}
-		case "merged":
-			if d.markSeen(&seen, 1<<3, "merged") {
-				readBool(&v.Merged, d)
-			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
 	}
-	d.require(seen, 0xf, fieldsOfPushPreferences)
+	d.require(seen, 0x7, fieldsOfPushPreferences)
 	d.closeObject()
 }
 

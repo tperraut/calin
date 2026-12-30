@@ -26,7 +26,6 @@ const (
 	waiting  = proto.PushKindWaiting
 	review   = proto.PushKindReview
 	failed   = proto.PushKindFailed
-	merged   = proto.PushKindMerged
 	testKind = proto.PushKindTest
 )
 
@@ -316,21 +315,19 @@ func TestBigResponse(t *testing.T) {
 func TestFilter(t *testing.T) {
 	f := deliveries(t)
 	f.add("a", "/201/a")
-	check(t, f.store.SetPreferences("a", proto.PushPreferences{Review: true, Merged: true}))
+	check(t, f.store.SetPreferences("a", proto.PushPreferences{Review: true}))
 	for _, k := range []proto.PushKind{waiting, failed} {
 		equal(t, f.send("a", k, string(k)).Status, Disabled)
 	}
-	for _, k := range []proto.PushKind{review, merged} {
-		equal(t, len(f.send("a", k, string(k)).Deliveries), 1)
-	}
+	equal(t, len(f.send("a", review, "review").Deliveries), 1)
 	equal(t, len(f.send("a", testKind, "").Deliveries), 1)
 	a := f.received()
-	equal(t, len(a), 3)
+	equal(t, len(a), 2)
 	for _, v := range a {
 		equal(t, v.headers.Get("Urgency"), "normal")
 	}
-	equal(t, a[2].headers.Get("Topic"), "")
-	p, err := proto.Unmarshal[proto.PushPayload]([]byte(decrypt(t, a[2].body)))
+	equal(t, a[1].headers.Get("Topic"), "")
+	p, err := proto.Unmarshal[proto.PushPayload]([]byte(decrypt(t, a[1].body)))
 	check(t, err)
 	equal(t, p.Kind, testKind)
 }

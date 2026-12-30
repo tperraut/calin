@@ -15,8 +15,4 @@ review: boolean,
 /**
  * A session failed.
  */
-failed: boolean, 
-/**
- * Every pull request of a session was merged.
- */
-merged: boolean, };
+failed: boolean, };

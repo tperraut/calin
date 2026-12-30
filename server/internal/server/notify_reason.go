@@ -24,9 +24,9 @@ func (w *watcher) reason(ctx context.Context, kind proto.PushKind, session *prot
 		return w.reviewSummary(ctx, session)
 	case proto.PushKindFailed:
 		return w.failureReason(ctx, session)
-	case proto.PushKindMerged, proto.PushKindTest:
+	case proto.PushKindTest:
 	}
-	return "All pull requests merged."
+	return ""
 }
 
 func oneLine(text string) string {

@@ -14,7 +14,6 @@ const EVENTS: readonly { key: keyof PushPreferences; label: string }[] = [
   { key: "waiting", label: "A task needs you" },
   { key: "review", label: "A task is ready to review" },
   { key: "failed", label: "A task failed" },
-  { key: "merged", label: "A pull request was merged" },
 ];
 
 /** `/settings/notifications`. */
