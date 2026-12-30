@@ -10,7 +10,7 @@ import {
   SETTINGS_PAGES,
   taskHref,
 } from "../../app/address";
-import { keysFor } from "../../app/keys";
+import { keysFor, type Shortcut } from "../../app/keys";
 import { isTask, taskStateOf } from "../../model/task";
 import { STATE_LOOK } from "../../ui/states";
 import { previewParam } from "../github/model";
@@ -111,7 +111,7 @@ export function issueResults(issues: readonly WorkIssue[], names: Named): Result
 }
 
 /** The places and commands of the app, with their keys. */
-export function actionResults(): Result[] {
+export function actionResults(shortcuts: readonly Shortcut[]): Result[] {
   const action = (id: string, label: string, to: string, keys?: string): Result => ({
     id: `action:${id}`,
     group: "Action",
@@ -121,8 +121,13 @@ export function actionResults(): Result[] {
     haystack: label.toLowerCase(),
   });
   return [
-    action("new", "New task", href({ view: "new" }), keysFor("new")),
-    action("home-terminal", "Home terminal", href({ view: "terminal" }), keysFor("home")),
+    action("new", "New task", href({ view: "new" }), keysFor("new", shortcuts)),
+    action(
+      "home-terminal",
+      "Home terminal",
+      href({ view: "terminal" }),
+      keysFor("home", shortcuts),
+    ),
     action("archived", "Archived tasks", href({ view: "archived" })),
     ...GITHUB_LISTS.map((list) =>
       action(`github-${list}`, `GitHub: ${GITHUB_LABEL[list]}`, href({ view: "github", list })),

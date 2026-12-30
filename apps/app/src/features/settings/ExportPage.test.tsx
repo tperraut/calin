@@ -168,6 +168,7 @@ describe("Export and import page", () => {
         interface: {
           columns: { issues: { title: 500 } },
           columnOrder: { issues: ["Updated", "Issue"] },
+          shortcuts: { new: { code: "KeyP", alt: true }, search: { code: "KeyP", alt: true } },
           openTasks: ["zzz"],
         },
         server: { max_parallel: 2, home_repo: "/other/home", device_token: "x" },
@@ -177,6 +178,7 @@ describe("Export and import page", () => {
     expect(text).toContain("Column order: 1 entry");
     expect(text).toContain("Exported 2026-12-01T09:00:00.000Z by Calin 1.2.3");
     expect(text).toContain("Column widths: 1 entry");
+    expect(text).toContain("Changed shortcuts: 1 entry");
     expect(text).toContain("Tasks at once");
     expect(text).toContain("4 → 2");
     expect(text).toContain("a path on the machine that exported it");
@@ -188,6 +190,10 @@ describe("Export and import page", () => {
     expect(putSettings.mock.calls[0]?.[0]).toEqual({ ...settings(), max_parallel: 2 });
     expect(data.ui.columnWidths("issues")).toEqual({ title: 500 });
     expect(data.ui.columnOrder("issues")).toEqual(["Updated", "Issue"]);
+    // Two actions on one key in the file: the first of the table has it.
+    const keys = (name: string) =>
+      find(host, `a[aria-label="${name}"]`).getAttribute("aria-keyshortcuts");
+    expect([keys("Search"), keys("New task")]).toEqual(["Alt+P", "Control+J"]);
     const kept = JSON.parse(localStorage.getItem("calin.app.ui.v1") ?? "{}");
     // The file's working state (`openTasks`, what an older build kept for its tabs) is not applied.
     expect(kept.openTasks).toBeUndefined();

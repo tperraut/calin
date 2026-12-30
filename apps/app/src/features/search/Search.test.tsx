@@ -2,6 +2,7 @@ import { makeSession } from "@calin/client/testing/fixtures";
 import { makeWorkIssue, makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
+import { SHORTCUTS } from "../../app/keys";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 import {
@@ -30,7 +31,7 @@ const everything = (): Result[] => [
     [makeWorkIssue("web", 85, { title: "Search takes 4 s", labels: ["performance"] })],
     names,
   ),
-  ...actionResults(),
+  ...actionResults(SHORTCUTS),
 ];
 
 describe("search", () => {
@@ -76,7 +77,7 @@ describe("search", () => {
 
   it("puts a title that starts with the query first, and shows the keys of New task", () => {
     const first = search("new", everything())[0];
-    expect(first).toMatchObject({ label: "New task", keys: "ALT N" });
+    expect(first).toMatchObject({ label: "New task", keys: "CTRL J" });
   });
 });
 

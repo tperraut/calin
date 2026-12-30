@@ -353,6 +353,9 @@ A missing pull request branch supplied to the session is never invented.
 
 ## 3. Keyboard shortcuts
 
+> The app in `apps/app` has its own, shorter table: "Shortcuts of the current app" at the end of this
+> section. What comes before it describes the web app that `apps/app` replaced.
+
 One registry of commands (`apps/web/src/lib/shortcuts.ts`): an id, a label, a default key and a
 scope (everywhere, or on a session's page). Every key handler of the app reads its key from it,
 through one keydown listener (`state/shortcuts.ts`); a component registers what a command does
@@ -394,6 +397,37 @@ list runs), and Reset puts back one default or all of them. The changes are kept
 in its tooltip.
 
 Open Work goes to `/work`, the page the "github" stream adds.
+
+### Shortcuts of the current app
+
+One table, `SHORTCUTS` in `apps/app/src/app/keys.ts`, holds each action with its default keys. The key
+handler, the tooltips, `aria-keyshortcuts`, Search and Settings → Shortcuts read that table with the
+user's changes over it, so all follow a change at once.
+
+| Action | Default |
+| --- | --- |
+| Search | Mod+K |
+| New task | Mod+J |
+| Home terminal | Alt+H |
+| Show or hide the left / right panel | Alt+E / Alt+A |
+| Changes, Terminal (in a task) | Alt+C, Alt+T |
+
+New task is not on Alt+N: Option+N types ~ on a Mac.
+
+- **Matching.** By physical key (`KeyboardEvent.code`) and exactly the modifiers Mod, Alt and Shift. A
+  key is named as on a US keyboard.
+- **Changing.** A click on a row's keys records the next press and saves it. A modifier alone keeps
+  recording; Escape or losing the focus cancels. The press does not run the shortcut it names. Reset
+  brings one default back, unless another shortcut took it since.
+- **Refused**, with the reason: keys without Mod or Alt, keys another shortcut has, Mod+S (saves)
+  and Mod+Enter with or without Alt or Shift (sends).
+- **Kept** in this browser, only what differs from the default, as `shortcuts` of the UI state, which
+  Export and import carries. On reading, a change that is broken or refused is left out. When two
+  changes clash, the later one in the table is left out, until no two shortcuts share keys.
+- **Terminal.** The shell gets what xterm.js sends it, Ctrl+J included. ⌘ keys reach the app.
+- **Saving.** In the settings, Mod+S clicks the Save button of the form that has the focus, else the
+  page's. A disabled button does nothing, and nothing is saved behind an open dialog. The browser's
+  own save dialog never opens in the settings.
 
 ## 4. Workflow editor
 

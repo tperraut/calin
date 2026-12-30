@@ -7,6 +7,7 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Field } from "../../ui/Form";
+import { SaveButton, SaveForm } from "./saveKey";
 import { whileShown } from "./whileShown";
 
 /** The default branch of a repo with a clone, picked from the ones its clone has fetched. */
@@ -46,7 +47,7 @@ export function RepoBaseEditor(props: {
     }
   };
   return (
-    <div class="flex flex-col gap-3 border-t border-line px-4 py-3">
+    <SaveForm class="flex flex-col gap-3 border-t border-line px-4 py-3">
       <Field
         label="Base"
         hint="New tasks start from this branch, and pull requests and comparisons target it."
@@ -70,13 +71,12 @@ export function RepoBaseEditor(props: {
         </select>
       </Field>
       <div class="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
+        <SaveButton
           disabled={busy() !== undefined || !known()}
-          onClick={() => void run("save", () => api.setDefaultBranch(props.repo.id, choice()))}
+          onSave={() => void run("save", () => api.setDefaultBranch(props.repo.id, choice()))}
         >
           {busy() === "save" ? "Saving…" : "Save base"}
-        </Button>
+        </SaveButton>
         <Button
           disabled={busy() !== undefined}
           onClick={() => void run("refresh", () => api.refreshDefaultBranch(props.repo.id))}
@@ -90,6 +90,6 @@ export function RepoBaseEditor(props: {
         a branch chosen here.
       </p>
       <Failure message={problem()} />
-    </div>
+    </SaveForm>
   );
 }

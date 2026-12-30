@@ -29,6 +29,7 @@ const LAYOUT_LABELS: Readonly<Record<string, string>> = {
   panels: "Panel sizes",
   columns: "Column widths",
   columnOrder: "Column order",
+  shortcuts: "Changed shortcuts",
 };
 
 const entriesOf = (value: unknown): number =>
@@ -146,7 +147,7 @@ export function ExportPage() {
           <Check label="This browser's layout" checked={withLayout()} onChange={setWithLayout} />
           <span class="pl-7 text-small text-muted desk:pl-6">
             Column widths and order, sorts and views of the issue and pull request tables, folded
-            sections, panel sizes and hidden panels.
+            sections, panel sizes and hidden panels, changed shortcuts.
           </span>
           <Check label="This server's settings" checked={withServer()} onChange={setWithServer} />
           <span class="pl-7 text-small text-muted desk:pl-6">

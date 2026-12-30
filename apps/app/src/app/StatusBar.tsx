@@ -35,7 +35,7 @@ export function StatusBar() {
         <IconButton
           icon="leftPanel"
           label="Show or hide the left panel"
-          tooltip={`Left panel · ${keysFor("left")}`}
+          tooltip={`Left panel · ${keysFor("left", ui.shortcuts())}`}
           tooltipPlacement="above"
           pressed={!ui.isHidden("left")}
           onClick={() => ui.togglePanel("left")}
@@ -58,7 +58,7 @@ export function StatusBar() {
           <IconButton
             icon="terminal"
             label="Home terminal"
-            shortcut={keysFor("home")}
+            shortcut={keysFor("home", ui.shortcuts())}
             tooltipPlacement="above"
             href={href({ view: "terminal" })}
           />
@@ -87,7 +87,7 @@ export function StatusBar() {
           <IconButton
             icon="rightPanel"
             label="Show or hide the right panel"
-            tooltip={`Right panel · ${keysFor("right")}`}
+            tooltip={`Right panel · ${keysFor("right", ui.shortcuts())}`}
             tooltipPlacement="above"
             pressed={!ui.isHidden("right")}
             onClick={() => ui.togglePanel("right")}

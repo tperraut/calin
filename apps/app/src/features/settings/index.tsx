@@ -20,6 +20,7 @@ import { DoctorPage } from "./DoctorPage";
 import { ExportPage } from "./ExportPage";
 import { NotificationsPage } from "./NotificationsPage";
 import { ProjectsPage } from "./ProjectsPage";
+import { useSaveKey } from "./saveKey";
 import { ScheduledPage } from "./ScheduledPage";
 import { ShortcutsPage } from "./ShortcutsPage";
 import { UsagePage } from "./UsagePage";
@@ -122,6 +123,7 @@ export function SettingsMenu() {
 
 /** `/settings` and `/settings/:page`. */
 export function SettingsPage() {
+  useSaveKey();
   const address = useAddress();
   const { desk } = useContext(FormFactorContext);
   // Memos, so that a page whose own query changes (Usage) is not drawn again from scratch.

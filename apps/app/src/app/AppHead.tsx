@@ -9,7 +9,7 @@ import { keysFor } from "./keys";
  * desk has no bar across the top, so the page starts at the top of the window.
  */
 export function AppHead() {
-  const { health } = useContext(AppDataContext);
+  const { health, ui } = useContext(AppDataContext);
   return (
     // The side paddings are the margins of the sections below (Section.tsx): New task ends
     // where they do.
@@ -41,7 +41,7 @@ export function AppHead() {
       <IconButton
         icon="search"
         label="Search"
-        shortcut={keysFor("search")}
+        shortcut={keysFor("search", ui.shortcuts())}
         variant="large"
         class="size-9"
         href={href({ view: "search" })}
@@ -49,7 +49,7 @@ export function AppHead() {
       <IconButton
         icon="newTask"
         label="New task"
-        shortcut={keysFor("new")}
+        shortcut={keysFor("new", ui.shortcuts())}
         variant="primary"
         class="size-9"
         href={href({ view: "new" })}

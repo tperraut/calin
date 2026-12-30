@@ -12,7 +12,7 @@ import { StateTag } from "../ui/StateIcon";
 import { Tabs } from "../ui/Tabs";
 import { href, toolHref, TOOLS, type Tool } from "./address";
 import { BoxShownContext } from "../features/flow/boxShown";
-import { TOOL_LOOK } from "./tools";
+import { TOOL_LOOK, toolTooltip } from "./tools";
 import { AppDataContext } from "./data";
 import { isBare, placeOf, restoredAddress } from "./place";
 import { TASK_AT } from "./ui";
@@ -90,9 +90,8 @@ export function TaskPage() {
           selected={tool()}
           items={TOOLS.map((id) => ({
             id,
-            label: TOOL_LOOK[id].label,
-            icon: TOOL_LOOK[id].icon,
-            tooltip: TOOL_LOOK[id].tooltip,
+            ...TOOL_LOOK[id],
+            tooltip: toolTooltip(id, ui.shortcuts()),
             href: toolHref(task(), id, address()),
           }))}
         />

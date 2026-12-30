@@ -3,13 +3,14 @@ import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
+import { ariaKeys } from "./keyNames";
 import { Tooltip } from "./Tooltip";
 
 export type IconButtonProps = {
   icon: IconName;
   /** What the button does: its accessible name and its tooltip. */
   label: string;
-  /** Shown after the label in the tooltip, as written there: "ALT N". */
+  /** Shown after the label in the tooltip, as written there: "CTRL K". */
   shortcut?: string;
   /** A tooltip other than "label · shortcut", when the label alone says too little. */
   tooltip?: string;
@@ -35,22 +36,6 @@ export type IconButtonProps = {
   /** After the icon: a count. */
   children?: JSX.Element;
 };
-
-/** A modifier as a tooltip prints it → its name in `aria-keyshortcuts`. */
-const KEY_NAMES: Record<string, string> = {
-  CTRL: "Control",
-  ALT: "Alt",
-  ENTER: "Enter",
-  "⌘": "Meta",
-  "⌥": "Alt",
-};
-
-/** A shortcut as a tooltip prints it ("CTRL K") → the value of `aria-keyshortcuts` ("Control+K"). */
-export const ariaKeys = (shortcut: string | undefined): string | undefined =>
-  shortcut
-    ?.split(" ")
-    .map((key) => KEY_NAMES[key] ?? key)
-    .join("+");
 
 const VARIANT = {
   plain: "rounded-small p-1 text-muted hover:bg-selected hover:text-text",

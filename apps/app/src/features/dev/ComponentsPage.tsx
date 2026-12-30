@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For } from "solid-js";
 import { TOOLS } from "../../app/address";
-import { SEND_KEYS } from "../../app/keys";
-import { TOOL_LOOK } from "../../app/tools";
+import { keysFor, SEND_KEYS, SHORTCUTS } from "../../app/keys";
+import { TOOL_LOOK, toolTooltip } from "../../app/tools";
 import { Button } from "../../ui/Button";
 import { Chip } from "../../ui/Chip";
 import { CiTag } from "../../ui/CiTag";
@@ -81,7 +81,12 @@ export default function ComponentsPage() {
           <IconButton icon="settings" label="Settings" />
         </Labelled>
         <Labelled label="boxed">
-          <IconButton icon="newTask" label="New task" shortcut="ALT N" variant="boxed" />
+          <IconButton
+            icon="newTask"
+            label="New task"
+            shortcut={keysFor("new", SHORTCUTS)}
+            variant="boxed"
+          />
         </Labelled>
         <Labelled label="large">
           <IconButton icon="attach" label="Attach a file" variant="large" />
@@ -101,7 +106,12 @@ export default function ComponentsPage() {
           </IconButton>
         </Labelled>
         <Labelled label="link">
-          <IconButton icon="search" label="Search" shortcut="CTRL K" href="/dev/components" />
+          <IconButton
+            icon="search"
+            label="Search"
+            shortcut={keysFor("search", SHORTCUTS)}
+            href="/dev/components"
+          />
         </Labelled>
         <Labelled label="brand marks">
           <span class="flex gap-2">
@@ -193,7 +203,11 @@ export default function ComponentsPage() {
           <Tabs
             label="Icon tabs"
             selected="flow"
-            items={TOOLS.map((id) => ({ id, ...TOOL_LOOK[id] }))}
+            items={TOOLS.map((id) => ({
+              id,
+              ...TOOL_LOOK[id],
+              tooltip: toolTooltip(id, SHORTCUTS),
+            }))}
           />
         </div>
       </Sample>

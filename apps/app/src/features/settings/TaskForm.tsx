@@ -19,6 +19,7 @@ import { Check } from "../../ui/Check";
 import { Card, Choice, Field } from "../../ui/Form";
 import { realRunners, useRunners } from "../setup/machine";
 import { TextArea, TextInput } from "./controls";
+import { SaveButton, SaveForm } from "./saveKey";
 import { choiceOf, cronOf, EVERY_DAY_AT_TWO, type Schedule } from "./schedule";
 import { createCronPreview, isAccepted, ScheduleChooser } from "./ScheduleChooser";
 
@@ -103,95 +104,96 @@ export function TaskForm(props: {
       known.includes(id) ? known.filter((one) => one !== id) : [...known, id],
     );
   return (
-    <Card title={editing === undefined ? "New scheduled task" : "Edit scheduled task"}>
-      <Field label="Name">
-        <TextInput label="Name of the scheduled task" value={name()} onInput={setName} />
-      </Field>
-      <Field label="When">
-        <ScheduleChooser value={schedule()} onChange={setSchedule} preview={preview()} />
-      </Field>
-      <Field label="Prompt" hint="What the task is asked. {{date}} is today's date.">
-        <TextArea label="Prompt" rows={4} value={prompt()} onInput={setPrompt} />
-      </Field>
-      <Field label="Repos">
-        <div role="group" aria-label="Repos" class="flex flex-wrap gap-2">
-          <For each={props.repos}>
-            {(repo) => (
-              <Button selected={repoIds().includes(repo.id)} onClick={() => toggleRepo(repo.id)}>
-                {repo.name}
-              </Button>
+    <SaveForm>
+      <Card title={editing === undefined ? "New scheduled task" : "Edit scheduled task"}>
+        <Field label="Name">
+          <TextInput label="Name of the scheduled task" value={name()} onInput={setName} />
+        </Field>
+        <Field label="When">
+          <ScheduleChooser value={schedule()} onChange={setSchedule} preview={preview()} />
+        </Field>
+        <Field label="Prompt" hint="What the task is asked. {{date}} is today's date.">
+          <TextArea label="Prompt" rows={4} value={prompt()} onInput={setPrompt} />
+        </Field>
+        <Field label="Repos">
+          <div role="group" aria-label="Repos" class="flex flex-wrap gap-2">
+            <For each={props.repos}>
+              {(repo) => (
+                <Button selected={repoIds().includes(repo.id)} onClick={() => toggleRepo(repo.id)}>
+                  {repo.name}
+                </Button>
+              )}
+            </For>
+            <Show when={props.repos.length === 0}>
+              <span class="text-muted">No repo yet.</span>
+            </Show>
+          </div>
+        </Field>
+        <Field label="Tool" hint="Choose a tool to see its models.">
+          <Choice
+            label="Tool"
+            wrap
+            value={runner()}
+            options={withSaved(runner(), [
+              { value: "", label: "Default" },
+              ...runnerChoices(tools()),
+            ])}
+            onChange={(id) => {
+              if (id !== runner()) {
+                setModel("");
+                setEffort("");
+              }
+              setRunner(id);
+            }}
+          />
+        </Field>
+        <Field label="Model">
+          <Choice
+            label="Model"
+            wrap
+            value={model()}
+            options={withSaved(model(), modelChoicesWithDefault(tool()))}
+            onChange={setModel}
+          />
+        </Field>
+        <Field label="Effort">
+          <Choice<Effort | "">
+            label="Effort"
+            value={effort()}
+            options={effortChoicesWithDefault()}
+            onChange={setEffort}
+          />
+        </Field>
+        <Field label="Permissions" hint="Nobody is there to answer, so it cannot ask.">
+          <Choice label="Permissions" value={mode()} options={UNATTENDED} onChange={setMode} />
+        </Field>
+        <Field label="Options">
+          <Check
+            label="Archive its tasks when they finish"
+            checked={autoArchive()}
+            onChange={setAutoArchive}
+          />
+          <Check label="Run once, then switch off" checked={once()} onChange={setOnce} />
+        </Field>
+        <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+          <SaveButton
+            disabled={
+              busy() || name().trim() === "" || prompt().trim() === "" || !isAccepted(preview())
+            }
+            onSave={() => void save()}
+          >
+            {editing === undefined ? "Create" : "Save"}
+          </SaveButton>
+          <Button onClick={props.onClose}>Cancel</Button>
+          <Show when={problem()}>
+            {(why) => (
+              <span role="alert" class="min-w-0 text-small text-error">
+                {why()}
+              </span>
             )}
-          </For>
-          <Show when={props.repos.length === 0}>
-            <span class="text-muted">No repo yet.</span>
           </Show>
         </div>
-      </Field>
-      <Field label="Tool" hint="Choose a tool to see its models.">
-        <Choice
-          label="Tool"
-          wrap
-          value={runner()}
-          options={withSaved(runner(), [
-            { value: "", label: "Default" },
-            ...runnerChoices(tools()),
-          ])}
-          onChange={(id) => {
-            if (id !== runner()) {
-              setModel("");
-              setEffort("");
-            }
-            setRunner(id);
-          }}
-        />
-      </Field>
-      <Field label="Model">
-        <Choice
-          label="Model"
-          wrap
-          value={model()}
-          options={withSaved(model(), modelChoicesWithDefault(tool()))}
-          onChange={setModel}
-        />
-      </Field>
-      <Field label="Effort">
-        <Choice<Effort | "">
-          label="Effort"
-          value={effort()}
-          options={effortChoicesWithDefault()}
-          onChange={setEffort}
-        />
-      </Field>
-      <Field label="Permissions" hint="Nobody is there to answer, so it cannot ask.">
-        <Choice label="Permissions" value={mode()} options={UNATTENDED} onChange={setMode} />
-      </Field>
-      <Field label="Options">
-        <Check
-          label="Archive its tasks when they finish"
-          checked={autoArchive()}
-          onChange={setAutoArchive}
-        />
-        <Check label="Run once, then switch off" checked={once()} onChange={setOnce} />
-      </Field>
-      <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-        <Button
-          variant="primary"
-          disabled={
-            busy() || name().trim() === "" || prompt().trim() === "" || !isAccepted(preview())
-          }
-          onClick={() => void save()}
-        >
-          {editing === undefined ? "Create" : "Save"}
-        </Button>
-        <Button onClick={props.onClose}>Cancel</Button>
-        <Show when={problem()}>
-          {(why) => (
-            <span role="alert" class="min-w-0 text-small text-error">
-              {why()}
-            </span>
-          )}
-        </Show>
-      </div>
-    </Card>
+      </Card>
+    </SaveForm>
   );
 }
