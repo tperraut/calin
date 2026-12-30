@@ -36,17 +36,29 @@ are never cancelled: a cancelled publication would stay half done.
 1. **Plan**: the next version and its notes. Nothing to release stops here, before any build.
 2. **Check and build**, all at once: `make ci`, and each binary on a runner of its own system. Each
    binary is started before it is kept. Nothing outside the run is written.
-3. **Publish**, only when all of them passed, and the only job that may write to the repository:
-   a draft release with both binaries; then the changelog commit and the tag in one atomic push;
+3. **Publish**, only when all of them passed, and with **Recover** the only job that may write to
+   the repository: a draft release with both binaries; then the changelog commit and the tag in one atomic push;
    then the draft is made public.
+4. **Recover**, only when Publish failed or was cancelled: undoes what a killed job could not.
 
 Two releases never race. The publish job holds a lock of its own (`concurrency: release`), whatever
 starts it, on top of the runs of `main` waiting for each other; and the push is refused when `main`
 is not at the commit that was built or when the tag exists.
 
 `main` moved since the run started: publish nothing; the run of the newer push releases both.
-Any failure in step 3 undoes what the job itself made: the draft or release, the tag, and the
-changelog commit, by a push with a lease on that very commit, so that nobody's later work is lost.
+
+Until it is public, the draft's notes start with an HTML comment that names the run and says the
+release is unfinished. Undoing works from that mark, by release id, since drafts can share a tag:
+
+- A failure in step 3 undoes what its own run made. Recover, and Publish before it starts, undo
+  every marked draft; the lock means that no live run owns one.
+- Undone in this order: `main` goes back to before the changelog commit, by a push with a lease on
+  that very commit, so that nobody's later work is lost; the tag; the draft. The draft goes last
+  because it is what shows that something is left, should the undoing itself be killed.
+- `main` and the tag move only when the tag is on the bot's own `chore(release): <tag>` commit and
+  no public release has that tag. A public release and a draft without the mark are never touched.
+- When Recover is lost too, the next Publish undoes the leftover. If that changes the next version,
+  it stops, and running the whole workflow again releases.
 
 The Linux binary is static: it runs on any distribution. The Mac binary is not notarized.
 
