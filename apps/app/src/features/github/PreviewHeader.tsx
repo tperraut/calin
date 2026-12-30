@@ -8,10 +8,29 @@ import { IconButton } from "../../ui/IconButton";
 import { Tabs } from "../../ui/Tabs";
 import { RepoName, StateChip } from "./Chips";
 import { PullRequestActions } from "./PullRequestActions";
-import type { PreviewModel } from "./previewModel";
+import type { Branches, PreviewModel } from "./previewModel";
 import type { WorkStore } from "./work";
 
-/** The title and number of what is open, with its state and repo. */
+/** `base ← head`, a fork's head as "fork"; the head alone when the base is not known. */
+function BranchNames(props: { of: Branches }) {
+  return (
+    <span class="min-w-0 font-code text-mono text-muted wrap-anywhere">
+      <Show when={props.of.base} fallback={<span class="sr-only">Head branch </span>}>
+        {(base) => (
+          <>
+            <span class="sr-only">Base branch </span>
+            {base()}
+            <span aria-hidden="true"> ← </span>
+            <span class="sr-only"> head branch </span>
+          </>
+        )}
+      </Show>
+      {props.of.head ?? "fork"}
+    </span>
+  );
+}
+
+/** The title and number of what is open, with its state, repo and branches. */
 export function PreviewTitle(props: { model: PreviewModel }) {
   return (
     <Show when={props.model.header()} fallback={<div class="font-semibold">Preview</div>}>
@@ -25,6 +44,7 @@ export function PreviewTitle(props: { model: PreviewModel }) {
             <Chip>
               <RepoName name={one().repo} />
             </Chip>
+            <Show when={one().branches}>{(branches) => <BranchNames of={branches()} />}</Show>
           </div>
         </>
       )}

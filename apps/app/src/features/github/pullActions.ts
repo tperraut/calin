@@ -78,14 +78,18 @@ export function createPullActions(
           });
         }
       }),
-    /** Asks Copilot to review the pull request (a confirmed action, like marking ready). */
-    askCopilot: (pull: WorkPullRequest) =>
+    /**
+     * Asks Copilot to review the pull request (a confirmed action, like marking ready); `taken`
+     * runs once GitHub took the request.
+     */
+    askCopilot: (pull: WorkPullRequest, taken: () => void) =>
       act(async () => {
         await api
           .requestReview(pull.repo_id, pull.number, COPILOT_REVIEWER)
           .catch((failure: unknown) => {
             throw named(pull, failure);
           });
+        taken();
       }),
     /**
      * Merges the pull requests in order, each bound to the head commit the dialog showed and to

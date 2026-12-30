@@ -1,12 +1,16 @@
 import type { Api } from "@calin/client/api/http";
+import { TOPIC_SESSIONS } from "@calin/client/api/socket";
+import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import type { WorkReview } from "@calin/client/gen/WorkReview";
 import { makeRepo } from "@calin/client/testing/fixtures";
-import { makeCiCheck, makePullDetail, makeWorkPull } from "@calin/client/testing/work";
+import { makeCiCheck, makeCiRun, makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
-import { find } from "../../test/render";
+import { find, settle } from "../../test/render";
+import { COPILOT_POLL_MS, RERUN_POLL_MS } from "./previewModel";
 
 beforeEach(() =>
   localStorage.setItem(UI_KEY, JSON.stringify({ lists: { pulls: { mine: false, picked: true } } })),
@@ -223,93 +227,221 @@ describe("the preview's ready and merge", () => {
   });
 });
 
-/** A server that remembers who was asked to review: asking Copilot adds it to the reviewers. */
-function copilotServer(patch: Partial<WorkPullRequest>, asked: string[] = []) {
-  const state = { pull: makeWorkPull("web", 77, { title: "Add the Export button", ...patch }) };
-  const requestReview = vi.fn<Api["requestReview"]>((_repo, _number, reviewer) => {
-    asked.push(reviewer);
-    return Promise.resolve();
-  });
+const COPILOT = "copilot-pull-request-reviewer";
+const copilotReview = (id: string): WorkReview => ({
+  author: COPILOT,
+  state: "commented",
+  body: "",
+  submitted_at: 1,
+  id,
+});
+
+/** A server whose answer the test sets: GitHub may list the request late, or never. */
+function copilotServer(patch: Partial<WorkPullRequest>, start: Partial<PullRequestDetail> = {}) {
+  const github = {
+    pull: makeWorkPull("web", 77, { title: "Add the Export button", ...patch }),
+    detail: start,
+  };
+  const requestReview = vi.fn<Api["requestReview"]>(() => Promise.resolve());
+  const getPullRequest = vi.fn<Api["getPullRequest"]>(() =>
+    Promise.resolve(
+      makePullDetail(github.pull, { checks: [makeCiCheck("lint")], ...github.detail }),
+    ),
+  );
   const api: Partial<Api> = {
     listWorkPullRequests: () =>
-      Promise.resolve({ items: [state.pull], problems: [], updated_at: 1 }),
+      Promise.resolve({ items: [github.pull], problems: [], updated_at: 1 }),
     listWorkIssues: () => Promise.resolve({ items: [], problems: [], updated_at: 1 }),
     listRepos: () => Promise.resolve([makeRepo("web")]),
-    getPullRequest: () =>
-      Promise.resolve(
-        makePullDetail(state.pull, {
-          checks: [makeCiCheck("lint")],
-          review_requests: asked.map((one) => (one === "@copilot" ? "copilot" : one)),
-        }),
-      ),
+    getPullRequest,
     requestReview,
   };
-  return { api, requestReview };
+  return { api, github, requestReview, getPullRequest };
 }
 
 describe("the preview's Copilot review", () => {
-  it("asks Copilot once, then reads Copilot review asked and stays blocked", async () => {
-    const one = copilotServer({ state: "open", checks: "passing" });
-    const { host } = await mountApp(PATH, { api: one.api });
-    await until(() => button(actions(host), "Copilot review") !== undefined);
-    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
-    button(actions(host), "Copilot review")?.click();
-    await until(() => button(actions(host), "Copilot review asked") !== undefined);
-    expect(one.requestReview).toHaveBeenCalledExactlyOnceWith("web", 77, "@copilot");
-    expect((button(actions(host), "Copilot review asked") as HTMLButtonElement).disabled).toBe(
-      true,
+  const ASK = "Copilot review";
+  const REVIEWING = "Copilot reviewing…";
+  const copilot = (host: HTMLElement) =>
+    button(actions(host), /^Copilot/) as HTMLButtonElement | undefined;
+  const says = (host: HTMLElement, label: string) =>
+    until(
+      () =>
+        host.querySelector('section[aria-label="Pull request actions"]') !== null &&
+        copilot(host)?.textContent === label,
     );
+  type Server = ReturnType<typeof copilotServer>;
+  const open = async (one: Server, label = ASK) => {
+    const app = await mountApp(PATH, { api: one.api });
+    await says(app.host, label);
+    const readAgain = async () => {
+      const reads = one.getPullRequest.mock.calls.length;
+      app.socket.emit(TOPIC_SESSIONS, { op: "work_changed", repo_id: "web" });
+      await until(() => one.getPullRequest.mock.calls.length > reads);
+    };
+    return { ...app, readAgain };
+  };
+  const ask = async (host: HTMLElement) => {
+    copilot(host)?.click();
+    await says(host, REVIEWING);
+  };
+
+  it("says Copilot is reviewing once GitHub took the request, though no read lists it yet", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const { host, readAgain } = await open(one);
+    expect(copilot(host)?.disabled).toBe(false);
+    await ask(host);
+    expect(one.requestReview).toHaveBeenCalledExactlyOnceWith("web", 77, "@copilot");
+    expect(copilot(host)?.disabled).toBe(true);
+    expect(find(actions(host), "svg").getAttribute("class")).toContain("animate-spin");
+    await readAgain();
+    expect(copilot(host)?.textContent).toBe(REVIEWING);
+  });
+
+  it("follows GitHub's list once it names Copilot, and offers a review again when it no longer does", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const { host, readAgain } = await open(one);
+    await ask(host);
+    one.github.detail = { review_requests: [COPILOT] };
+    await readAgain();
+    expect(copilot(host)?.textContent).toBe(REVIEWING);
+    one.github.detail = { reviews: [copilotReview("PRR_1")] };
+    await readAgain();
+    await says(host, ASK);
+    expect(copilot(host)?.disabled).toBe(false);
+    expect(actions(host).querySelector("svg")).toBeNull();
+  });
+
+  it("ends on a new Copilot review when no read ever listed the request", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const { host, readAgain } = await open(one);
+    await ask(host);
+    one.github.detail = { reviews: [copilotReview("PRR_1")] };
+    await readAgain();
+    await says(host, ASK);
+  });
+
+  it("waits for the new review when Copilot is asked again", async () => {
+    const one = copilotServer({ state: "open" }, { reviews: [copilotReview("PRR_1")] });
+    const { host, readAgain } = await open(one);
+    await ask(host);
+    await readAgain();
+    expect(copilot(host)?.textContent).toBe(REVIEWING);
+    one.github.detail = { reviews: [copilotReview("PRR_1"), copilotReview("PRR_2")] };
+    await readAgain();
+    await says(host, ASK);
+  });
+
+  it("goes on when a read could not say which bots are asked", async () => {
+    const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+    const { host, readAgain } = await open(one, REVIEWING);
+    one.github.detail = { review_threads_problem: "The line comments could not be read." };
+    await readAgain();
+    expect(copilot(host)?.textContent).toBe(REVIEWING);
+    one.github.detail = {};
+    await readAgain();
+    await says(host, ASK);
+  });
+
+  it("still says so when the preview is closed and opened again", async () => {
+    const one = copilotServer({ state: "open", checks: "passing" });
+    const { host } = await open(one);
+    await ask(host);
+    find<HTMLElement>(preview(host), 'a[aria-label="Close"]').click();
+    await until(() => host.querySelector('aside[aria-label="Preview"]') === null);
+    find<HTMLElement>(host, 'a[href*="preview=acme%2Fweb%2F77"]').click();
+    await says(host, REVIEWING);
   });
 
   it("is on a draft too, not blocked by its CI, beside Mark ready", async () => {
-    const one = copilotServer({ state: "draft", checks: "failing" });
-    const { host } = await mountApp(PATH, { api: one.api });
-    await until(() => button(actions(host), "Copilot review") !== undefined);
+    const { host } = await open(copilotServer({ state: "draft", checks: "failing" }));
     expect((button(actions(host), "Mark ready") as HTMLButtonElement).disabled).toBe(true);
-    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
+    expect(copilot(host)?.disabled).toBe(false);
+    await ask(host);
   });
 
-  it("is blocked with its reason on a merged or a closed pull request", async () => {
-    for (const state of ["merged", "closed"] as const) {
-      const one = copilotServer({ state });
-      const { host } = await mountApp(PATH, { api: one.api });
-      await until(() => button(actions(host), "Copilot review") !== undefined);
-      expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(true);
+  it.each(["merged", "closed"] as const)(
+    "is blocked with its reason on a %s pull request, even with a request left open",
+    async (state) => {
+      const one = copilotServer({ state }, { review_requests: [COPILOT] });
+      const { host } = await open(one);
+      expect(copilot(host)?.disabled).toBe(true);
       expect(text(preview(host))).toContain(
         `is ${state}: Copilot reviews open pull requests only.`,
       );
       expect(button(actions(host), "Merge")).toBeUndefined();
-    }
-  });
+    },
+  );
 
-  it("is enabled again once Copilot has reviewed, so it asks again", async () => {
-    const one = copilotServer({ state: "open", checks: "passing" });
-    const reviewed = one.api.getPullRequest;
-    one.api.getPullRequest = (...args) =>
-      reviewed?.(...args).then((detail) => ({
-        ...detail,
-        review_requests: [],
-        reviews: [
-          {
-            author: "copilot-pull-request-reviewer",
-            state: "commented",
-            body: "",
-            submitted_at: 1,
-          },
-        ],
-      })) ?? Promise.reject(new Error("no read"));
-    const { host } = await mountApp(PATH, { api: one.api });
-    await until(() => button(actions(host), "Copilot review") !== undefined);
-    expect((button(actions(host), "Copilot review") as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("shows what the server said when asking is refused", async () => {
+  it("shows what the server said when asking is refused, and does not say it is reviewing", async () => {
     const one = copilotServer({ state: "open", checks: "passing" });
     one.requestReview.mockRejectedValueOnce(new Error("this browser is not paired"));
-    const { host } = await mountApp(PATH, { api: one.api });
-    await until(() => button(actions(host), "Copilot review") !== undefined);
-    button(actions(host), "Copilot review")?.click();
+    const { host } = await open(one);
+    copilot(host)?.click();
     await until(() => text(preview(host)).includes("web #77: this browser is not paired"));
-    expect(button(actions(host), "Copilot review")).toBeDefined();
+    await says(host, ASK);
+    expect(copilot(host)?.disabled).toBe(false);
+  });
+
+  describe("read again while it runs", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }));
+    afterEach(() => void vi.useRealTimers());
+    const pass = async (ms: number) => {
+      vi.advanceTimersByTime(ms);
+      await settle();
+    };
+
+    it("reads every 30 s until the review arrives", async () => {
+      const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+      const { host } = await open(one, REVIEWING);
+      const reads = one.getPullRequest.mock.calls.length;
+      await pass(COPILOT_POLL_MS - 1_000);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads);
+      await pass(1_000);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads + 1);
+      one.github.detail = { reviews: [copilotReview("PRR_1")] };
+      await pass(COPILOT_POLL_MS);
+      await says(host, ASK);
+      await pass(3 * COPILOT_POLL_MS);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads + 2);
+    });
+
+    it("stops when the preview closes", async () => {
+      const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+      const { host } = await open(one, REVIEWING);
+      find<HTMLElement>(preview(host), 'a[aria-label="Close"]').click();
+      await until(() => host.querySelector('aside[aria-label="Preview"]') === null);
+      const reads = one.getPullRequest.mock.calls.length;
+      await pass(3 * COPILOT_POLL_MS);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads);
+    });
+
+    it("does not read a merged pull request again for a request left open", async () => {
+      const one = copilotServer({ state: "merged" }, { review_requests: [COPILOT] });
+      await open(one);
+      const reads = one.getPullRequest.mock.calls.length;
+      await pass(3 * COPILOT_POLL_MS);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads);
+    });
+
+    it("adds no read to those of an awaited re-run", async () => {
+      const one = copilotServer(
+        { state: "open", branch: "fix/77" },
+        { review_requests: [COPILOT], checks: [makeCiCheck("e2e", "failure")] },
+      );
+      one.api.listWorkRuns = () =>
+        Promise.resolve({
+          items: [makeCiRun("web", 55, { branch: "fix/77" })],
+          problems: [],
+          updated_at: 1,
+        });
+      one.api.rerunFailed = () => Promise.resolve();
+      const { host } = await open(one, REVIEWING);
+      button(preview(host), "Re-run CI")?.click();
+      await until(() => button(preview(host), "Re-run asked") !== undefined);
+      const reads = one.getPullRequest.mock.calls.length;
+      for (let at = 0; at < COPILOT_POLL_MS; at += RERUN_POLL_MS) await pass(RERUN_POLL_MS);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads + COPILOT_POLL_MS / RERUN_POLL_MS);
+    });
   });
 });
