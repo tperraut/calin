@@ -3,7 +3,7 @@
 import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import { counted } from "@calin/client/words";
-import { isOpen } from "../../model/task";
+import { canStop } from "../../model/task";
 import { currentStep } from "../details/info";
 import type { FlowAgent, Subagent } from "./team";
 
@@ -133,7 +133,7 @@ export function stepUnderWay(
   task: Pick<SessionDetail, "session" | "steps">,
 ): StepUnderWay | undefined {
   const { session, steps = [] } = task;
-  if (session.archived === true || !isOpen(session.status)) return undefined;
+  if (session.archived === true || !canStop(session.status)) return undefined;
   const at = currentStep(steps);
   const step = steps[at];
   if (step === undefined) return undefined;

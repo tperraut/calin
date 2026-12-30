@@ -83,6 +83,7 @@ const TAKES_MESSAGES: readonly SessionStatus[] = [
   "running",
   "review",
   "waiting",
+  "done",
   "failed",
   "cancelled",
 ];

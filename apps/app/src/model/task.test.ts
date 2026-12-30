@@ -8,6 +8,7 @@ import {
   attentionOf,
   canInterrupt,
   canStop,
+  isOpen,
   countTasks,
   listTasks,
   pullRequestCount,
@@ -69,6 +70,9 @@ describe("the statuses the server takes an action in", () => {
   ];
   it("interrupts a turn under way or waiting for a slot", () => {
     expect(ALL.filter(canInterrupt)).toEqual(["queued", "running", "waiting"]);
+  });
+  it("keeps a done task open, but for a stop", () => {
+    expect(ALL.filter((status) => !isOpen(status))).toEqual(["failed", "cancelled"]);
   });
   it("stops anything that is not over", () => {
     expect(ALL.filter(canStop)).toEqual(["queued", "preparing", "running", "waiting", "review"]);

@@ -16,6 +16,8 @@ describe("reviewPlanner", () => {
     expect(reviewPlanner("missing", sessions)).toBeUndefined();
     expect(reviewPlanner("c1", sessions.slice(1))).toBeUndefined();
     sessions[0].status = "done";
+    expect(reviewPlanner("c1", sessions)).toBe("t1");
+    sessions[0].status = "preparing";
     expect(reviewPlanner("c1", sessions)).toBeUndefined();
   });
 });
