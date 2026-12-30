@@ -10792,7 +10792,7 @@ func (v *RepoMode) decode(d *decoder) {
 func (v RepoMode) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *RepoMode) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfRepoProblem = []string{"repo_id", "name", "problem"}
+var fieldsOfRepoProblem = []string{"repo_id", "name", "problem", "kept_at"}
 
 func (v *RepoProblem) encode(e *encoder) {
 	e.raw(`{"repo_id":`)
@@ -10801,6 +10801,8 @@ func (v *RepoProblem) encode(e *encoder) {
 	writeString(&v.Name, e)
 	e.raw(`,"problem":`)
 	writeString(&v.Problem, e)
+	e.raw(`,"kept_at":`)
+	writeOption(&v.KeptAt, e, writeInt64)
 	e.raw(`}`)
 }
 
@@ -10822,6 +10824,10 @@ func (v *RepoProblem) decode(d *decoder) {
 		case "problem":
 			if d.markSeen(&seen, 1<<2, "problem") {
 				readString(&v.Problem, d)
+			}
+		case "kept_at":
+			if d.markSeen(&seen, 1<<3, "kept_at") {
+				readOption(&v.KeptAt, d, readInt64)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
@@ -15197,7 +15203,7 @@ func (v *WorkIssue) decode(d *decoder) {
 func (v WorkIssue) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *WorkIssue) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfWorkIssues = []string{"items", "problems", "github_limit", "viewer", "project_fields", "project_problem", "updated_at"}
+var fieldsOfWorkIssues = []string{"items", "problems", "github_limit", "viewer", "project_fields", "project_problem", "updated_at", "next_read_at"}
 
 func (v *WorkIssues) encode(e *encoder) {
 	e.raw(`{"items":`)
@@ -15214,6 +15220,8 @@ func (v *WorkIssues) encode(e *encoder) {
 	writeOption(&v.ProjectProblem, e, (*ProjectProblem).encode)
 	e.raw(`,"updated_at":`)
 	writeInt64(&v.UpdatedAt, e)
+	e.raw(`,"next_read_at":`)
+	writeOption(&v.NextReadAt, e, writeInt64)
 	e.raw(`}`)
 }
 
@@ -15251,6 +15259,10 @@ func (v *WorkIssues) decode(d *decoder) {
 		case "updated_at":
 			if d.markSeen(&seen, 1<<6, "updated_at") {
 				readInt64(&v.UpdatedAt, d)
+			}
+		case "next_read_at":
+			if d.markSeen(&seen, 1<<7, "next_read_at") {
+				readOption(&v.NextReadAt, d, readInt64)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
@@ -15532,7 +15544,7 @@ func (v *WorkPullRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalFrom(dec, v)
 }
 
-var fieldsOfWorkPullRequests = []string{"items", "problems", "github_limit", "viewer", "updated_at"}
+var fieldsOfWorkPullRequests = []string{"items", "problems", "github_limit", "viewer", "updated_at", "next_read_at"}
 
 func (v *WorkPullRequests) encode(e *encoder) {
 	e.raw(`{"items":`)
@@ -15545,6 +15557,8 @@ func (v *WorkPullRequests) encode(e *encoder) {
 	writeOption(&v.Viewer, e, writeString)
 	e.raw(`,"updated_at":`)
 	writeInt64(&v.UpdatedAt, e)
+	e.raw(`,"next_read_at":`)
+	writeOption(&v.NextReadAt, e, writeInt64)
 	e.raw(`}`)
 }
 
@@ -15574,6 +15588,10 @@ func (v *WorkPullRequests) decode(d *decoder) {
 		case "updated_at":
 			if d.markSeen(&seen, 1<<4, "updated_at") {
 				readInt64(&v.UpdatedAt, d)
+			}
+		case "next_read_at":
+			if d.markSeen(&seen, 1<<5, "next_read_at") {
+				readOption(&v.NextReadAt, d, readInt64)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")

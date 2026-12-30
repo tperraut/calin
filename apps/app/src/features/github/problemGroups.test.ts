@@ -1,6 +1,6 @@
 import type { RepoProblem } from "@calin/client/gen/RepoProblem";
 import { describe, expect, it } from "vite-plus/test";
-import { groupProblems, groupSummary, limitSummary } from "./problemGroups";
+import { groupProblems, groupSummary, limitSummary, readSummary } from "./problemGroups";
 
 const problem = (name: string, reason: string): RepoProblem => ({
   repo_id: name,
@@ -23,10 +23,34 @@ describe("groupProblems", () => {
   });
 
   it("names a lone repo and counts several", () => {
-    expect(groupSummary({ reason: "no access", repos: ["web"] })).toBe("web: no access");
-    expect(groupSummary({ reason: "HTTP 502", repos: ["api", "web", "cli"] })).toBe(
+    expect(groupSummary({ reason: "no access", repos: ["web"] }, 0)).toBe("web: no access");
+    expect(groupSummary({ reason: "HTTP 502", repos: ["api", "web", "cli"] }, 0)).toBe(
       "Could not read 3 repos: HTTP 502",
     );
+  });
+});
+
+describe("what is kept on screen", () => {
+  const read = new Date(2026, 11, 8, 14, 5).getTime();
+  const minute = 60_000;
+
+  it("says from when the rows of repos that failed are, by the oldest", () => {
+    const [group] = groupProblems([
+      { ...problem("api", "HTTP 502"), kept_at: read + minute },
+      { ...problem("web", "HTTP 502"), kept_at: read },
+      problem("cli", "HTTP 502"),
+    ]);
+    expect(group.keptAt).toBe(read);
+    expect(groupSummary(group, read)).toMatch(/HTTP 502 \(showing what was read at .*05.*\)$/);
+  });
+
+  it("says when a list was read and when it is read again", () => {
+    const times = { at: read, next: read + 5 * minute };
+    expect(readSummary(times, read)).toMatch(
+      /^Read from GitHub at .*05.*\. Next read at .*10.*\.$/,
+    );
+    expect(readSummary(times, read + 6 * minute)).toMatch(/Next read: due now\.$/);
+    expect(readSummary({ at: read, next: undefined }, read)).not.toContain("Next read");
   });
 });
 

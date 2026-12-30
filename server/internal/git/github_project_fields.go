@@ -7,7 +7,10 @@ import (
 	"calin/internal/proto"
 )
 
-const priorityField = "Priority"
+const (
+	priorityField = "Priority"
+	searchPage    = 100
+)
 
 const (
 	// projectItemsQuery is what an issue says of the project fields. It also asks for the issue's
@@ -24,7 +27,8 @@ const (
 
 	// projectFieldsQuery asks for the project fields of a repository's issues. On the real project
 	// it took 1.6 s where `gh project item-list` takes 17 s and stops at 200 items.
-	projectFieldsQuery = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{... on Issue{number " +
+	projectFieldsQuery = "query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){" +
+		"pageInfo{hasNextPage endCursor} nodes{... on Issue{number " +
 		projectItemsQuery + "}}}}"
 )
 
@@ -37,29 +41,45 @@ type ProjectFields struct {
 }
 
 // ProjectFields are the fields of the issues query lists in repository (`owner/name`), by issue
-// number, for the issues that sit in project. One call, whatever the project's size.
+// number, for the issues that sit in project. One call per 100 issues, whatever the project's size.
 func (g GitHub) ProjectFields(ctx context.Context, project ProjectRef, repository string, query IssueQuery) (map[uint32]ProjectFields, error) {
 	search := "q=repo:" + repository + " is:issue " + searchedState(query.State) + " sort:created-desc"
 	if query.AssigneeMe {
 		search += " assignee:@me"
 	}
-	out, err := g.searchIssues(ctx, projectFieldsQuery, search)
-	if err != nil {
-		return nil, err
-	}
-	answer, err := parseAnswer[rawFieldsAnswer]("api graphql", out)
 	found := map[uint32]ProjectFields{}
-	for _, node := range withoutNulls(answer.Data.Search.Nodes) {
-		if fields := node.fieldsIn(project); node.Number != nil && fields != nil {
-			found[*node.Number] = *fields
+	page := []string{search}
+	for read := uint32(searchPage); ; read += searchPage {
+		out, err := g.searchIssues(ctx, projectFieldsQuery, page...)
+		if err != nil {
+			return nil, err
 		}
+		answer, err := parseAnswer[rawFieldsAnswer]("api graphql", out)
+		if err != nil {
+			return nil, err
+		}
+		for _, node := range withoutNulls(answer.Data.Search.Nodes) {
+			if fields := node.fieldsIn(project); node.Number != nil && fields != nil {
+				found[*node.Number] = *fields
+			}
+		}
+		next := answer.Data.Search.PageInfo
+		if !next.HasNextPage || read >= query.Limit {
+			return found, nil
+		}
+		page = []string{search, "after=" + next.EndCursor}
 	}
-	return found, err
 }
 
 type rawFieldsAnswer struct {
 	Data struct {
-		Search rawNodes[rawIssueFields] `json:"search"`
+		Search struct {
+			PageInfo struct {
+				HasNextPage bool   `json:"hasNextPage" absent:"ok"`
+				EndCursor   string `json:"endCursor" absent:"ok"`
+			} `json:"pageInfo" absent:"ok"`
+			rawNodes[rawIssueFields]
+		} `json:"search"`
 	} `json:"data"`
 }
 

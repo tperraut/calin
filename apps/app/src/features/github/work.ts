@@ -26,6 +26,9 @@ export type WorkStore = ReturnType<typeof createWork>;
 /** How often the page asks again while it is open (the server's own poll is slower). */
 export const REFRESH_MS = 30_000;
 
+/** When a list was read from GitHub, and when it is read again: Unix milliseconds. */
+export type ReadTimes = { at: number; next: number | undefined };
+
 type PullRef = Pick<WorkPullRequest, "repo_id" | "number">;
 
 const itemKey = (repoId: string, number: number): string => `${repoId}#${number}`;
@@ -63,8 +66,8 @@ export function createWork(api: WorkApi) {
   // when each list was read: the lists then show what was kept.
   const [pullLimit, setPullLimit] = createSignal<GithubLimit | undefined>();
   const [issueLimit, setIssueLimit] = createSignal<GithubLimit | undefined>();
-  const [pullsAt, setPullsAt] = createSignal<number | undefined>();
-  const [issuesAt, setIssuesAt] = createSignal<number | undefined>();
+  const [pullTimes, setPullTimes] = createSignal<ReadTimes | undefined>();
+  const [issueTimes, setIssueTimes] = createSignal<ReadTimes | undefined>();
   const [error, setError] = createSignal<string | undefined>();
   const [names, setNames] = createSignal<ReadonlyMap<string, string>>(new Map());
   // The first failing check's name of a failing pull request, found once per change of it.
@@ -139,7 +142,7 @@ export function createWork(api: WorkApi) {
     if (list.viewer !== undefined) setViewer(list.viewer);
     setIssueProblems(list.problems);
     setIssueLimit(list.github_limit);
-    setIssuesAt(list.updated_at);
+    setIssueTimes({ at: list.updated_at, next: list.next_read_at });
     setProjectFields(list.project_fields === true);
     setProjectProblem(list.project_problem);
     learnRepositories();
@@ -177,7 +180,7 @@ export function createWork(api: WorkApi) {
     if (pullList.viewer !== undefined) setViewer(pullList.viewer);
     setPullProblems(pullList.problems);
     setPullLimit(pullList.github_limit);
-    setPullsAt(pullList.updated_at);
+    setPullTimes({ at: pullList.updated_at, next: pullList.next_read_at });
     setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
     learnRepositories();
     findFailing(pullList.items);
@@ -228,10 +231,13 @@ export function createWork(api: WorkApi) {
       const [pull, issue] = [pullLimit(), issueLimit()];
       return pull?.reached ? pull : issue?.reached ? issue : (pull ?? issue);
     },
-    /** When the oldest of the lists on screen was read, in Unix milliseconds. */
-    keptAt: (): number | undefined => {
-      const known = [pullsAt(), issuesAt()].filter((at) => at !== undefined);
-      return known.length === 0 ? undefined : Math.min(...known);
+    /** Of one list, or of the one read longest ago; `undefined` until the first answer. */
+    readTimes: (list?: "issues" | "pulls"): ReadTimes | undefined => {
+      const known = [
+        ...(list === "issues" ? [] : [pullTimes()]),
+        ...(list === "pulls" ? [] : [issueTimes()]),
+      ].filter((times) => times !== undefined);
+      return known.sort((a, b) => a.at - b.at)[0];
     },
     /** Asks again; a call while one runs shares it. */
     refresh,

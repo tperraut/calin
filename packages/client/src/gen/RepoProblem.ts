@@ -3,4 +3,8 @@
 /**
  * Why a repo is missing from a list.
  */
-export type RepoProblem = { repo_id: string, name: string, problem: string, };
+export type RepoProblem = { repo_id: string, name: string, problem: string, 
+/**
+ * When the rows still listed for the repo were read, in Unix milliseconds; absent with no rows.
+ */
+kept_at?: number, };

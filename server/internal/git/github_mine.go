@@ -95,8 +95,12 @@ func searchedState(state proto.IssueState) string {
 	return "is:open"
 }
 
-func (g GitHub) searchIssues(ctx context.Context, query, search string) (string, error) {
-	return g.projectCall(ctx, readProjects, "api", "graphql", "-f", "query="+query, "-f", search)
+func (g GitHub) searchIssues(ctx context.Context, query string, variables ...string) (string, error) {
+	args := []string{"api", "graphql", "-f", "query=" + query}
+	for _, variable := range variables {
+		args = append(args, "-f", variable)
+	}
+	return g.projectCall(ctx, readProjects, args...)
 }
 
 // MyPullRequests are the 100 newest pull requests the signed-in user created, in every repository.

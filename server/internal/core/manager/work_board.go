@@ -18,6 +18,8 @@ type fetched[T any] struct {
 
 func (f *fetched[T]) young(keep time.Duration) bool { return f != nil && time.Since(f.at) < keep }
 
+func (f fetched[T]) wasRead() bool { return !f.at.IsZero() }
+
 type workBoard struct {
 	mu       sync.Mutex
 	repos    map[string]*repoWork
@@ -257,6 +259,11 @@ func (r *repoWork) issues(key issueKey, project *git.ProjectRef, keep time.Durat
 		return *list, true
 	}
 	return fetched[issueRead]{}, false
+}
+
+func (r *repoWork) keepsFields(key issueKey, project *git.ProjectRef) bool {
+	kept, ok := r.issues(key, project, keptForever)
+	return ok && len(kept.items.fields) > 0
 }
 
 func (r *repoWork) failed(interval time.Duration) {

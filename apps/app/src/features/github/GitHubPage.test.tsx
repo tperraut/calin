@@ -9,12 +9,13 @@ import {
   makeWorkPull,
 } from "@calin/client/testing/work";
 import { flush } from "solid-js";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 import { chooseSortBy, clickHeader, flipDirection } from "../../test/sorting";
 import { RERUN_POLL_MS } from "./Preview";
+import { REFRESH_MS } from "./work";
 
 // Most tests here read whole lists: they start on All, as a user who chose it. The default,
 // Mine, has its own test.
@@ -121,6 +122,37 @@ describe("the pull requests table", () => {
       },
     });
     await until(() => text(find(host, "main")).includes("gh is not signed in"));
+  });
+});
+
+describe("how old the lists are", () => {
+  it("says it for the list on screen, and keeps the rows when a refresh fails", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const next = Date.now() + 5 * 60_000;
+    let fails = false;
+    const { host } = await mountApp("/github/pulls", {
+      api: {
+        ...lists(),
+        listWorkPullRequests: () =>
+          fails
+            ? Promise.reject(new Error("no answer"))
+            : Promise.resolve({
+                items: pulls(),
+                problems: [],
+                updated_at: Date.now(),
+                next_read_at: next,
+              }),
+      },
+    });
+    const main = () => text(find(host, "main"));
+    await until(() => rows(host).length === 4);
+    expect(main()).toMatch(/Read from GitHub at .+ Next read at /);
+    expect(main()).not.toContain("could not be refreshed");
+    fails = true;
+    vi.advanceTimersByTime(REFRESH_MS);
+    await until(() => main().includes("The lists could not be refreshed: no answer"));
+    expect(rows(host).length).toBe(4);
   });
 });
 

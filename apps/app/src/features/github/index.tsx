@@ -152,7 +152,9 @@ export function GitHubPage() {
               )}
             </For>
           </div>
-          <Problems work={work} />
+          <Show when={list() !== "deployments"}>
+            <Problems work={work} list={list() === "issues" ? "issues" : "pulls"} />
+          </Show>
           <ListView list={list()} work={work} />
           <Show when={list() === "pulls"}>
             <p class="mt-3 mb-0 text-muted">
