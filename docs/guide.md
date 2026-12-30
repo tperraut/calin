@@ -1817,7 +1817,7 @@ Keys: CTRL J new task, CTRL K search, ALT H home terminal, ALT E left panel, ALT
 Changes, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
 the tooltips and the Shortcuts page then print ⌥ and ⌘. Keys are matched by their physical place, so they work on
 every keyboard layout, and are named as on a US keyboard. In a terminal, Ctrl with a letter goes to the shell
-(Ctrl+J is a newline there); on a Mac, ⌘J still opens New task from it.
+(Ctrl+J is a newline there); on a Mac, ⌘J still opens New task from it. What AltGr types never runs a shortcut.
 
 To change a key, open **Settings → Shortcuts**, click the keys of a row and press the new ones. They are saved at once,
 in this browser, and used without a reload. Escape, or leaving the button, keeps the old ones; **Reset** on a changed
@@ -1826,7 +1826,7 @@ save (Ctrl+S) or send (Ctrl+Enter), are refused with the reason. A browser may k
 and ⌘W: Calin never gets those.
 
 In the settings, Ctrl+S (⌘S) is a click on **Save**, also while you type in a field. Where a form has a Save button of
-its own (a repo's base or commands, a scheduled task), that one is pressed when the focus is in the form.
+its own (a repo's base or commands, a scheduled task), that one is pressed when the focus is in the form, and only then.
 
 ### Where each screen lives
 

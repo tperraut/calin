@@ -20,10 +20,16 @@ import {
 type Modifiers = { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean };
 const press = (code: string, modifiers: Modifiers = {}) => ({
   code,
+  key: "",
   altKey: modifiers.alt ?? false,
   ctrlKey: modifiers.ctrl ?? false,
   metaKey: modifiers.meta ?? false,
   shiftKey: modifiers.shift ?? false,
+});
+const savePress = (code: string, key: string) => ({ ...press(code, { ctrl: true }), key });
+const altGr = (code: string) => ({
+  ...press(code, { ctrl: true, alt: true }),
+  getModifierState: (name: string) => name === "AltGraph",
 });
 const inbox: Address = { view: "inbox" };
 const task: Address = { view: "task", task: "s1", tool: "flow", panel: "files" };
@@ -76,6 +82,22 @@ describe("keyAction", () => {
     expect(keyAction({ ...keys, shiftKey: false }, inbox, changed)).toBeUndefined();
     expect(keyAction(press("KeyJ", { ctrl: true }), inbox, changed)).toBeUndefined();
     expect(keyAction(press("KeyK", { ctrl: true }), inbox, changed)).toEqual({ go: "/search" });
+  });
+});
+
+describe("presses that are never a shortcut", () => {
+  it("leaves a save press alone, whatever key prints S, imported keys included", () => {
+    const dvorak = shortcutsWith(readChanges({ new: { code: "Semicolon", ctrl: true } }));
+    expect(keyAction(savePress("Semicolon", "s"), inbox, dvorak)).toBeUndefined();
+    expect(keyAction(savePress("Semicolon", ";"), inbox, dvorak)).toEqual({ go: "/new" });
+  });
+
+  it("leaves AltGr alone: it types a character", () => {
+    const changed = shortcutsWith({ new: { code: "KeyQ", ctrl: true, alt: true } });
+    expect(keyAction(altGr("KeyQ"), inbox, changed, false)).toBeUndefined();
+    expect(keyAction(altGr("KeyQ"), inbox, changed, true)).toEqual({ go: "/new" });
+    const plain = { ...altGr("KeyQ"), getModifierState: () => false };
+    expect(keyAction(plain, inbox, changed, false)).toEqual({ go: "/new" });
   });
 });
 
@@ -178,6 +200,13 @@ describe("keys that are refused", () => {
     expect(refusalOf("new", { code: "KeyS", ctrl: true, shift: true }, SHORTCUTS)).toBeUndefined();
   });
 
+  it("refuses a key it cannot name", () => {
+    expect(refusalOf("new", { code: "MediaPlayPause", ctrl: true }, SHORTCUTS)).toContain("key");
+    expect(refusalOf("new", { code: "F12", ctrl: true }, SHORTCUTS)).toBeUndefined();
+    expect(keysOf({ code: "constructor", ctrl: true }, false)).toBe("CTRL constructor");
+    expect(ariaKeys("CTRL constructor")).toBe("Control+constructor");
+  });
+
   it("takes a shortcut's own keys again", () => {
     expect(refusalOf("new", { code: "KeyJ", ctrl: true }, SHORTCUTS)).toBeUndefined();
   });
@@ -201,6 +230,9 @@ describe("reading stored changes", () => {
     ["no key", { new: { ctrl: true } }],
     ["a key that is not text", { new: { code: 7, ctrl: true } }],
     ["a key with a strange name", { new: { code: "Key P\n", ctrl: true } }],
+    ["a key by its letter alone", { new: { code: "K", ctrl: true } }],
+    ["the name of an object's own property", { new: { code: "constructor", ctrl: true } }],
+    ["a key that Calin cannot name", { new: { code: "MediaPlayPause", ctrl: true } }],
     ["a modifier as the key", { new: { code: "ShiftLeft", ctrl: true } }],
     ["a modifier that is not yes or no", { new: { code: "KeyP", ctrl: "yes" } }],
     ["no modifier", { new: { code: "KeyP" } }],

@@ -415,18 +415,22 @@ user's changes over it, so all follow a change at once.
 New task is not on Alt+N: Option+N types ~ on a Mac.
 
 - **Matching.** By physical key (`KeyboardEvent.code`) and exactly the modifiers Mod, Alt and Shift. A
-  key is named as on a US keyboard.
+  key is named as on a US keyboard. A held key runs its shortcut once. A press that types a character
+  with AltGr never runs one (Windows reports AltGr as Ctrl+Alt), except on an Apple system, where
+  Option is Alt.
 - **Changing.** A click on a row's keys records the next press and saves it. A modifier alone keeps
   recording; Escape or losing the focus cancels. The press does not run the shortcut it names. Reset
   brings one default back, unless another shortcut took it since.
-- **Refused**, with the reason: keys without Mod or Alt, keys another shortcut has, Mod+S (saves)
-  and Mod+Enter with or without Alt or Shift (sends).
+- **Refused**, with the reason: keys without Mod or Alt, keys another shortcut has, keys Calin has no
+  name for (media keys), Mod+S (saves) and Mod+Enter with or without Alt or Shift (sends). Mod+S is the
+  key that prints S: on a layout where that is another key, that one is refused too, and a stored
+  shortcut on it does not run.
 - **Kept** in this browser, only what differs from the default, as `shortcuts` of the UI state, which
   Export and import carries. On reading, a change that is broken or refused is left out. When two
   changes clash, the later one in the table is left out, until no two shortcuts share keys.
 - **Terminal.** The shell gets what xterm.js sends it, Ctrl+J included. ⌘ keys reach the app.
 - **Saving.** In the settings, Mod+S clicks the Save button of the form that has the focus, else the
-  page's. A disabled button does nothing, and nothing is saved behind an open dialog. The browser's
+  page's own. A form without the focus is never saved. A disabled button does nothing, and nothing is saved behind an open dialog. The browser's
   own save dialog never opens in the settings.
 
 ## 4. Workflow editor

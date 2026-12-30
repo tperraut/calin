@@ -27,6 +27,7 @@ function Keys(props: { data: AppData }) {
       const action = keyAction(event, address(), props.data.ui.shortcuts());
       if (action === undefined) return;
       event.preventDefault();
+      if (event.repeat) return;
       if ("go" in action) navigate(action.go);
       else props.data.ui.togglePanel(action.toggle);
     };

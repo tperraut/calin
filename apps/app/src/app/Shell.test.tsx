@@ -139,6 +139,22 @@ describe("the desk layout", () => {
   });
 });
 
+it("runs a shortcut once while its keys are held, and keeps the browser from having them", async () => {
+  await mountApp("/", { sessions: tasks() });
+  const hold = (repeat: boolean) => {
+    const init = { code: "KeyE", altKey: true, bubbles: true, cancelable: true, repeat };
+    const event = new KeyboardEvent("keydown", init);
+    document.dispatchEvent(event);
+    flush();
+    return event.defaultPrevented;
+  };
+  const hidden = () => JSON.parse(localStorage.getItem("calin.app.ui.v1") ?? "{}").hidden?.left;
+  expect(hold(false)).toBe(true);
+  expect(hidden()).toBe(true);
+  expect(hold(true)).toBe(true);
+  expect(hidden()).toBe(true);
+});
+
 describe("the phone layout", () => {
   it("shows the task list as the inbox, with the five places at the bottom", async () => {
     const windows = [

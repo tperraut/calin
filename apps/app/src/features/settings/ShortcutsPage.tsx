@@ -1,8 +1,18 @@
 // Settings, Shortcuts: every shortcut with the keys it has in this browser, and changing them
 // (workspace spec, section 3).
-import { createSignal, Show, useContext } from "solid-js";
+import { createEffect, createSignal, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
-import { APPLE, comboOf, isModifierPress, keysFor, SHORTCUTS, type Shortcut } from "../../app/keys";
+import {
+  APPLE,
+  comboOf,
+  isAltGrPress,
+  isModifierPress,
+  isSavePress,
+  keysFor,
+  SAVE_REFUSAL,
+  SHORTCUTS,
+  type Shortcut,
+} from "../../app/keys";
 import { Button } from "../../ui/Button";
 import { Page } from "../../ui/Form";
 import { Note, Table } from "./controls";
@@ -53,13 +63,22 @@ function ShortcutKeys(props: { shortcut: Shortcut }) {
   const [recording, setRecording] = createSignal(false);
   const [refusal, setRefusal] = createSignal<string>();
   let button: HTMLButtonElement | undefined;
+  /** The key that ended the last recording: while it is held, its repeats are not for anyone. */
+  let recorded: string | undefined;
   const keys = () => keysFor(props.shortcut.id, ui.shortcuts());
   const stop = () => {
     setRecording(false);
     setRefusal(undefined);
   };
+  createEffect(ui.shortcuts, () => setRefusal(undefined));
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!recording()) return;
+    if (!recording()) {
+      if (!event.repeat) recorded = undefined;
+      if (event.code !== recorded) return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const held = event.ctrlKey || event.metaKey || event.altKey;
     // Tab still moves the focus, which ends the recording.
     if (event.code === "Tab" && !held) return;
@@ -67,14 +86,19 @@ function ShortcutKeys(props: { shortcut: Shortcut }) {
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Escape") return stop();
-    if (event.repeat || isModifierPress(event)) return;
-    const why = ui.setShortcut(props.shortcut.id, comboOf(event));
-    if (why === undefined) stop();
-    else setRefusal(why);
+    if (event.repeat || isModifierPress(event) || isAltGrPress(event)) return;
+    const why = isSavePress(event)
+      ? SAVE_REFUSAL
+      : ui.setShortcut(props.shortcut.id, comboOf(event));
+    if (why !== undefined) {
+      setRefusal(why);
+      return;
+    }
+    recorded = event.code;
+    stop();
   };
   const reset = () => {
     setRefusal(ui.setShortcut(props.shortcut.id, undefined));
-    // Reset goes away with the change it undoes.
     button?.focus();
   };
   return (
@@ -105,7 +129,12 @@ function ShortcutKeys(props: { shortcut: Shortcut }) {
         {recording() ? "Press the keys…" : keys()}
       </button>
       <Show when={ui.isShortcutChanged(props.shortcut.id) && !recording()}>
-        <Button size="small" class="min-w-11" onClick={reset}>
+        <Button
+          size="small"
+          label={`Reset ${props.shortcut.action}`}
+          class="min-w-11"
+          onClick={reset}
+        >
           Reset
         </Button>
       </Show>
