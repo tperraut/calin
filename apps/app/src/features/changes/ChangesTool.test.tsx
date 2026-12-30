@@ -411,7 +411,7 @@ describe("the Changes tool", () => {
 
   it("keeps drafts when the planner cannot receive messages even with a running child", async () => {
     const sessions = team();
-    sessions[0].status = "done";
+    sessions[0].status = "preparing";
     const { host } = await mountApp(FILE_URL, {
       sessions,
       api: { getChanges: () => Promise.resolve(changes()), getDiff: () => Promise.resolve(diff()) },
