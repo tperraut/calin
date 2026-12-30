@@ -64,10 +64,11 @@ the style of `git log`.
 | `server/internal/auth` | Sign-in with OpenID Connect, sessions, device tokens, paired browsers | The most security-sensitive code here. No web framework. Prefer refusing to guessing; every refusal has a test; no secret in any log (`internal/secret` hides it when printed). Its rules are `docs/specs/2026-11-27-remote-access.md`. |
 | `server/internal/push` | Web Push: VAPID keys, subscriptions, encryption, sending | Crypto from the standard library only. An endpoint is a capability URL: log its host, never the URL. |
 | `server/internal/install` | Renders and checks a server installation | Never changes the machine: it renders files and commands, and runs read-only probes. Rendered files have golden tests. |
+| `server/internal/update` | Finds new releases, replaces the running binary and goes back when the new one does not start | Its rules are `docs/specs/2026-12-30-releases-and-updates.md`, sections 4 and 5. It replaces a running executable: refuse rather than guess, and every refusal has a test. Only the confirmed route reaches `Apply`. |
 | `server/internal/agents` | The runner interface and its implementations (`mock`, `claude`, `codex`) | Nothing runner-specific leaks past the interface. Every runner emits the event bodies of `internal/proto` only. A runner is tested against recorded fixtures in `fixtures/`. |
 | `server/internal/server` | HTTP routes, the WebSocket, the tool endpoint, static assets | Routes live under `/api/v1` and match the table in `internal/proto/api.go` exactly. Handlers stay thin and call `internal/core`. |
 | `server/internal/outbound`, `secret`, `files`, `text` | Shared helpers: HTTP requests to other servers, values that must not be printed, path resolution and folder removal, text for people | Look here before writing a helper. |
-| `server/internal/testkit` | Helpers that tests of several packages share: whether a process is still alive, what a test left running, a sign-in provider | Only tests and `server/tools/signin-provider` import it. Works on Linux and macOS alike: no `/proc` without a fallback. |
+| `server/internal/testkit` | Helpers that tests of several packages share: whether a process is still alive, what a test left running, a sign-in provider, GitHub's releases | Only tests and `server/tools/signin-provider` import it. Works on Linux and macOS alike: no `/proc` without a fallback. |
 | `packages/client` | The wire types (`src/gen/`), the REST and WebSocket clients (`src/api/`) and their test builders (`src/testing/`), imported by the web app as `@calin/client/*` | No UI code and no app state. The app imports it through a path alias; it is never built on its own. |
 | `apps/app` | The SolidJS app the binary serves (`docs/design/redesign/` is its source of truth) | See "Web app" below. Each screen lives in its own folder under `src/features/`; see `docs/guide.md` for its addresses. |
 | `e2e` | Browser end-to-end scenarios and their harness | Runs against the real binary in dry run. A change to a user-visible flow updates its scenario in the same commit. |
@@ -95,7 +96,7 @@ the style of `git log`.
   that branch is merged. No automation, workflow, poller, retention rule or agent tool may reach
   it (`docs/specs/2026-11-29-workspace.md`, section 2, "Cleaning up merged work").
 - **Confirmed actions need the web app's page.** A route that merges, posts as the user, closes,
-  re-runs, deletes or commits for the user is `confirmed` in the route list: it redeems a
+  re-runs, deletes or commits for the user, or updates Calin itself is `confirmed` in the route list: it redeems a
   single-use token bound to exactly what it does, which only a paired browser (local mode) or a
   browser session (public mode) can get (`docs/specs/2026-11-29-github-work.md`, section 7).
 - **Routes that make an agent act need a paired browser.** Starting a session, sending a message,

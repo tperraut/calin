@@ -58,6 +58,9 @@ run. A failed check is logged, keeps what was known and waits for its next turn.
 pre-releases, a version that is not newer and a release without this system's binary or its digest
 offer nothing.
 
+For tests, `CALIN_UNSAFE_DEV_UPDATE_URL` names a stand-in for GitHub, plain http on loopback only. It
+is read in dry run too.
+
 ## 5. Applying it
 
 A **confirmed** action (`2026-11-29-github-work.md`, section 7), bound to the version the dialog
@@ -70,6 +73,10 @@ named. One at a time.
    terminal.
 4. When the new version ends before it listens, the previous binary is put back and started, and
    the app says so.
+
+The old process tells the next one what happened in an environment variable, which that one removes
+at once. A version put back is not on trial, so this never loops. It cannot notice a new version that
+hangs, that is killed, or that crashes outside its main goroutine or before `main`.
 
 A failure before step 2 changes nothing and is shown. Running agents stop, and their sessions are
 marked failed as in any restart; the dialog says how many tasks that is.

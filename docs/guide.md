@@ -94,6 +94,35 @@ In the web app, pick the repos to work in (or none), write a prompt and start. W
 you can register a clone by hand from the repo list ("Register a repo"). The next section sets up
 a home repo, which is the intended way to work.
 
+### Updates
+
+A released Calin looks for a newer release on GitHub when it starts and then every 60 minutes.
+**Settings → Behaviour** sets how often (`update_check_minutes`, at most 1440, a day; 0 is never),
+and a change applies at once. A Calin you built yourself says its version is `dev`: it never looks
+and never updates. Nor does a dry run.
+
+When there is one, Calin shows it with its release notes. Nothing installs by itself: you press
+**Update** and confirm. Calin then
+
+1. downloads the new binary beside the one that runs, compares its size and SHA-256 with the
+   release's, and runs it once with `--version`;
+2. keeps the running binary as `calin.previous`, in the same folder, and puts the new one in its
+   place (a symlink keeps leading to it);
+3. stops as on Ctrl+C and starts the new version in the same terminal or service, with the same
+   options.
+
+**Tasks that run are stopped.** They show as failed, as after any restart, and you can resume them;
+the dialog says how many there are.
+
+A failure before the second step changes nothing. When the new version ends before it answers on its
+address, Calin puts the previous one back, starts it, and says so with the reason. Three failures
+need you, with `calin.previous` to put back by hand (`mv calin.previous calin`): a new version that
+starts and then hangs, one that is killed or crashes too early or too hard to notice, and one that
+fails only after it started to answer.
+
+When the user Calin runs as cannot write to the binary's folder, as in a `calin server install`
+service, Calin shows the update with the reason and the commands to run instead of the button.
+
 ## 3. The home repo
 
 The home repo is one git repository that every session starts from. It holds:
@@ -1601,6 +1630,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |
 | `CALIN_PUSH_CONTACT` | Public mode, optional: a `mailto:` address push services can reach the operator at. Default: the public URL. |
 | `CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK=1` | Development and browser tests only: allows plain `http` on loopback for the public URL, the provider and push. Never on a real server. |
+| `CALIN_UNSAFE_DEV_UPDATE_URL` | Development and browser tests only: a stand-in for GitHub's releases, plain `http` on loopback, also read in dry run. Never on a real server: it decides which program replaces Calin. |
 | `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | Enables Claude Code's native task tools for every model. Calin's step checklists work without this setting. |
 | `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` | Claude Code's own. Calin sets it for every agent whose task has the advisor off (the default), see "Advisor". Set in the server's own environment, it turns the advisor off for every agent and the task option cannot turn it on. |
 
