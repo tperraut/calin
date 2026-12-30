@@ -333,6 +333,15 @@ func TestAFailedReadKeepsTheRows(t *testing.T) {
 	contains(t, refusedPulls.Problems[0].Problem, "GitHub cannot be asked: ")
 }
 
+func TestAFailedViewerReadKeepsTheLogin(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	equal(t, *f.openIssues(false, false).Viewer, "octocat")
+	gh.set("user-fail", "HTTP 502: Bad Gateway")
+	f.m.board.viewer.at = time.Now().Add(-time.Hour)
+	equal(t, *f.openIssues(false, false).Viewer, "octocat")
+}
+
 func TestAFailedSearchKeepsMyIssuesAndTheirFields(t *testing.T) {
 	gh := newWorkGH(t)
 	f := gh.page("api")

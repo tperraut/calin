@@ -16,7 +16,8 @@ export function groupProblems(problems: readonly RepoProblem[]): ProblemGroup[] 
   for (const problem of problems) {
     const group = groups.get(problem.problem) ?? { reason: problem.problem, repos: [] };
     if (!group.repos.includes(problem.name)) group.repos.push(problem.name);
-    if (problem.kept_at !== undefined)
+    // The server writes an absent `kept_at` as null.
+    if (typeof problem.kept_at === "number")
       group.keptAt = Math.min(group.keptAt ?? Infinity, problem.kept_at);
     groups.set(problem.problem, group);
   }

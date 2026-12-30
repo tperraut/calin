@@ -126,6 +126,27 @@ describe("the pull requests table", () => {
 });
 
 describe("how old the lists are", () => {
+  it("takes the null the server sends for a field that is absent", async () => {
+    // The generated types say `undefined`; the JSON says `null`.
+    const absent = { github_limit: null, viewer: null, next_read_at: null } as unknown as object;
+    const answer = { updated_at: Date.now(), ...absent };
+    const problems = [{ repo_id: "web", name: "web", problem: "HTTP 502", kept_at: null as never }];
+    const { host } = await mountApp("/github/pulls", {
+      api: {
+        ...lists(),
+        listWorkPullRequests: () => Promise.resolve({ items: pulls(), problems, ...answer }),
+        listWorkIssues: () => Promise.resolve({ items: issues(), problems: [], ...answer }),
+      },
+    });
+    await until(() => rows(host).length === 4);
+    const main = text(find(host, "main"));
+    expect(main).toContain("Read from GitHub at ");
+    expect(main).not.toContain("Next read");
+    expect(main).not.toContain("showing what was read");
+    const mine = [...host.querySelectorAll("button")].find((one) => text(one) === "Mine");
+    expect(mine?.disabled).toBe(true);
+  });
+
   it("says it for the list on screen, and keeps the rows when a refresh fails", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     onTestFinished(() => void vi.useRealTimers());
