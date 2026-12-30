@@ -1215,7 +1215,9 @@ the repos of pull requests linked to sessions that are not over, and the repos t
 showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets how often (default
 5; 0 turns that off). What the Work page reads (issues too) is kept for that long and for 2
 minutes at least, even with 0, so the page's own refresh every 30 seconds costs GitHub nothing
-between two reads. The Work page says when GitHub last answered and has **Refresh** to ask now.
+between two reads. When an agent merges a pull request with `gh pr merge`, Calin reads its task's
+pull requests again at once, so the right panel shows the merge without waiting for the next
+read. The Work page says when GitHub last answered and has **Refresh** to ask now.
 At most 4 repos are asked at once. When GitHub's rate limit is reached Calin asks `gh api
 rate_limit` (free) when the hour ends and reads nothing until then; with less than a tenth of the
 hour's budget left it keeps what was read until the hour ends. A repo that keeps failing is asked

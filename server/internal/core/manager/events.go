@@ -305,6 +305,7 @@ func (d *driver) itemCompleted(event *proto.Event, item *proto.Item, subagent *s
 		}
 	}
 	d.m.callEnded(item, startedAt)
+	d.m.mergeEnded(d.id, item)
 	return nil
 }
 
