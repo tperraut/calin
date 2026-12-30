@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -58,14 +59,59 @@ func TestSubagentMerges(t *testing.T) {
 	f.untilMerged()
 }
 
+func TestBackgroundMergeIsReadWhenItEnds(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.opened()
+	gh.set("prs.json", "["+ghPull(5, "OPEN")+"]")
+	key := "call"
+	f.root.emit(t, agents.SubagentStart{Key: key, Role: agents.CommandRole, Description: "gh pr merge 5", ItemID: &key},
+		agents.Event{Body: &proto.EventItemCompleted{Item: mergeItem(proto.ItemStatusCompleted)}})
+	eventually(t, "the read when the call returned", func() bool { return len(gh.calls("pr list")) == 2 })
+	f.root.endTurn()
+	gh.set("prs.json", "["+ghPull(5, "MERGED")+"]")
+	f.root.emit(t, agents.SubagentEnded{Key: key, OK: true})
+	f.untilMerged()
+	equal(t, len(gh.calls("pr list")), 3)
+}
+
+func TestDeclinedMergeIsNone(t *testing.T) {
+	f := newWorkGH(t).opened()
+	for status, may := range map[proto.ItemStatus]bool{proto.ItemStatusDeclined: false, proto.ItemStatusFailed: true, proto.ItemStatusCompleted: true} {
+		item := mergeItem(status)
+		equal(t, f.m.mayMerge(&item), may)
+	}
+}
+
 func TestAgentMergeWaitsOutTheRateLimit(t *testing.T) {
 	gh := newWorkGH(t)
 	f := gh.opened()
 	f.m.budget.failed("API rate limit exceeded")
+	f.m.githubStatus.mu.Lock()
+	f.m.githubStatus.readAt = time.Time{}
+	f.m.githubStatus.mu.Unlock()
+	before := len(gh.calls(""))
 	f.m.readTaskPulls(f.ctx, f.root.id)
-	equal(t, len(gh.calls("pr list")), 1)
+	equal(t, len(gh.calls("")), before)
 	f.m.budget.expire()
-	f.ageWork(6 * time.Minute)
-	f.m.watchWork(f.ctx)
+	f.m.readTaskPulls(f.ctx, f.root.id)
+	equal(t, f.cards(f.root.id)[0].State, proto.PullRequestStateMerged)
+}
+
+func TestAgentMergeWaitsForASlot(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.opened()
+	for range cap(f.m.githubSlots) {
+		f.m.githubSlots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	f.m.readTaskPulls(ctx, f.root.id)
+	reading := async(func() error { f.m.readTaskPulls(f.ctx, f.root.id); return nil })
+	time.Sleep(50 * time.Millisecond)
+	equal(t, len(gh.calls("pr list")), 1)
+	for range cap(f.m.githubSlots) {
+		<-f.m.githubSlots
+	}
+	check(t, finish(t, reading))
 	equal(t, f.cards(f.root.id)[0].State, proto.PullRequestStateMerged)
 }

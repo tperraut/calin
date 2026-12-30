@@ -302,8 +302,9 @@ Pull request and CI state is read again by the manager's one watcher, repo by re
 - **An agent's merge**: when a shell call that ran `gh pr merge`, or the same merge through
   `gh api`, ends, Calin at once reads again each repo where the task (its root session and those
   below it) has a linked pull request not known to be merged or closed. A call that failed counts,
-  since `--delete-branch` can fail locally after GitHub merged. It only reads, in the background,
-  even with the watcher off; a rate limit pause still holds. A merge that Calin cannot see in the
+  since `--delete-branch` can fail locally after GitHub merged. A command left running in the
+  background is read for again when it ends. Calin only reads, beside the agent's work and within
+  the parallel reads below, even with the watcher off; a rate limit pause still holds. A merge that Calin cannot see in the
   command (a script, `--auto` completed later) waits for the watcher.
 - **Links the agent made**: the watcher also checks links from `gh pr create`
   after a restart, even for an archived task. Opening a preview supplies the same state

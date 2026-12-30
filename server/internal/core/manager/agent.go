@@ -259,6 +259,7 @@ func (d *driver) closeAgent() {
 	d.revokeToken()
 	d.disarmUnheeded()
 	clear(d.agent.taskCalls)
+	clear(d.agent.mergeCalls)
 	d.agent.granted = map[string]bool{}
 }
 
