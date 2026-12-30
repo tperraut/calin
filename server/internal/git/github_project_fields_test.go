@@ -30,7 +30,8 @@ func TestProjectFieldsAreReadPageByPage(t *testing.T) {
 	query.Limit = 250
 	must(f.fields(query))(t)
 	equal(t, len(f.log()), 3)
-	equal(t, f.args("api-graphql")[6:], []string{"-f", "after=next"})
+	args := f.args("api-graphql")
+	equal(t, args[len(args)-2:], []string{"-f", "after=next"})
 }
 
 func TestTheSprintAndThePriorityOfEachIssueComeFromOneGraphQLCall(t *testing.T) {
