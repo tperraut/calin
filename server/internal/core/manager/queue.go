@@ -81,12 +81,6 @@ func (q *queue) leave(sessionID string) {
 	q.grant()
 }
 
-func (q *queue) running() int {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return len(q.active)
-}
-
 func (q *queue) holds(sessionID string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()

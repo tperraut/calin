@@ -50,17 +50,13 @@ func (m *Manager) recover(ctx context.Context) error {
 		if err := m.rearmAfterRestart(ctx, &session); err != nil {
 			slog.Warn("could not arm automatic resume", "session", session.ID, "err", err)
 		}
-		// Waiting on a limit, nothing runs: no agent was lost, and the session goes on by itself or by
-		// the user's word.
-		left := leftOpen{sessionID: session.ID, lost: atWork(session.Status) && !waitsOnLimit(&session), requests: requests[session.ID]}
+		left := leftOpen{sessionID: session.ID, lost: lostByRestart(&session), requests: requests[session.ID]}
 		// A question only outlives its agent with the session: one that is not lost keeps its question
 		// for the user to answer.
 		if left.lost {
 			left.questions = questions[session.ID]
 		}
-		// A session at rest that the index shows working has a subagent or a command left running: its
-		// process died with the server.
-		left.background = !left.lost && session.Attention != nil && *session.Attention == proto.AttentionWorking
+		left.background = leavesBackgroundWork(&session)
 		if compaction, found := compactions[session.ID]; found {
 			left.compaction = &compaction
 		}
@@ -75,6 +71,18 @@ func (m *Manager) recover(ctx context.Context) error {
 		slog.Info("settled a session cut short by a restart", "session", session.ID)
 	}
 	return nil
+}
+
+// lostByRestart is false for a session that waits on a limit: nothing runs, no agent is lost, and
+// the session goes on by itself or by the user's word.
+func lostByRestart(session *proto.Session) bool {
+	return atWork(session.Status) && !waitsOnLimit(session)
+}
+
+// leavesBackgroundWork is true for a session at rest that the index shows working: it has a
+// subagent or a command left running, whose process dies with the server.
+func leavesBackgroundWork(session *proto.Session) bool {
+	return !lostByRestart(session) && session.Attention != nil && *session.Attention == proto.AttentionWorking
 }
 
 func bySession[T any](items []T, sessionID func(T) string) map[string][]T {

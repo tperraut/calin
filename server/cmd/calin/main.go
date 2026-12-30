@@ -37,9 +37,7 @@ func calin(ctx context.Context, arrival *update.Arrival, args []string, stdout, 
 	if stopped != nil {
 		_, _ = io.WriteString(stdout, stopped.stdout)
 		_, _ = io.WriteString(stderr, stopped.stderr)
-		if stopped.code != 0 {
-			goBack(arrival, stopped.stderr, stderr)
-		}
+		goBack(arrival, stopped.stderr, stderr)
 		return stopped.code
 	}
 	inv.arrival = arrival
@@ -49,6 +47,7 @@ func calin(ctx context.Context, arrival *update.Arrival, args []string, stdout, 
 		goBack(arrival, err.Error(), stderr)
 		return 1
 	}
+	goBack(arrival, "", stderr)
 	return 0
 }
 

@@ -25,7 +25,8 @@ checked_at: number | null,
  */
 check_error: string | null, available: AvailableUpdate | null, 
 /**
- * Root sessions preparing or running: a restart stops their agents.
+ * Root sessions a restart stops: queued, at work or waiting for the user, themselves or through
+ * a child session or background work.
  */
 running_tasks: number, 
 /**
