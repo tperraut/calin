@@ -68,6 +68,7 @@ func Bind(addr netip.AddrPort, a *App) (*Server, error) {
 	if a.manager != nil {
 		a.manager.SetToolEndpoint("http://" + main.Addr().String() + apiRoot + "/mcp")
 	}
+	a.updates.Listening()
 	return s, nil
 }
 
@@ -155,6 +156,7 @@ func (s *Server) Run(ctx context.Context) error {
 }
 func (a *App) Close() error {
 	a.shutdown()
+	a.updates.Close()
 	a.sockets.Wait()
 	a.cloud.cancel()
 	a.cloud.pending.Wait()

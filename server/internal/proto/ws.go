@@ -75,6 +75,15 @@ type ServerWorkChanged struct {
 	RepoID string `json:"repo_id"`
 }
 
+// A new version of Calin was found, or an update started, moved on or
+// failed, on `sessions`. Nothing is replayed: a page reads `GET /update`
+// after `subscribed`.
+//
+//wire:variant ServerMsg update_changed
+type ServerUpdateChanged struct {
+	Update UpdateStatus `json:"update"`
+}
+
 //wire:variant ServerMsg pong
 type ServerPong struct{}
 

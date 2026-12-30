@@ -25,6 +25,9 @@ func validate(ctx context.Context, v *proto.Settings) error {
 	if err := within("github_refresh_minutes", v.GithubRefreshMinutes, 0, 120); err != nil {
 		return err
 	}
+	if err := within("update_check_minutes", v.UpdateCheckMinutes, 0, maxUpdateCheckMinutes); err != nil {
+		return err
+	}
 	v.GithubProject = Filled(v.GithubProject)
 	if p := v.GithubProject; p != nil {
 		if _, ok := git.ParseProjectRef(*p); !ok {

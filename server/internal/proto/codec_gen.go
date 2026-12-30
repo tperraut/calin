@@ -516,6 +516,38 @@ func (v *ApiError) decode(d *decoder) {
 func (v ApiError) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *ApiError) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
+var fieldsOfApplyUpdateRequest = []string{"version"}
+
+func (v *ApplyUpdateRequest) encode(e *encoder) {
+	e.raw(`{"version":`)
+	writeString(&v.Version, e)
+	e.raw(`}`)
+}
+
+func (v *ApplyUpdateRequest) decode(d *decoder) {
+	if !d.openObject("struct ApplyUpdateRequest") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "version":
+			if d.markSeen(&seen, 1<<0, "version") {
+				readString(&v.Version, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x1, fieldsOfApplyUpdateRequest)
+	d.closeObject()
+}
+
+func (v ApplyUpdateRequest) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *ApplyUpdateRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
+
 var fieldsOfArtifact = []string{"session_id", "session_title", "session_repo_id", "repo", "path", "kind", "size", "modified", "for_user"}
 
 func (v *Artifact) encode(e *encoder) {
@@ -1207,6 +1239,56 @@ func decodeAutomationTrigger(v *AutomationTrigger, d *decoder) {
 		d.unknownTag(tag, variantsOfAutomationTrigger)
 	}
 	d.closeUnion(start, "kind")
+}
+
+var fieldsOfAvailableUpdate = []string{"version", "notes", "url", "manual"}
+
+func (v *AvailableUpdate) encode(e *encoder) {
+	e.raw(`{"version":`)
+	writeString(&v.Version, e)
+	e.raw(`,"notes":`)
+	writeString(&v.Notes, e)
+	e.raw(`,"url":`)
+	writeString(&v.URL, e)
+	e.raw(`,"manual":`)
+	writeOption(&v.Manual, e, (*ManualUpdate).encode)
+	e.raw(`}`)
+}
+
+func (v *AvailableUpdate) decode(d *decoder) {
+	if !d.openObject("struct AvailableUpdate") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "version":
+			if d.markSeen(&seen, 1<<0, "version") {
+				readString(&v.Version, d)
+			}
+		case "notes":
+			if d.markSeen(&seen, 1<<1, "notes") {
+				readString(&v.Notes, d)
+			}
+		case "url":
+			if d.markSeen(&seen, 1<<2, "url") {
+				readString(&v.URL, d)
+			}
+		case "manual":
+			if d.markSeen(&seen, 1<<3, "manual") {
+				readOption(&v.Manual, d, (*ManualUpdate).decode)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x7, fieldsOfAvailableUpdate)
+	d.closeObject()
+}
+
+func (v AvailableUpdate) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *AvailableUpdate) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
 }
 
 var fieldsOfBrowserKey = []string{"key"}
@@ -2737,7 +2819,7 @@ func (v *CompactionContext) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalFrom(dec, v)
 }
 
-var variantsOfConfirmAction = []string{"merge", "comment", "issue_state", "mark_ready", "request_review", "rerun", "project_add", "project_move", "remove_worktrees", "clean_up", "delete_attachment", "forget_attachment", "save_workflow", "commit_home_repos"}
+var variantsOfConfirmAction = []string{"merge", "comment", "issue_state", "mark_ready", "request_review", "rerun", "project_add", "project_move", "remove_worktrees", "clean_up", "delete_attachment", "forget_attachment", "save_workflow", "commit_home_repos", "update"}
 
 func encodeConfirmAction(v *ConfirmAction, e *encoder) { writeUnion(*v, e, "ConfirmAction") }
 
@@ -2803,6 +2885,10 @@ func decodeConfirmAction(v *ConfirmAction, d *decoder) {
 	case "commit_home_repos":
 		*v = &ConfirmCommitHomeRepos{}
 		d.skipMembers("action", seen)
+	case "update":
+		into := &ConfirmUpdate{}
+		into.decodeMembers(d, seen)
+		*v = into
 	default:
 		d.unknownTag(tag, variantsOfConfirmAction)
 	}
@@ -3278,6 +3364,32 @@ func (v *ConfirmSaveWorkflow) decodeMembers(d *decoder, seen uint64) {
 }
 
 func (v ConfirmSaveWorkflow) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+
+func (*ConfirmUpdate) isConfirmAction() {}
+
+var fieldsOfConfirmUpdate = []string{"version"}
+
+func (v *ConfirmUpdate) encode(e *encoder) {
+	e.raw(`{"action":"update","version":`)
+	writeString(&v.Version, e)
+	e.raw(`}`)
+}
+
+func (v *ConfirmUpdate) decodeMembers(d *decoder, seen uint64) {
+	for d.nextKey() {
+		switch string(d.key) {
+		case "version":
+			if d.markSeen(&seen, 1<<0, "version") {
+				readString(&v.Version, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "action")
+		}
+	}
+	d.require(seen, 0x1, fieldsOfConfirmUpdate)
+}
+
+func (v ConfirmUpdate) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
 var fieldsOfConfirmation = []string{"token", "expires_at"}
 
@@ -8246,6 +8358,42 @@ func (v *LinkedSession) decode(d *decoder) {
 func (v LinkedSession) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *LinkedSession) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
+var fieldsOfManualUpdate = []string{"reason", "commands"}
+
+func (v *ManualUpdate) encode(e *encoder) {
+	e.raw(`{"reason":`)
+	writeString(&v.Reason, e)
+	e.raw(`,"commands":`)
+	writeList(&v.Commands, e, writeString)
+	e.raw(`}`)
+}
+
+func (v *ManualUpdate) decode(d *decoder) {
+	if !d.openObject("struct ManualUpdate") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "reason":
+			if d.markSeen(&seen, 1<<0, "reason") {
+				readString(&v.Reason, d)
+			}
+		case "commands":
+			if d.markSeen(&seen, 1<<1, "commands") {
+				readList(&v.Commands, d, readString)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x3, fieldsOfManualUpdate)
+	d.closeObject()
+}
+
+func (v ManualUpdate) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *ManualUpdate) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
 var fieldsOfMe = []string{"mode", "identity", "device_token"}
 
 func (v *Me) encode(e *encoder) {
@@ -11621,7 +11769,7 @@ func (v *ServerEvent) decodeMembers(d *decoder, seen uint64) {
 
 func (v ServerEvent) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var variantsOfServerMsg = []string{"subscribed", "event", "session_upserted", "work_changed", "pong", "error"}
+var variantsOfServerMsg = []string{"subscribed", "event", "session_upserted", "work_changed", "update_changed", "pong", "error"}
 
 func encodeServerMsg(v *ServerMsg, e *encoder) { writeUnion(*v, e, "ServerMsg") }
 
@@ -11646,6 +11794,10 @@ func decodeServerMsg(v *ServerMsg, d *decoder) {
 		*v = into
 	case "work_changed":
 		into := &ServerWorkChanged{}
+		into.decodeMembers(d, seen)
+		*v = into
+	case "update_changed":
+		into := &ServerUpdateChanged{}
 		into.decodeMembers(d, seen)
 		*v = into
 	case "pong":
@@ -11726,6 +11878,32 @@ func (v *ServerSubscribed) decodeMembers(d *decoder, seen uint64) {
 }
 
 func (v ServerSubscribed) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+
+func (*ServerUpdateChanged) isServerMsg() {}
+
+var fieldsOfServerUpdateChanged = []string{"update"}
+
+func (v *ServerUpdateChanged) encode(e *encoder) {
+	e.raw(`{"op":"update_changed","update":`)
+	v.Update.encode(e)
+	e.raw(`}`)
+}
+
+func (v *ServerUpdateChanged) decodeMembers(d *decoder, seen uint64) {
+	for d.nextKey() {
+		switch string(d.key) {
+		case "update":
+			if d.markSeen(&seen, 1<<0, "update") {
+				v.Update.decode(d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "op")
+		}
+	}
+	d.require(seen, 0x1, fieldsOfServerUpdateChanged)
+}
+
+func (v ServerUpdateChanged) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
 func (*ServerWorkChanged) isServerMsg() {}
 
@@ -12378,7 +12556,7 @@ func (v *SetTodoRequest) decode(d *decoder) {
 func (v SetTodoRequest) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *SetTodoRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfSettings = []string{"home_repo", "scan_roots", "clone_root", "max_parallel", "default_runner", "default_models", "default_efforts", "default_permission_mode", "github_refresh_minutes", "home_pull", "github_project", "project_auto_move", "roles", "lead_role", "max_children", "max_depth", "compaction_threshold_percent", "worktree_retention", "fallback", "task_preferences"}
+var fieldsOfSettings = []string{"home_repo", "scan_roots", "clone_root", "max_parallel", "default_runner", "default_models", "default_efforts", "default_permission_mode", "github_refresh_minutes", "update_check_minutes", "home_pull", "github_project", "project_auto_move", "roles", "lead_role", "max_children", "max_depth", "compaction_threshold_percent", "worktree_retention", "fallback", "task_preferences"}
 
 func (v *Settings) encode(e *encoder) {
 	e.raw(`{"home_repo":`)
@@ -12399,6 +12577,8 @@ func (v *Settings) encode(e *encoder) {
 	writeOption(&v.DefaultPermissionMode, e, (*PermissionMode).encode)
 	e.raw(`,"github_refresh_minutes":`)
 	writeOption(&v.GithubRefreshMinutes, e, writeUint32)
+	e.raw(`,"update_check_minutes":`)
+	writeOption(&v.UpdateCheckMinutes, e, writeUint32)
 	e.raw(`,"home_pull":`)
 	writeOption(&v.HomePull, e, writeBool)
 	e.raw(`,"github_project":`)
@@ -12469,48 +12649,52 @@ func (v *Settings) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<8, "github_refresh_minutes") {
 				readOption(&v.GithubRefreshMinutes, d, readUint32)
 			}
+		case "update_check_minutes":
+			if d.markSeen(&seen, 1<<9, "update_check_minutes") {
+				readOption(&v.UpdateCheckMinutes, d, readUint32)
+			}
 		case "home_pull":
-			if d.markSeen(&seen, 1<<9, "home_pull") {
+			if d.markSeen(&seen, 1<<10, "home_pull") {
 				readOption(&v.HomePull, d, readBool)
 			}
 		case "github_project":
-			if d.markSeen(&seen, 1<<10, "github_project") {
+			if d.markSeen(&seen, 1<<11, "github_project") {
 				readOption(&v.GithubProject, d, readString)
 			}
 		case "project_auto_move":
-			if d.markSeen(&seen, 1<<11, "project_auto_move") {
+			if d.markSeen(&seen, 1<<12, "project_auto_move") {
 				readOption(&v.ProjectAutoMove, d, readBool)
 			}
 		case "roles":
-			if d.markSeen(&seen, 1<<12, "roles") {
+			if d.markSeen(&seen, 1<<13, "roles") {
 				readOption(&v.Roles, d, func(v *[]Role, d *decoder) { readList(v, d, (*Role).decode) })
 			}
 		case "lead_role":
-			if d.markSeen(&seen, 1<<13, "lead_role") {
+			if d.markSeen(&seen, 1<<14, "lead_role") {
 				readOption(&v.LeadRole, d, readString)
 			}
 		case "max_children":
-			if d.markSeen(&seen, 1<<14, "max_children") {
+			if d.markSeen(&seen, 1<<15, "max_children") {
 				readOption(&v.MaxChildren, d, readUint32)
 			}
 		case "max_depth":
-			if d.markSeen(&seen, 1<<15, "max_depth") {
+			if d.markSeen(&seen, 1<<16, "max_depth") {
 				readOption(&v.MaxDepth, d, readUint32)
 			}
 		case "compaction_threshold_percent":
-			if d.markSeen(&seen, 1<<16, "compaction_threshold_percent") {
+			if d.markSeen(&seen, 1<<17, "compaction_threshold_percent") {
 				readOption(&v.CompactionThresholdPercent, d, readUint32)
 			}
 		case "worktree_retention":
-			if d.markSeen(&seen, 1<<17, "worktree_retention") {
+			if d.markSeen(&seen, 1<<18, "worktree_retention") {
 				readOption(&v.WorktreeRetention, d, (*WorktreeRetention).decode)
 			}
 		case "fallback":
-			if d.markSeen(&seen, 1<<18, "fallback") {
+			if d.markSeen(&seen, 1<<19, "fallback") {
 				v.Fallback.decode(d)
 			}
 		case "task_preferences":
-			if d.markSeen(&seen, 1<<19, "task_preferences") {
+			if d.markSeen(&seen, 1<<20, "task_preferences") {
 				readOption(&v.TaskPreferences, d, (*TaskPreferences).decode)
 			}
 		default:
@@ -13989,6 +14173,151 @@ func (v *TriggerSchedule) decodeMembers(d *decoder, seen uint64) {
 }
 
 func (v TriggerSchedule) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+
+var fieldsOfUpdateFailure = []string{"version", "message", "went_back"}
+
+func (v *UpdateFailure) encode(e *encoder) {
+	e.raw(`{"version":`)
+	writeString(&v.Version, e)
+	e.raw(`,"message":`)
+	writeString(&v.Message, e)
+	e.raw(`,"went_back":`)
+	writeBool(&v.WentBack, e)
+	e.raw(`}`)
+}
+
+func (v *UpdateFailure) decode(d *decoder) {
+	if !d.openObject("struct UpdateFailure") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "version":
+			if d.markSeen(&seen, 1<<0, "version") {
+				readString(&v.Version, d)
+			}
+		case "message":
+			if d.markSeen(&seen, 1<<1, "message") {
+				readString(&v.Message, d)
+			}
+		case "went_back":
+			if d.markSeen(&seen, 1<<2, "went_back") {
+				readBool(&v.WentBack, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x7, fieldsOfUpdateFailure)
+	d.closeObject()
+}
+
+func (v UpdateFailure) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *UpdateFailure) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
+var variantsOfUpdatePhase = []string{"downloading", "installing", "restarting"}
+
+func (v UpdatePhase) valid() bool {
+	switch v {
+	case UpdatePhaseDownloading, UpdatePhaseInstalling, UpdatePhaseRestarting:
+		return true
+	}
+	return false
+}
+
+func (v *UpdatePhase) encode(e *encoder) { e.enum("UpdatePhase", string(*v), v.valid()) }
+
+func (v *UpdatePhase) decode(d *decoder) {
+	name, object := d.openVariant()
+	switch string(name) {
+	case "downloading":
+		*v = UpdatePhaseDownloading
+	case "installing":
+		*v = UpdatePhaseInstalling
+	case "restarting":
+		*v = UpdatePhaseRestarting
+	default:
+		d.unknownOpened(name, object, variantsOfUpdatePhase)
+		return
+	}
+	d.closeUnit(object)
+}
+
+func (v UpdatePhase) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *UpdatePhase) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
+var fieldsOfUpdateStatus = []string{"version", "checks", "checked_at", "check_error", "available", "running_tasks", "phase", "failure"}
+
+func (v *UpdateStatus) encode(e *encoder) {
+	e.raw(`{"version":`)
+	writeString(&v.Version, e)
+	e.raw(`,"checks":`)
+	writeBool(&v.Checks, e)
+	e.raw(`,"checked_at":`)
+	writeOption(&v.CheckedAt, e, writeInt64)
+	e.raw(`,"check_error":`)
+	writeOption(&v.CheckError, e, writeString)
+	e.raw(`,"available":`)
+	writeOption(&v.Available, e, (*AvailableUpdate).encode)
+	e.raw(`,"running_tasks":`)
+	writeUint32(&v.RunningTasks, e)
+	e.raw(`,"phase":`)
+	writeOption(&v.Phase, e, (*UpdatePhase).encode)
+	e.raw(`,"failure":`)
+	writeOption(&v.Failure, e, (*UpdateFailure).encode)
+	e.raw(`}`)
+}
+
+func (v *UpdateStatus) decode(d *decoder) {
+	if !d.openObject("struct UpdateStatus") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "version":
+			if d.markSeen(&seen, 1<<0, "version") {
+				readString(&v.Version, d)
+			}
+		case "checks":
+			if d.markSeen(&seen, 1<<1, "checks") {
+				readBool(&v.Checks, d)
+			}
+		case "checked_at":
+			if d.markSeen(&seen, 1<<2, "checked_at") {
+				readOption(&v.CheckedAt, d, readInt64)
+			}
+		case "check_error":
+			if d.markSeen(&seen, 1<<3, "check_error") {
+				readOption(&v.CheckError, d, readString)
+			}
+		case "available":
+			if d.markSeen(&seen, 1<<4, "available") {
+				readOption(&v.Available, d, (*AvailableUpdate).decode)
+			}
+		case "running_tasks":
+			if d.markSeen(&seen, 1<<5, "running_tasks") {
+				readUint32(&v.RunningTasks, d)
+			}
+		case "phase":
+			if d.markSeen(&seen, 1<<6, "phase") {
+				readOption(&v.Phase, d, (*UpdatePhase).decode)
+			}
+		case "failure":
+			if d.markSeen(&seen, 1<<7, "failure") {
+				readOption(&v.Failure, d, (*UpdateFailure).decode)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x23, fieldsOfUpdateStatus)
+	d.closeObject()
+}
+
+func (v UpdateStatus) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *UpdateStatus) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
 var fieldsOfUsage = []string{"from", "to", "by", "totals", "rows", "previous", "series", "options", "analytics"}
 

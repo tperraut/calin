@@ -199,6 +199,9 @@ func (c *eventClient) followSessions(ctx context.Context) {
 		if f.WorkChanged != nil {
 			return &proto.ServerWorkChanged{RepoID: *f.WorkChanged}
 		}
+		if f.Update != nil {
+			return &proto.ServerUpdateChanged{Update: *f.Update}
+		}
 		return &proto.ServerSessionUpserted{Session: *f.Session}
 	})
 }

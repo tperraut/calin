@@ -20,6 +20,7 @@ import (
 	"calin/internal/auth"
 	"calin/internal/core/manager"
 	"calin/internal/proto"
+	"calin/internal/update"
 )
 
 // Version is set by the release build (docs/specs/2026-12-30-releases-and-updates.md, section 1).
@@ -38,6 +39,8 @@ type Config struct {
 	Assets    fs.FS
 	Health    func(context.Context) proto.Health
 	Shell     []string
+	// Updates is closed with the app. Without it nothing updates.
+	Updates *update.Updater
 }
 
 type App struct {
@@ -64,6 +67,7 @@ type App struct {
 	store         *auth.Store
 	oidc          *auth.OIDCClient
 	browsers      *auth.PairedBrowsers
+	updates       *update.Updater
 }
 
 func New(c Config) (*App, error) {
@@ -83,7 +87,10 @@ func New(c Config) (*App, error) {
 	if c.Assets == nil {
 		c.Assets = embeddedApp()
 	}
-	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, shell: c.Shell}
+	if c.Updates == nil {
+		c.Updates = update.New(update.Config{Version: Version})
+	}
+	a := &App{sites: sites{mode.Public, mode.Private}, web: webApp{files: c.Assets}, health: c.Health, shell: c.Shell, updates: c.Updates}
 	a.routes = allRoutes()
 	a.onDecision = func(decision) {}
 	if mode.Private != nil {
@@ -120,6 +127,7 @@ func New(c Config) (*App, error) {
 func (a *App) Manage(m *manager.Manager) {
 	a.manager = m
 	m.SetTerminalCheck(a.terminals.sessionHasOpen)
+	a.updates.OnChange(func() { m.Store().UpdateChanged(a.updateStatus()) })
 }
 
 func (a *App) openPublic(c Config) error {

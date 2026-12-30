@@ -26,6 +26,7 @@ func TestValidation(t *testing.T) {
 		{proto.Settings{Roles: &[]proto.Role{{Name: "a"}, {Name: " a "}}}, "listed twice"},
 		{proto.Settings{GithubProject: new("bad")}, "github_project"},
 		{proto.Settings{GithubRefreshMinutes: new(uint32(121))}, "github_refresh_minutes"},
+		{proto.Settings{UpdateCheckMinutes: new(uint32(1441))}, "update_check_minutes"},
 	} {
 		if err := validate(t.Context(), &r.settings); !core.IsKind(err, core.Invalid) || !strings.Contains(err.Error(), r.why) {
 			t.Error(r, err)
@@ -69,7 +70,7 @@ func TestCompaction(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	h := core.NewHome(t.TempDir())
 	v := Load(h).Get()
-	if v.HomeRepo != nil || len(v.ScanRoots) != 0 || *v.CloneRoot != h.DefaultCloneRoot() || *v.MaxParallel != 4 || *v.GithubRefreshMinutes != 5 || *v.DefaultPermissionMode != proto.PermissionModeAutonomous || *v.LeadRole != "planner" || *v.MaxChildren != 4 || *v.MaxDepth != 3 || *v.CompactionThresholdPercent != 25 || len(*v.Roles) != 6 {
+	if v.HomeRepo != nil || len(v.ScanRoots) != 0 || *v.CloneRoot != h.DefaultCloneRoot() || *v.MaxParallel != 4 || *v.GithubRefreshMinutes != 5 || *v.UpdateCheckMinutes != 60 || *v.DefaultPermissionMode != proto.PermissionModeAutonomous || *v.LeadRole != "planner" || *v.MaxChildren != 4 || *v.MaxDepth != 3 || *v.CompactionThresholdPercent != 25 || len(*v.Roles) != 6 {
 		t.Fatal(v)
 	}
 	if _, e := os.Stat(h.SettingsPath()); !os.IsNotExist(e) {
@@ -133,7 +134,7 @@ func TestReplace(t *testing.T) {
 	if err := git.InitRepository(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
-	v := proto.Settings{HomeRepo: new("  " + root + "/. "), ScanRoots: []string{code, "  ", code + "/"}, CloneRoot: new(root + "/not/yet"), MaxParallel: new(uint32(2)), DefaultRunner: new(" codex "), DefaultModels: map[string]string{"claude": "sonnet", "codex": " "}, DefaultEfforts: map[string]proto.Effort{"claude": proto.EffortXhigh}, Roles: &[]proto.Role{{Name: " critic ", Runner: new(" "), Model: new(" opus "), Agent: new(" reviewer "), Instructions: " Be blunt. ", Description: " Reviews a change. ", Hint: " A strong model. "}}, LeadRole: new(" critic "), MaxChildren: new(uint32(2)), MaxDepth: new(uint32(5)), CompactionThresholdPercent: new(uint32(45)), WorktreeRetention: &proto.WorktreeRetention{KeepFinished: 5, ArchivedDays: 30}, DefaultPermissionMode: new(proto.PermissionModeAcceptEdits), GithubRefreshMinutes: new(uint32(10)), HomePull: new(false), GithubProject: new(" https://github.com/orgs/acme/projects/3 "), ProjectAutoMove: new(true), Fallback: proto.Fallback{Enabled: true, Order: []proto.RunnerModel{{Runner: " codex ", Model: new(" gpt-6 ")}, {Runner: "claude", Model: new(" ")}}}}
+	v := proto.Settings{HomeRepo: new("  " + root + "/. "), ScanRoots: []string{code, "  ", code + "/"}, CloneRoot: new(root + "/not/yet"), MaxParallel: new(uint32(2)), DefaultRunner: new(" codex "), DefaultModels: map[string]string{"claude": "sonnet", "codex": " "}, DefaultEfforts: map[string]proto.Effort{"claude": proto.EffortXhigh}, Roles: &[]proto.Role{{Name: " critic ", Runner: new(" "), Model: new(" opus "), Agent: new(" reviewer "), Instructions: " Be blunt. ", Description: " Reviews a change. ", Hint: " A strong model. "}}, LeadRole: new(" critic "), MaxChildren: new(uint32(2)), MaxDepth: new(uint32(5)), CompactionThresholdPercent: new(uint32(45)), UpdateCheckMinutes: new(uint32(0)), WorktreeRetention: &proto.WorktreeRetention{KeepFinished: 5, ArchivedDays: 30}, DefaultPermissionMode: new(proto.PermissionModeAcceptEdits), GithubRefreshMinutes: new(uint32(10)), HomePull: new(false), GithubProject: new(" https://github.com/orgs/acme/projects/3 "), ProjectAutoMove: new(true), Fallback: proto.Fallback{Enabled: true, Order: []proto.RunnerModel{{Runner: " codex ", Model: new(" gpt-6 ")}, {Runner: "claude", Model: new(" ")}}}}
 	got, err := s.Replace(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)

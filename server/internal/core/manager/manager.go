@@ -221,6 +221,9 @@ func (m *Manager) WorkflowRun(ctx context.Context, sessionID string) (*proto.Wor
 	return run, err
 }
 
+// RunningTasks counts the root sessions that are preparing or running.
+func (m *Manager) RunningTasks() int { return m.queue.running() }
+
 // List gives every session, newest first.
 func (m *Manager) List(ctx context.Context) ([]proto.Session, error) { return m.store.Sessions(ctx) }
 

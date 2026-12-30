@@ -10,6 +10,7 @@ import (
 func TestConfirmedRoutes(t *testing.T) {
 	m := manage(t, managedOptions{})
 	bodies := map[string]string{
+		"/update":                                      `{"version":"1.1.0"}`,
 		"/workflows/{id}":                              `{"yaml":"version: 1\n","commit":false}`,
 		"/worktrees/remove":                            `{"worktrees":[]}`,
 		"/worktrees/cleanup":                           `{"scope":{"scope":"unused"},"items":[]}`,
@@ -40,7 +41,7 @@ func TestConfirmedRoutes(t *testing.T) {
 		m.expect(403, row.method, path, body, proto.ConfirmHeader, strings.Repeat("A", 43))
 		walked++
 	}
-	equal(t, walked, 15)
+	equal(t, walked, 16)
 }
 
 func TestManagedRouteGuards(t *testing.T) {

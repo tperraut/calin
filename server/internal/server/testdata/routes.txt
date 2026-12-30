@@ -18,6 +18,9 @@ PUT /api/v1/push/preferences signed-in
 POST /api/v1/push/test signed-in
 GET /api/v1/settings signed-in
 PUT /api/v1/settings paired
+GET /api/v1/update signed-in
+POST /api/v1/update confirmed
+POST /api/v1/update/check paired
 GET /api/v1/repos signed-in
 POST /api/v1/repos signed-in
 POST /api/v1/repos/refresh signed-in

@@ -15,6 +15,8 @@ import (
 const (
 	DefaultMaxParallel          = 4
 	DefaultGithubRefreshMinutes = 5
+	DefaultUpdateCheckMinutes   = 60
+	maxUpdateCheckMinutes       = 24 * 60
 )
 
 type Store struct {
@@ -95,6 +97,7 @@ func (s *Store) effective(v proto.Settings) proto.Settings {
 	}
 	v.MaxParallel = new(min(max(or(v.MaxParallel, DefaultMaxParallel), 1), 64))
 	v.GithubRefreshMinutes = new(min(or(v.GithubRefreshMinutes, DefaultGithubRefreshMinutes), 120))
+	v.UpdateCheckMinutes = new(min(or(v.UpdateCheckMinutes, DefaultUpdateCheckMinutes), maxUpdateCheckMinutes))
 	v.DefaultPermissionMode = new(DefaultPermissionMode(v))
 	v.Roles = new(Roles(v))
 	v.LeadRole = new(LeadRole(v))
