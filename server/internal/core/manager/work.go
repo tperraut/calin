@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -48,19 +49,30 @@ func (m *Manager) githubRepos(ctx context.Context) []askedRepo {
 		a := askedRepo{repo: repo, dir: repo.Path}
 		if !m.registry.DryRun() {
 			_, name, err := git.GitHubOrigin(ctx, repo.Path)
-			if err != nil {
+			r := m.board.repo(repo.ID)
+			var elsewhere *git.ConflictError
+			if errors.As(err, &elsewhere) || err != nil && r.lastName() == "" {
 				continue
 			}
-			a.repository = name
+			if err != nil {
+				a.repository, a.refused = r.lastName(), cannotAsk(err.Error())
+			} else {
+				a.repository = name
+				r.named(name)
+			}
 		}
 		asked = append(asked, a)
 	}
 	return asked
 }
 
+func cannotAsk(reason string) string { return "GitHub cannot be asked: " + reason }
+
 func refuse(asked []askedRepo, reason string) {
 	for i := range asked {
-		asked[i].refused = "GitHub cannot be asked: " + reason
+		if asked[i].refused == "" {
+			asked[i].refused = cannotAsk(reason)
+		}
 	}
 }
 
@@ -149,6 +161,7 @@ type workList[T any] struct {
 
 func gather[T any](asked []askedRepo, answers []repoResult[fetched[[]T]]) workList[T] {
 	out := workList[T]{at: nowMS()}
+	unread := 0
 	for i, answer := range answers {
 		if answer.err != nil {
 			repo := asked[i].repo
@@ -158,11 +171,15 @@ func gather[T any](asked []askedRepo, answers []repoResult[fetched[[]T]]) workLi
 			}
 			out.problems = append(out.problems, problem)
 			if !answer.value.wasRead() {
+				unread++
 				continue
 			}
 		}
 		out.at = min(out.at, answer.value.at.UnixMilli())
 		out.items = append(out.items, answer.value.items...)
+	}
+	if unread > 0 && unread == len(asked) {
+		out.at = 0
 	}
 	return out
 }
@@ -190,14 +207,17 @@ func (m *Manager) keepFor() time.Duration {
 
 func (m *Manager) shortestKeep() time.Duration { return max(2*time.Minute, m.refreshInterval()) }
 
-// nextRead is when a list read at readAt is due again, nil in dry run, which never asks GitHub.
-func (m *Manager) nextRead(readAt int64, limit *proto.GithubLimit) *int64 {
+// nextRead is when a list read at readAt is due again, nil in dry run, which never asks GitHub. A
+// list with a repo that failed is due at once.
+func (m *Manager) nextRead(readAt int64, limit *proto.GithubLimit, failed bool) *int64 {
 	if m.registry.DryRun() {
 		return nil
 	}
 	next := readAt + m.shortestKeep().Milliseconds()
 	if limit != nil && limit.Reached {
-		next = limit.ResumesAt
+		next = max(next, limit.ResumesAt)
+	} else if failed {
+		next = 0
 	} else if limit != nil {
 		// The keeping time is what is left of the window: a list is due once it is as old as that.
 		next = max(next, readAt+(limit.ResumesAt-readAt)/2)

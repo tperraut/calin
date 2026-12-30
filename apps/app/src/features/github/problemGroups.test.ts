@@ -58,10 +58,15 @@ describe("limitSummary", () => {
   const at = new Date(2026, 11, 8, 14, 5).getTime();
   const resumes = new Date(2026, 11, 8, 15, 30).getTime();
   const now = new Date(2026, 11, 8, 14, 10).getTime();
+  const next = new Date(2026, 11, 8, 14, 20).getTime();
   const clock = /\d{1,2}[:.h ]?\d{2}/;
 
   it("says both times when the limit is reached", () => {
-    const line = limitSummary({ reached: true, resumes_at: resumes, remaining: 0 }, at, now);
+    const line = limitSummary(
+      { reached: true, resumes_at: resumes, remaining: 0 },
+      { at, next: resumes },
+      now,
+    );
     expect(line).toMatch(/^GitHub's hourly limit is reached\. The lists show what was read at /);
     expect(line).toMatch(/; reads resume at /);
     expect(line.match(new RegExp(clock.source, "g"))?.length).toBeGreaterThanOrEqual(2);
@@ -73,7 +78,12 @@ describe("limitSummary", () => {
   });
 
   it("says a low budget softer, with what is left", () => {
-    const line = limitSummary({ reached: false, resumes_at: resumes, remaining: 120 }, at, now);
+    const line = limitSummary(
+      { reached: false, resumes_at: resumes, remaining: 120 },
+      { at, next },
+      now,
+    );
+    expect(line).toMatch(/the next read is at .*20.*\.$/);
     expect(line).toContain("nearly spent (120 left)");
     expect(line).not.toContain("is reached");
   });

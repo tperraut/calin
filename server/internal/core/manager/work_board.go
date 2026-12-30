@@ -84,22 +84,24 @@ type repoWork struct {
 	methods                                   *fetched[[]proto.MergeMethod]
 	failures                                  int
 	retryAt                                   time.Time
+
+	// repository is `owner/name` as the clone's origin last said.
+	repository string
 }
 
 // answering is the list to answer states from, nil when GitHub has to be asked
 // (docs/specs/2026-11-29-github-work.md, section 4, "Open ones from two lists").
 func (r *repoWork) answering(states git.PullRequestStates, keep time.Duration) *fetched[[]uint32] {
-	if states == git.OpenPullRequests && r.open.young(keep) {
-		return r.open
-	}
-	if !r.all.young(keep) {
+	if states == git.OpenPullRequests && (r.open != nil || keep != keptForever) {
+		if r.open.young(keep) {
+			return r.open
+		}
 		return nil
 	}
-	holdsEveryOpen := len(r.all.items) < maxPullRequests
-	if states == git.OpenPullRequests && !holdsEveryOpen && keep != keptForever {
-		return nil
+	if r.all.young(keep) {
+		return r.all
 	}
-	return r.all
+	return nil
 }
 
 func (r *repoWork) pulls(states git.PullRequestStates, keep time.Duration) (fetched[[]proto.WorkPullRequest], bool) {
@@ -113,13 +115,6 @@ func (r *repoWork) pulls(states git.PullRequestStates, keep time.Duration) (fetc
 	out.at = list.at
 	for _, n := range list.items {
 		out.items = append(out.items, r.latest[n])
-	}
-	if list == r.open && r.all != nil && !r.all.at.Before(list.at) {
-		for _, n := range r.all.items {
-			if !slices.Contains(list.items, n) && r.latest[n].State.IsOpen() {
-				out.items = append(out.items, r.latest[n])
-			}
-		}
 	}
 	return out, true
 }
@@ -148,6 +143,9 @@ func (r *repoWork) storeList(states git.PullRequestStates, items []proto.WorkPul
 	}
 	changed = changed || *list == nil || !slices.Equal((*list).items, numbers)
 	*list = &fetched[[]uint32]{time.Now(), numbers}
+	if states == git.AllPullRequests {
+		r.openAmong(items)
+	}
 	listed := map[uint32]bool{}
 	for _, l := range []*fetched[[]uint32]{r.all, r.open} {
 		if l != nil {
@@ -160,6 +158,25 @@ func (r *repoWork) storeList(states git.PullRequestStates, items []proto.WorkPul
 	maps.DeleteFunc(r.checked, func(n uint32, _ time.Time) bool { return !linked[n] })
 	r.failures, r.retryAt = 0, time.Time{}
 	return changed
+}
+
+// openAmong brings the open list up to date with a new list of every state. A pull request that list
+// lacks stays until the open list is read again; a whole list that lacks none counts as that read
+// (GitHub work spec, section 4).
+func (r *repoWork) openAmong(items []proto.WorkPullRequest) {
+	listed := func(n uint32) bool { return slices.Contains(r.all.items, n) }
+	whole := len(items) < maxPullRequests
+	if whole && (r.open == nil || !slices.ContainsFunc(r.open.items, func(n uint32) bool { return !listed(n) })) {
+		r.open = &fetched[[]uint32]{at: r.all.at}
+	}
+	if r.open == nil {
+		return
+	}
+	for _, p := range items {
+		if p.State.IsOpen() && !slices.Contains(r.open.items, p.Number) {
+			r.open.items = append(r.open.items, p.Number)
+		}
+	}
 }
 
 func (r *repoWork) storeDetails(items []proto.WorkPullRequest) bool {
@@ -259,6 +276,18 @@ func (r *repoWork) issues(key issueKey, project *git.ProjectRef, keep time.Durat
 		return *list, true
 	}
 	return fetched[issueRead]{}, false
+}
+
+func (r *repoWork) named(repository string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.repository = repository
+}
+
+func (r *repoWork) lastName() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.repository
 }
 
 func (r *repoWork) keepsFields(key issueKey, project *git.ProjectRef) bool {

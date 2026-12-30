@@ -229,6 +229,7 @@ func (raw rawWorkPullRequest) work(what string) (proto.WorkPullRequest, error) {
 		Base:       filled(raw.BaseRefName),
 		HeadSHA:    filled(raw.HeadRefOid),
 		Checks:     checkState(checks),
+		Failing:    failingCheck(checks),
 		Review:     reviewState(raw.ReviewDecision),
 		Sessions:   []proto.LinkedSession{},
 		Repository: filled(&repository),

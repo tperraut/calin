@@ -373,7 +373,7 @@ func TestNextRead(t *testing.T) {
 	f := gh.page("api")
 	now := nowMS()
 	minute := time.Minute.Milliseconds()
-	next := func(at int64, limit *proto.GithubLimit) int64 { return (*f.m.nextRead(at, limit) - now) / 1000 }
+	next := func(at int64, limit *proto.GithubLimit) int64 { return (*f.m.nextRead(at, limit, false) - now) / 1000 }
 	equal(t, next(now, nil), int64(300))
 	equal(t, next(now, &proto.GithubLimit{Reached: true, ResumesAt: now + 30*minute}), int64(1800))
 	equal(t, next(now, &proto.GithubLimit{ResumesAt: now + 30*minute}), int64(900))
@@ -692,4 +692,86 @@ func TestPageReadPanic(t *testing.T) {
 	threads, ok := <-pageRead(f.m.background, func() ([]proto.ReviewThread, error) { return nil, nil })
 	equal(t, ok, true)
 	equal(t, len(threads), 0)
+}
+
+func TestAnOpenPullLearnedFromTheOtherListStays(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.set("prs.json", "[]")
+	f.pulls(git.OpenPullRequests, false)
+	gh.fifty(1)
+	f.pulls(git.AllPullRequests, true)
+	equal(t, len(f.pulls(git.OpenPullRequests, false).Items), 50)
+	gh.fifty(2)
+	f.pulls(git.AllPullRequests, true)
+	equal(t, len(f.pulls(git.OpenPullRequests, false).Items), 51)
+}
+
+func TestAWholeListIsKeptAsTheOpenOne(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.set("prs.json", "["+ghPull(1, "OPEN")+"]")
+	f.pulls(git.AllPullRequests, true)
+	gh.fifty(2)
+	f.pulls(git.AllPullRequests, true)
+	f.ageWork(time.Hour)
+	gh.set("limit", "HTTP 502")
+	after := f.pulls(git.OpenPullRequests, false)
+	equal(t, slices.ContainsFunc(after.Items, func(p proto.WorkPullRequest) bool { return p.Number == 1 }), true)
+	equal(t, len(after.Problems), 1)
+}
+
+func TestAnUnreadableCloneKeepsItsRows(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.mine(false, "acme/api")
+	before := f.openIssues(true, false)
+	writeFile(t, f.m.ListRepos()[0].Path+"/.git", "config", "[broken")
+	after := f.openIssues(true, false)
+	equal(t, after.Items, before.Items)
+	equal(t, len(after.Problems), 1)
+	equal(t, after.Problems[0].KeptAt != nil, true)
+}
+
+func TestTimesOfAListNeverRead(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.set("fail-api", "HTTP 502")
+	list := f.openIssues(false, false)
+	equal(t, list.UpdatedAt, int64(0))
+	equal(t, nowMS()-*list.NextReadAt < 5000, true)
+}
+
+func TestAShortPauseLeavesTheKeepingTime(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	f.openIssues(false, false)
+	gh.set("limit", "API rate limit exceeded")
+	gh.rate(0, 40)
+	list := f.openIssues(false, true)
+	equal(t, *list.NextReadAt-list.UpdatedAt, (5 * time.Minute).Milliseconds())
+}
+
+func TestRunsAreAsOldAsTheirPullRequests(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.set("prs.json", "["+ghPull(1, "OPEN")+"]")
+	f.pulls(git.AllPullRequests, true)
+	f.ageWork(time.Hour)
+	r := f.m.board.repo(f.m.ListRepos()[0].ID)
+	r.storeRuns([]proto.CiRun{{Branch: new("branch-1")}})
+	gh.set("prs.json", "unreadable")
+	list, err := f.m.WorkRuns(f.ctx, nil, false)
+	check(t, err)
+	equal(t, *list.Problems[0].KeptAt, r.all.at.UnixMilli())
+}
+
+func TestClosedIssuesAreCutPerRepo(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	gh.mine(false, slices.Repeat([]string{"acme/api"}, 60)...)
+	list, err := f.m.WorkIssues(f.ctx, nil, proto.IssueStateClosed, true, false)
+	check(t, err)
+	equal(t, len(list.Items), 50)
+	equal(t, len(f.openIssues(true, false).Items), 60)
 }
