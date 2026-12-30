@@ -59,12 +59,6 @@ func (d *driver) setStatus(status proto.SessionStatus, reason *string) error {
 	return d.record(&proto.EventSessionStatus{Status: status, Reason: reason})
 }
 
-// settle moves the session to a status it reaches through delivery: nothing the user said caused it.
-func (d *driver) settle(status proto.SessionStatus) error {
-	_, err := d.append(byCalin(&proto.EventSessionStatus{Status: status}, nil))
-	return err
-}
-
 // recordError says why the agent cannot go on, as the lead when there is one.
 func (d *driver) recordError(message string) error {
 	_, err := d.append(d.byLead(&proto.EventError{Message: message}, d.turn.cause))
