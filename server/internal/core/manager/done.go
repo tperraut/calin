@@ -129,6 +129,9 @@ func (m *Manager) followDelivered(ctx context.Context, live *store.Live[store.Fe
 // if its work was merged.
 func (m *Manager) finishDelivered(ctx context.Context, taskID string) {
 	links, err := m.readPullLinks(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		slog.Warn("could not look for tasks whose work was merged", "err", err)
 		return
@@ -149,43 +152,48 @@ func (m *Manager) finishDelivered(ctx context.Context, taskID string) {
 
 func (d *driver) finishDelivered() error {
 	d.deliveryOwed = d.status == proto.SessionStatusReview && !d.isIdle()
-	// A message that arrives has the task looked at again.
-	if d.status != proto.SessionStatusReview || d.deliveryOwed || d.m.messages.any(d.id) {
+	if d.status != proto.SessionStatusReview || d.deliveryOwed {
 		return nil
 	}
-	links, err := d.m.readPullLinks(d.ctx)
-	if err != nil {
-		return err
+	for {
+		links, err := d.m.readPullLinks(d.ctx)
+		if err != nil {
+			return err
+		}
+		task := links.session(d.id)
+		// Only after reading: a report counts from before its child is seen at rest. Its arrival has the
+		// task looked at again.
+		if task == nil || d.m.messages.any(d.id) {
+			return nil
+		}
+		if delivered, err := d.m.isDelivered(d.ctx, links, task); err != nil || !delivered {
+			return err
+		}
+		done := &proto.EventSessionStatus{Status: proto.SessionStatusDone}
+		if err := d.recordDone(links, done, false, store.EventDraft{Team: links.team(d.id)}); !errors.Is(err, store.ErrTeamMoved) {
+			return err
+		}
 	}
-	task := links.session(d.id)
-	if task == nil {
-		return nil
-	}
-	if delivered, err := d.m.isDelivered(d.ctx, links, task); err != nil || !delivered {
-		return err
-	}
-	return d.becomeDone(false)
 }
 
-// becomeDone moves the session to `done`, and owes the release of its agent if that one is idle. For
-// a session that is archived, a pull request GitHub was not asked about yet counts as merged.
-func (d *driver) becomeDone(archived bool) error {
-	d.releaseOwed = d.isIdle()
-	return d.moveDone(&proto.EventSessionStatus{Status: proto.SessionStatusDone}, archived, nil)
-}
-
-// moveDone records a move to or from `done`, with what counts as merged from then on.
+// moveDone moves the session to or from `done`. When it was archived, a pull request GitHub was not
+// asked about yet counts as merged.
 func (d *driver) moveDone(move *proto.EventSessionStatus, archived bool, cause *string) error {
 	links, err := d.m.readPullLinks(d.ctx)
 	if err != nil {
 		return err
 	}
+	return d.recordDone(links, move, archived, store.EventDraft{ParentID: cause})
+}
+
+// recordDone completes the draft with the move, and with what counts as merged from it on.
+func (d *driver) recordDone(links *pullLinks, move *proto.EventSessionStatus, archived bool, draft store.EventDraft) error {
 	merged, err := d.m.countedMerged(d.ctx, links, d.id, archived)
 	if err != nil {
 		return err
 	}
-	move.Merged = &merged
-	_, err = d.append(byCalin(move, cause))
+	move.Merged, draft.Body = &merged, move
+	_, err = d.append(draft)
 	return err
 }
 

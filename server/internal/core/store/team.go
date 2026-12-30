@@ -23,6 +23,15 @@ const activityTitleChars = 120
 
 const inTree = "session_id IN (SELECT id FROM sessions WHERE root_session_id = ?1)"
 
+func teamHeads(db *database, root string) (map[string]uint64, error) {
+	heads := make(map[string]uint64)
+	err := db.query("SELECT id, head_seq FROM sessions WHERE root_session_id = ?1", func(r *row) bool {
+		heads[r.text(0)] = r.unsigned(1)
+		return true
+	}, text(root))
+	return heads, err
+}
+
 func readTeam(db *database, sessionID string, cost TeamCost) ([]proto.TeamMember, error) {
 	root, err := db.queryText("SELECT root_session_id FROM sessions WHERE id = ?1", text(sessionID))
 	if err != nil {

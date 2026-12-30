@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -119,6 +120,41 @@ func TestAReturnFromTheQueueIsNoWork(t *testing.T) {
 			same(t, m.MedianDurationMS, &one.after)
 			same(t, must(s.RunOutcomes(ctx)), map[string]proto.SessionStatus{task.ID: one.ended})
 		})
+	}
+}
+
+func TestAnEventIsRefusedOnceTheTeamItWasDecidedOnMoved(t *testing.T) {
+	s := open(t, t.TempDir())
+	root := create(s, "task")
+	child := must(s.CreateSession(ctx, newChild(root)))
+	other := create(s, "another task")
+	team := func() map[string]uint64 {
+		return map[string]uint64{root.ID: detailOf(s, root.ID).Session.HeadSeq, child.ID: detailOf(s, child.ID).Session.HeadSeq}
+	}
+	decide := func(team map[string]uint64) error {
+		_, err := s.Append(ctx, root.ID, EventDraft{Body: movedTo(proto.SessionStatusDone), Team: team})
+		return err
+	}
+	for name, move := range map[string]func(){
+		"the task itself": func() { add(s, root.ID, "", message("more")) },
+		"a child":         func() { add(s, child.ID, "", status(proto.SessionStatusRunning)) },
+		"a new child":     func() { must(s.CreateSession(ctx, newChild(root))) },
+	} {
+		before := team()
+		move()
+		head := detailOf(s, root.ID).Session.HeadSeq
+		if err := decide(before); !errors.Is(err, ErrTeamMoved) {
+			t.Errorf("%s moved: %v", name, err)
+		}
+		if got := detailOf(s, root.ID).Session.HeadSeq; got != head {
+			t.Errorf("%s moved, and yet event %d was written", name, got)
+		}
+		if name == "a new child" {
+			return
+		}
+		before = team()
+		add(s, other.ID, "", message("elsewhere"))
+		check(t, decide(before))
 	}
 }
 

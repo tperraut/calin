@@ -508,6 +508,8 @@ func TestUnarchivingADoneSessionReturnsItToReviewCausedByNoInput(t *testing.T) {
 	f.until(id, 0, proto.SessionStatusReview)
 	// Its driver still remembers the input of the last turn.
 	check(t, f.m.tell(f.ctx, id, func(d *driver) error { return d.setStatus(proto.SessionStatusDone, nil) }))
+	agent.obeyStop(t)
+	f.untilLabel(id, 0, "agent_status:done")
 	head := f.get(id).Session.HeadSeq
 	check(t, f.m.SetArchived(f.ctx, id, true))
 	check(t, f.m.SetArchived(f.ctx, id, false))

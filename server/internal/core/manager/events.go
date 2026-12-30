@@ -136,6 +136,7 @@ func (d *driver) isLeads(event *proto.Event) bool {
 // slot, and only a `queued` one waits for one.
 func (d *driver) statusRecorded(status proto.SessionStatus) {
 	d.status = status
+	d.releaseOwed = status == proto.SessionStatusDone && d.isIdle()
 	if !status.IsActive() && status != proto.SessionStatusQueued {
 		d.leaveQueue()
 		// What waited for a slot with the session is the agent's to have: its turn, if any, goes on.
