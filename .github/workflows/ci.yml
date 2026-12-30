@@ -15,7 +15,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Supply chain: four actions only, each pinned to a commit hash with its version in a
+# Supply chain: five actions only, each pinned to a commit hash with its version in a
 # comment. No Go action: the runner's own Go downloads the version server/go.mod names,
 # which the Makefile puts in GOTOOLCHAIN.
 
@@ -48,6 +48,15 @@ jobs:
           cache: true
           cache-dependency-path: apps/app/bun.lock
           run-install: false
+
+      # What Go compiled for the last run. The release binaries are built without it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('server/go.sum') }}-${{ github.sha }}
+          restore-keys: go-${{ runner.os }}-${{ hashFiles('server/go.sum') }}-
 
       - run: make install
       - run: make ci
