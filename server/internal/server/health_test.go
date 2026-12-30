@@ -60,7 +60,7 @@ func TestManagedHealth(t *testing.T) {
 func TestSystemMemory(t *testing.T) {
 	m := manage(t, managedOptions{})
 	use := read[proto.SystemMemory](t, m.call("GET", "/system/memory", ""), 200)
-	if use.ServerBytes == 0 || use.ChildrenCount == nil || use.ChildrenBytes == nil || *use.MachineUsedBytes >= *use.MachineTotalBytes || *use.CPUPercent > 100 {
+	if use.ServerBytes == 0 || use.ChildrenCount == nil || use.ChildrenBytes == nil || *use.MachineUsedBytes >= *use.MachineTotalBytes || *use.CPUPercent > 100 || *use.DiskFreeBytes > *use.DiskTotalBytes || *use.DiskTotalBytes == 0 {
 		t.Fatal(use)
 	}
 }

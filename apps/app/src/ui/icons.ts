@@ -27,6 +27,7 @@ import difference from "@material-symbols/svg-400/outlined/difference.svg?raw";
 import draft from "@material-symbols/svg-400/outlined/draft.svg?raw";
 import fitScreen from "@material-symbols/svg-400/outlined/fit_screen.svg?raw";
 import help from "@material-symbols/svg-400/outlined/help.svg?raw";
+import hardDrive from "@material-symbols/svg-400/outlined/hard_drive.svg?raw";
 import hourglassTop from "@material-symbols/svg-400/outlined/hourglass_top.svg?raw";
 import inbox from "@material-symbols/svg-400/outlined/inbox.svg?raw";
 import keep from "@material-symbols/svg-400/outlined/keep.svg?raw";
@@ -89,6 +90,7 @@ const MATERIAL = {
   doctor: ["monitor_heart", monitorHeart],
   cpu: ["memory", memory],
   memory: ["memory_alt", memoryAlt],
+  disk: ["hard_drive", hardDrive],
   googleCloud: ["cloud", cloud],
   refreshUsage: ["refresh", refresh],
   updateCalin: ["system_update_alt", systemUpdate],

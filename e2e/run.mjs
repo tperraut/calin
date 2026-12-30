@@ -337,7 +337,7 @@ try {
       const counts = bar.querySelector("div").lastElementChild.getBoundingClientRect();
       const middle = (usage.left + usage.right) / 2;
       const times = [...bar.querySelectorAll("a[data-usage-link] [data-provider] > span > span")];
-      // The processor and memory item sits between the usage and the cost; `use` is the text that is
+      // The machine item sits between the usage and the cost; `use` is the text that is
       // displayed, whichever length the bar's width picked.
       const memory = bar.querySelector("[data-memory]");
       const spot = memory?.getBoundingClientRect();
@@ -350,9 +350,11 @@ try {
         fits: bar.scrollWidth <= bar.clientWidth && document.documentElement.scrollWidth <= window.innerWidth + 1,
       };
     });
-  // The processor's share, then Calin's memory, the machine's used and its total, and the share used.
-  const allSizes = /^\d+%\s*·\s*\d+(\.\d)?( MB| GB)? \/ \d+\.\d( GB)? \/ \d+\.\d GB \(\d+%\)$/;
-  const sharesOnly = /^\d+%\s*·\s*\d+%$/;
+  // The processor's share, then the memory in use, its total and share, then the disk's space left, its size and share.
+  const space = String.raw`\d+(\.\d)?( MB| GB)? \/ \d+(\.\d)? GB \(\d+%\)`;
+  const allSizes = new RegExp(String.raw`^\d+%\s*·\s*${space}\s*·\s*${space}$`);
+  const memorySizes = new RegExp(String.raw`^\d+%\s*·\s*${space}\s*·\s*\d+%$`);
+  const sharesOnly = /^\d+%\s+\d+%\s+\d+%$/;
   for (const width of [1280, 1920]) {
     const wide = await open({ width, height: 800 }, `bar-${width}`, { paired: false });
     current = wide;
@@ -361,8 +363,17 @@ try {
     await wide.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(wide.page);
     check(`at ${width} px the usage sits in the middle with its times, between the counts and the cost`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
-    check(`at ${width} px the processor and memory item shows every size between the usage and the cost`, clear.placed && allSizes.test(clear.use.trim()), JSON.stringify(clear));
+    check(`at ${width} px the machine item shows ${width === 1280 ? "the memory's sizes and the disk's share" : "every size"} between the usage and the cost`, clear.placed && (width === 1280 ? memorySizes : allSizes).test(clear.use.trim()), JSON.stringify(clear));
     await wide.shot("status-bar");
+    await wide.page.locator("footer [data-memory]").hover();
+    const blocks = wide.page.locator("[role=tooltip] [data-reading]");
+    await blocks.first().waitFor({ timeout: 5000 });
+    const tip = await wide.page.locator("[role=tooltip]").evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight && element.scrollWidth <= element.clientWidth;
+    });
+    check(`at ${width} px the machine's tooltip has a block for the processor, the memory and the disk, inside the window`, tip && (await blocks.evaluateAll((all) => all.map((one) => one.dataset.reading).join())) === "cpu,memory,disk");
+    await wide.shot("machine-tooltip");
   }
   // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
   const twoProviders = JSON.stringify(
@@ -384,8 +395,26 @@ try {
     await two.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
     const clear = await barClear(two.page);
     check(`with two providers at ${width} px the usage is still in the middle with its times`, clear.centred && clear.apart && clear.timed && clear.fits, JSON.stringify(clear));
-    check(`with two providers at ${width} px the processor and memory item shows ${width === 1280 ? "both shares" : "every size"}, clear of the cost`, clear.placed && (width === 1280 ? sharesOnly : allSizes).test(clear.use.trim()), JSON.stringify(clear));
+    check(`with two providers at ${width} px the machine item shows ${width === 1280 ? "every share" : "every size"}, clear of the cost`, clear.placed && (width === 1280 ? sharesOnly : allSizes).test(clear.use.trim()), JSON.stringify(clear));
     await two.shot("status-bar");
+  }
+  const GB = 1024 ** 3;
+  const longest = JSON.stringify({ server_bytes: GB, children_bytes: GB, children_count: 100, machine_used_bytes: 99.9 * GB, machine_total_bytes: 99.9 * GB, cpu_percent: 100, disk_free_bytes: 1800 * GB, disk_total_bytes: 9999 * GB });
+  for (const providers of [1, 2]) {
+    const sweep = await open({ width: 1024, height: 800 }, `sweep-${providers}`, { paired: false });
+    current = sweep;
+    await sweep.page.route("**/system/memory", (route) => route.fulfill({ contentType: "application/json", body: longest }));
+    if (providers === 2) await sweep.page.route("**/usage/limits*", (route) => route.fulfill({ contentType: "application/json", body: twoProviders }));
+    await sweep.page.goto(`${base}/new`);
+    await sweep.page.locator(`footer [data-provider=${providers === 2 ? "codex" : "mock"}]`).waitFor({ timeout: 15000 });
+    await sweep.page.locator("footer [data-memory]").waitFor({ timeout: 15000 });
+    const crowded = [];
+    for (let width = 1056; width <= 2200; width += 8) {
+      await sweep.page.setViewportSize({ width, height: 800 });
+      const clear = await barClear(sweep.page);
+      if (!clear.placed || !clear.fits) crowded.push([width, clear.use.replaceAll("\n", " ")]);
+    }
+    check(`with ${providers} provider(s) the longest machine item stays clear of the usage and the cost from 1056 to 2200 px`, crowded.length === 0, JSON.stringify(crowded));
   }
   const pinnedModel = "claude-opus-5-6";
   const claudeModels = [

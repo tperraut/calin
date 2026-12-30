@@ -3,7 +3,7 @@ import { For, onSettled, Show, useContext } from "solid-js";
 import { copyText } from "../../app/clipboard";
 import { AppDataContext } from "../../app/data";
 import { GcloudPanel } from "../../app/GcloudSignIn";
-import { memoryTip } from "../../app/memory";
+import { MachineReadings } from "../../app/MachineReadings";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { StateIcon } from "../../ui/StateIcon";
@@ -82,19 +82,15 @@ function CheckRow(props: { check: Check }) {
   );
 }
 
-/** The use of the machine and of Calin, in full words; absent before the first read. */
+/** The use of the machine and of Calin; absent before the first read. */
 function MemoryRow() {
   const { memory } = useContext(AppDataContext);
   return (
     <Show when={memory.use()}>
       {(use) => (
-        <div class="flex items-start gap-3 border-t border-line px-4 py-3" data-memory-row="">
-          <span class="flex h-5 items-center text-muted">
-            <Icon name="memory" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="font-medium">Processor and memory</div>
-            <div class="text-muted">{memoryTip(use())}</div>
+        <div class="border-t border-line px-4 py-3" data-memory-row="">
+          <div class="max-w-96">
+            <MachineReadings use={use()} />
           </div>
         </div>
       )}

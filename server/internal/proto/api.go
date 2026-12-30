@@ -5,7 +5,7 @@ package proto
 // | Method | Path | Request | Response |
 // | --- | --- | --- | --- |
 // | GET | `/health` | | [`Health`], or [`PublicHealth`] when sign-in is required and absent |
-// | GET | `/system/memory` | | [`SystemMemory`]: memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
+// | GET | `/system/memory` | | [`SystemMemory`]: memory of the server process, and of the processes it started, and the use of the machine (read at most every 5 s: macOS runs `ps`) |
 // | GET | `/gcloud` | | [`GcloudStatus`]: whether `gcloud` is installed and signed in (asked at most once a minute; the access token is never read) and the sign-in in progress |
 // | POST | `/gcloud/login` | [`StartGcloudLoginRequest`] | [`GcloudStatus`] after starting `gcloud auth login` (with `--no-launch-browser` when `remote`); a sign-in already waiting is kept; `409` when `gcloud` is not installed |
 // | POST | `/gcloud/login/code` | [`GcloudLoginCodeRequest`] | [`GcloudStatus`]; hands the code to the waiting sign-in; `400` for an empty, long or multi-word code, `409` when none waits for a code |
@@ -493,7 +493,7 @@ type Health struct {
 	PrivateNetwork *PrivateNetworkStatus `json:"private_network"`
 }
 
-// The memory Calin uses, and the processor and memory use of the machine it
+// The memory Calin uses, and the processor, memory and disk use of the machine it
 // runs on, as the operating system counts them (`GET /system/memory`).
 //
 // The memory of a process is its proportional share on Linux (a page that
@@ -520,6 +520,12 @@ type SystemMemory struct {
 
 	// How busy the machine's cores are, all together, from 0 to 100.
 	CPUPercent *uint8 `json:"cpu_percent"`
+
+	// Space Calin can still write on the disk that holds its data directory.
+	DiskFreeBytes *uint64 `json:"disk_free_bytes"`
+
+	// Size of that disk.
+	DiskTotalBytes *uint64 `json:"disk_total_bytes"`
 }
 
 // What `Health` says of private network mode.
