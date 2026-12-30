@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json/v2"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -134,8 +135,33 @@ func (s *serving) update() proto.UpdateStatus {
 	s.post("/update", `{"version":"1.1.0"}`, 202)
 	s.browser.Del(proto.ConfirmHeader)
 	untilClosed(s.t, events)
-	s.until("a server listens again", s.listens)
-	return s.updateStatus()
+	var after proto.UpdateStatus
+	s.until("a server that does not stop answers", func() bool {
+		status, answered := s.tryUpdateStatus()
+		after = status
+		return answered && status.Phase == nil
+	})
+	return after
+}
+
+// tryUpdateStatus is false when no server answers: the one that stops can still take a connection
+// and drop it.
+func (s *serving) tryUpdateStatus() (status proto.UpdateStatus, answered bool) {
+	req, err := http.NewRequestWithContext(s.t.Context(), http.MethodGet, "http://"+s.addr+api+"/update", nil)
+	must(s.t, err)
+	req.Header, req.Close = s.browser.Clone(), true
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return status, false
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		return status, false
+	}
+	status, err = proto.Unmarshal[proto.UpdateStatus](data)
+	must(s.t, err)
+	return status, true
 }
 
 func content(t *testing.T, path string) string {
