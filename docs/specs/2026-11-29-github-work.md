@@ -299,6 +299,12 @@ Pull request and CI state is read again by the manager's one watcher, repo by re
   or while the budget is low. After a merge or ready action, the lookup goes to that pull request
   if it is missing. The result updates existing entries without extending the list.
   A failed lookup leaves the next list refresh on schedule unless GitHub reports a rate limit.
+- **An agent's merge**: when a shell call that ran `gh pr merge`, or the same merge through
+  `gh api`, ends, Calin at once reads again each repo where the task (its root session and those
+  below it) has a linked pull request not known to be merged or closed. A call that failed counts,
+  since `--delete-branch` can fail locally after GitHub merged. It only reads, in the background,
+  even with the watcher off; a rate limit pause still holds. A merge that Calin cannot see in the
+  command (a script, `--auto` completed later) waits for the watcher.
 - **Links the agent made**: the watcher also checks links from `gh pr create`
   after a restart, even for an archived task. Opening a preview supplies the same state
   immediately. A failed read or an omission leaves the last observation intact. When there

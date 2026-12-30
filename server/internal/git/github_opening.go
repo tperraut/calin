@@ -93,10 +93,7 @@ func sends(arg string) bool {
 }
 
 func (o *Opening) takeGh(args []string) {
-	repository, args := withoutRepository(args)
-	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		args = args[1:]
-	}
+	repository, args := ghWords(args)
 	if len(args) == 0 {
 		return
 	}
@@ -160,6 +157,15 @@ func (o *Opening) takeBranch(word string) {
 	if branch := plainWord(word); branch != "" {
 		o.Branches = append(o.Branches, branch)
 	}
+}
+
+// ghWords are the words of a `gh` command from its group on, and the repository its flags name.
+func ghWords(args []string) (repository string, words []string) {
+	repository, words = withoutRepository(args)
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") {
+		words = words[1:]
+	}
+	return repository, words
 }
 
 func withoutRepository(args []string) (repository string, rest []string) {
