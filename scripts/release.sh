@@ -18,7 +18,7 @@ BOT_NAME='github-actions[bot]'
 BOT_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
 # The first line of a draft's notes until it is published.
 UNFINISHED='<!-- calin-release: unfinished, run '
-MARK="$UNFINISHED${GITHUB_RUN_ID:-local-$$}.${GITHUB_RUN_ATTEMPT:-1} -->"
+RUN="${GITHUB_RUN_ID:-local-$$}.${GITHUB_RUN_ATTEMPT:-1}"
 ZERO_WIDTH_SPACE=$'\xe2\x80\x8b'
 
 say() { printf '%s\n' "$*" >&2; }
@@ -179,14 +179,14 @@ is_release_commit() {
   [ "$(git show -s --format='%ce %s' "$1")" = "$BOT_EMAIL chore(release): $2" ]
 }
 
-# Undoes the unfinished release $2 (its draft's id, or empty) of the tag $1. The draft goes last: it
-# is what tells a later recover that there is something to undo.
+# Undoes the unfinished release $2 (its draft's id, or empty) of the tag $1, whose changelog commit is
+# $3. The draft goes last: it is what tells a later recover that there is something to undo.
 roll_back() {
-  local tag="$1" draft="$2" list commit parent
+  local tag="$1" draft="$2" ours="$3" list commit parent
   list="$(releases)" || return 1
   if ! is_public "$tag" "$list"; then
     commit="$(remote_ref "refs/tags/$tag")" || return 1
-    if [ -n "$commit" ]; then
+    if [ -n "$commit" ] && [ "$commit" = "$ours" ]; then
       git fetch --quiet --no-tags origin "refs/tags/$tag" || return 1
       if is_release_commit "$commit" "$tag"; then
         parent="$(git rev-parse --verify --quiet "$commit^")" || return 1
@@ -202,12 +202,13 @@ roll_back() {
 }
 
 recover() {
-  local list id draft tag mark
+  local list id draft tag mark commit
   list="$(retried releases)" || die "cannot list the releases"
   while IFS=$'\t' read -r id draft tag mark; do
     case "$draft $mark" in "true $UNFINISHED"*) ;; *) continue ;; esac
     say "undoing $tag, left by a publication that did not end"
-    retried roll_back "$tag" "$id" || die "$tag is not undone. Run: scripts/release.sh recover"
+    commit="$(sed -nE 's/.*, commit ([0-9a-f]+) -->.*/\1/p' <<<"$mark")"
+    retried roll_back "$tag" "$id" "$commit" || die "$tag is not undone. Run: scripts/release.sh recover"
   done <<<"$list"
   say "no unfinished release is left"
 }
@@ -218,7 +219,7 @@ undo() {
   trap '' INT TERM
   set +e
   say "undoing $TAG"
-  if ! drafts="$(retried drafts_marked "$MARK")" || ! retried roll_back "$TAG" "$drafts"; then
+  if ! drafts="$(retried drafts_marked "$MARK")" || ! retried roll_back "$TAG" "$drafts" "$COMMIT"; then
     say "error: $TAG is not undone. Run: scripts/release.sh recover"
     exit 1
   fi
@@ -276,6 +277,7 @@ publish() {
 
   commit_changelog
   COMMIT="$(git rev-parse HEAD)"
+  MARK="$UNFINISHED$RUN, commit $COMMIT -->"
   NOTES_FILE="$(mktemp)"
   DRAFT_NOTES_FILE="$(mktemp)"
   printf '%s\n' "$NOTES" >"$NOTES_FILE"
