@@ -188,9 +188,8 @@ export function createUpdates(
     /** Starts the update the user confirmed and locks the page; rejects when it did not start. */
     async apply(version: string): Promise<void> {
       const before = locks;
-      const asked = ++news;
       await api.applyUpdate(version);
-      taken = Math.max(taken, asked);
+      taken = ++news;
       if (locks === before) hold("downloading", version);
       await refresh();
     },

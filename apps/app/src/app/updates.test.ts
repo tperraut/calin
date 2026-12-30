@@ -190,6 +190,21 @@ describe("the failure of an update this page did not see", () => {
 });
 
 describe("applying", () => {
+  it("stays locked when a read from before the update was accepted answers late", async () => {
+    const { updates, getUpdate, pass } = await setup({ applyUpdate: () => accepted.promise });
+    const accepted = deferred<void>();
+    const late = deferred<UpdateStatus>();
+    void updates.apply("1.1.0");
+    getUpdate.mockImplementation(() => late.promise);
+    void updates.refresh();
+    getUpdate.mockImplementation(() => new Promise(() => undefined));
+    accepted.resolve();
+    await pass(0);
+    late.resolve(offered());
+    await pass(0);
+    expect(updates.lock()?.step).toBe("downloading");
+  });
+
   it("locks as soon as the server accepted, before any frame", async () => {
     const reading = deferred<UpdateStatus>();
     const { api, getUpdate, updates } = await setup();
