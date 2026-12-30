@@ -97,7 +97,7 @@ func readNode(v *raw, i int, p *Problems) (Node, location) {
 	if name := r.text("type", true); name != nil {
 		t := NodeType(*name)
 		if _, ok := specs[t]; !ok {
-			r.fail("type", r.at("type"), "unknown type `"+*name+"`; expected one of start, end, agent, check, loop, gate, ask, parallel, commit, ship")
+			r.fail("type", r.at("type"), "unknown type `"+*name+"`; expected one of start, end, agent, check, loop, gate, ask, parallel, commit")
 		} else {
 			r.allow(append([]string{"id", "type"}, t.Fields()...), " for type `"+*name+"`")
 			n.Kind = r.kind(t)
@@ -121,7 +121,7 @@ func (r *reader) kind(t NodeType) NodeKind {
 		}
 		return EndNode{status}
 	case TypeAgent:
-		a := AgentNode{Prompt: *r.template("prompt", true), Fresh: r.boolean("fresh", false), Verdicts: r.strings("verdicts")}
+		a := AgentNode{Prompt: *r.template("prompt", true), Fresh: r.boolean("fresh"), Verdicts: r.strings("verdicts")}
 		if a.Verdicts != nil && len(a.Verdicts) == 0 {
 			r.fail("verdicts", r.at("verdicts"), "`verdicts` must not be an empty list; leave it out for `done`/`failed` ports")
 		}
@@ -138,8 +138,6 @@ func (r *reader) kind(t NodeType) NodeKind {
 		return GateNode{*r.template("message", true)}
 	case TypeCommit:
 		return CommitNode{*r.template("message", true)}
-	case TypeShip:
-		return ShipNode{r.template("title", false), r.boolean("draft", true)}
 	case TypeParallel:
 		var branches []Branch
 		for i, v := range r.list("branches") {

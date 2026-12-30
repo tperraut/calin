@@ -62,13 +62,10 @@ func TestSuccess(t *testing.T) {
 	}
 	text := "Looks right.\nVERDICT: approve"
 	v := ExtractVerdict(text, words)
-	if step(t, &s, NewResult("review", v.Port()).With("summary", text).With("verdict", v.Word)) != (AskGate{"gate", "Open pull requests?"}) {
+	if step(t, &s, NewResult("review", v.Port()).With("summary", text).With("verdict", v.Word)) != (AskGate{"gate", "Is the result good?"}) {
 		t.Fatal(s)
 	}
-	if answer(t, &s, "approve") != (Ship{"ship", nil, true}) {
-		t.Fatal(s)
-	}
-	if step(t, &s, NewResult("ship", "done").With("urls", "https://x/1")) != (Finish{Success, FinishReason{Kind: "end_node", Node: "ok"}}) {
+	if answer(t, &s, "approve") != (Finish{Success, FinishReason{Kind: "end_node", Node: "ok"}}) {
 		t.Fatal(s)
 	}
 	snap := s.Snapshot()
@@ -76,7 +73,7 @@ func TestSuccess(t *testing.T) {
 	for _, e := range snap.TakenEdges {
 		taken = append(taken, e.From+"."+e.Port+">"+e.To)
 	}
-	if strings.Join(taken, " ") != "start.next>implement implement.done>tests tests.pass>review review.approve>gate gate.approve>ship ship.done>ok" || snap.Steps != 7 || snap.Nodes[8].State.State != "finished" || snap.Nodes[8].State.Port != nil || snap.Nodes[4].State.State != "idle" || snap.Nodes[4].Runs != 0 || *snap.Nodes[3].Iteration != 0 || *snap.Nodes[5].State.Port != "approve" {
+	if strings.Join(taken, " ") != "start.next>implement implement.done>tests tests.pass>review review.approve>gate gate.approve>ok" || snap.Steps != 6 || snap.Nodes[7].State.State != "finished" || snap.Nodes[7].State.Port != nil || snap.Nodes[4].State.State != "idle" || snap.Nodes[4].Runs != 0 || *snap.Nodes[3].Iteration != 0 || *snap.Nodes[5].State.Port != "approve" {
 		t.Fatal(snap)
 	}
 }
@@ -150,7 +147,7 @@ func TestRejections(t *testing.T) {
 func TestReplay(t *testing.T) {
 	s, _ := Start(spec(t), context)
 	restored, _ := Start(spec(t), context)
-	for i, r := range []NodeResult{NewResult("implement", "done").With("summary", "first"), NewResult("tests", "fail").With("output", "e1"), NewResult("fix", "done"), NewResult("tests", "pass"), NewResult("review", "changes").With("verdict", "changes"), NewResult("fix", "done").With("summary", "second"), NewResult("tests", "pass"), NewResult("review", "approve"), NewResult("gate", "approve").With("comment", "go"), NewResult("ship", "done")} {
+	for i, r := range []NodeResult{NewResult("implement", "done").With("summary", "first"), NewResult("tests", "fail").With("output", "e1"), NewResult("fix", "done"), NewResult("tests", "pass"), NewResult("review", "changes").With("verdict", "changes"), NewResult("fix", "done").With("summary", "second"), NewResult("tests", "pass"), NewResult("review", "approve"), NewResult("gate", "approve").With("comment", "go")} {
 		if i == 5 {
 			restored = RunState{}
 			if err := json.Unmarshal([]byte(encoded(t, s)), &restored); err != nil {
@@ -165,7 +162,7 @@ func TestReplay(t *testing.T) {
 			t.Fatal(i)
 		}
 	}
-	if s.Finish.Status != Success || *s.Snapshot().Nodes[3].Iteration != 2 || s.Snapshot().Nodes[8].State.State != "finished" {
+	if s.Finish.Status != Success || *s.Snapshot().Nodes[3].Iteration != 2 || s.Snapshot().Nodes[7].State.State != "finished" {
 		t.Fatal(s)
 	}
 }

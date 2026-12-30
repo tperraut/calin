@@ -32,18 +32,18 @@ func spec(t *testing.T) Workflow {
 func TestSpec(t *testing.T) {
 	w := spec(t)
 	g := w.Graph()
-	if w.Name != "Implement, test, review" || w.ID != "test" || *w.Description != "Optional one-liner." || *w.BudgetUSD != 5 || len(w.Nodes) != 10 || len(w.Edges) != 11 || w.Edges[0].Port != "next" || !reflect.DeepEqual(g.Edges, w.Edges) {
+	if w.Name != "Implement, test, review" || w.ID != "test" || *w.Description != "Optional one-liner." || *w.BudgetUSD != 5 || len(w.Nodes) != 9 || len(w.Edges) != 10 || w.Edges[0].Port != "next" || !reflect.DeepEqual(g.Edges, w.Edges) {
 		t.Fatal(w)
 	}
-	for i, id := range strings.Fields("start implement tests retry fix review gate ship ok gave-up") {
+	for i, id := range strings.Fields("start implement tests retry fix review gate ok gave-up") {
 		if g.Nodes[i].ID != id {
 			t.Fatal(g)
 		}
 	}
-	if !slices.Equal(w.Node("review").PortNames(), []string{"approve", "changes", "failed"}) || w.Node("tests").Kind != (CheckNode{TimeoutSeconds: 600}) || w.Node("ship").Kind != (ShipNode{Draft: true}) || w.Node("ok").Kind != (EndNode{Success}) {
+	if !slices.Equal(w.Node("review").PortNames(), []string{"approve", "changes", "failed"}) || w.Node("tests").Kind != (CheckNode{TimeoutSeconds: 600}) || w.Node("ok").Kind != (EndNode{Success}) {
 		t.Fatal(w)
 	}
-	if g.Nodes[4].Label != "The checks failed (attempt {{nodes.retry.iteration}} of {{n…" || g.Nodes[3].Label != "Up to 3 times" || g.Nodes[2].Label != "Repository checks" || !slices.Equal(g.Nodes[3].Ports, []Port{{"repeat", false}, {"exhausted", true}}) || len(g.Nodes[8].Ports) > 0 {
+	if g.Nodes[4].Label != "The checks failed (attempt {{nodes.retry.iteration}} of {{n…" || g.Nodes[3].Label != "Up to 3 times" || g.Nodes[2].Label != "Repository checks" || !slices.Equal(g.Nodes[3].Ports, []Port{{"repeat", false}, {"exhausted", true}}) || len(g.Nodes[7].Ports) > 0 {
 		t.Fatal(g)
 	}
 }
@@ -142,5 +142,12 @@ func TestWorkflowJSONShape(t *testing.T) {
 	withExtra := strings.Replace(src, `"from":"start"`, `"from":"start","extra":1`, 1)
 	if err := json.Unmarshal([]byte(withExtra), &w); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTheRemovedShipNodeIsAnUnknownType(t *testing.T) {
+	_, p := Parse("test", strings.Replace(basic, `type: agent, prompt: "{{task}}"`, "type: ship", 1))
+	if len(p) != 1 || !strings.Contains(p.Error(), "node `agent`: unknown type `ship`; expected one of start, end, agent, check, loop, gate, ask, parallel, commit") {
+		t.Fatal(p)
 	}
 }

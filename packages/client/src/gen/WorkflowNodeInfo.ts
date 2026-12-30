@@ -4,7 +4,7 @@ import type { WorkflowPort } from "./WorkflowPort";
 export type WorkflowNodeInfo = { id: string, 
 /**
  * The node type as written in the file: `start`, `end`, `agent`, `check`,
- * `loop`, `gate`, `ask`, `parallel`, `commit` or `ship`.
+ * `loop`, `gate`, `ask`, `parallel` or `commit`.
  */
 kind: string, 
 /**

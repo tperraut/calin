@@ -166,7 +166,7 @@ func (s *RunState) run(id, port string) Action {
 				port = "repeat"
 			}
 			s.Outputs[id] = map[string]string{"iteration": strconv.Itoa(int(run.Iteration)), "max": strconv.Itoa(int(k.Max))}
-		case AgentNode, CheckNode, AskNode, GateNode, CommitNode, ShipNode, ParallelNode:
+		case AgentNode, CheckNode, AskNode, GateNode, CommitNode, ParallelNode:
 			s.Nodes[id] = run
 			s.Active = new(id)
 			return s.PendingAction()

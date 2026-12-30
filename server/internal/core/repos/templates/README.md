@@ -41,8 +41,8 @@ not by their paths, which differ from machine to machine.
 
 ## Workflows
 
-Each file in `.calin/workflows/` is a small graph: agent turns, checks, loops,
-gates and shipping. The two starters here are commented. Calin re-reads them
+Each file in `.calin/workflows/` is a small graph: agent turns, checks, loops
+and gates. The two starters here are commented. Calin re-reads them
 when they change; a file with an error is listed with the problem in Settings
 and cannot be chosen until it is fixed. The format is in Calin's
 `docs/specs/2026-11-27-workflows.md`.

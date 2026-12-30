@@ -33,7 +33,7 @@ type Report struct {
 var scaffold = []string{
 	HomeFilePath,
 	".calin/workflows/implement-and-check.yaml",
-	".calin/workflows/implement-review-ship.yaml",
+	".calin/workflows/implement-review.yaml",
 	".calin/workflows/cross-review.yaml",
 	LinkScript,
 	"README.md",

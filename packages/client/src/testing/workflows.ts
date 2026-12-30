@@ -24,8 +24,7 @@ export function specGraph(): WorkflowGraph {
         "changes",
         "failed",
       ]),
-      node("gate", "gate", "Open pull requests?", ["approve", "reject"]),
-      node("ship", "ship", "", ["done", "failed"]),
+      node("gate", "gate", "Is the result good?", ["approve", "reject"]),
       node("ok", "end", "", []),
       node("gave-up", "end", "", []),
     ],
@@ -39,8 +38,7 @@ export function specGraph(): WorkflowGraph {
       { from: "fix", port: "done", to: "tests" },
       { from: "review", port: "approve", to: "gate" },
       { from: "review", port: "changes", to: "retry" },
-      { from: "gate", port: "approve", to: "ship" },
-      { from: "ship", port: "done", to: "ok" },
+      { from: "gate", port: "approve", to: "ok" },
     ],
   };
 }

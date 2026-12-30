@@ -66,8 +66,6 @@ func (r *rng) fields(t NodeType, types []NodeType) (string, []string) {
 			branches[i] = fmt.Sprintf("{id: b%d, prompt: %s}", i, tpl())
 		}
 		return ", branches: [" + strings.Join(branches, ", ") + "]", nil
-	case TypeShip:
-		return fmt.Sprintf(", title: %s, draft: %t", tpl(), r.chance(50)), nil
 	case TypeStart:
 		panic("second start")
 	}
@@ -75,7 +73,7 @@ func (r *rng) fields(t NodeType, types []NodeType) (string, []string) {
 }
 
 func (r *rng) generate() string {
-	middle := []NodeType{TypeAgent, TypeCheck, TypeLoop, TypeGate, TypeAsk, TypeParallel, TypeCommit, TypeShip}
+	middle := []NodeType{TypeAgent, TypeCheck, TypeLoop, TypeGate, TypeAsk, TypeParallel, TypeCommit}
 	types := []NodeType{TypeStart}
 	type outlet struct {
 		i    int

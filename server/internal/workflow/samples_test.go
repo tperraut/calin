@@ -18,7 +18,7 @@ func TestYAMLSamples(t *testing.T) {
 		return bytes.Split(bytes.TrimSpace(b), []byte("\n"))
 	}
 	in, out := lines("inputs"), lines("answers")
-	if len(in) != len(out) || len(in) != 414 {
+	if len(in) != len(out) || len(in) != 412 {
 		t.Fatalf("%d inputs, %d answers", len(in), len(out))
 	}
 	for i, line := range in {

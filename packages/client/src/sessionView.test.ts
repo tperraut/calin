@@ -1890,7 +1890,7 @@ describe("applyEvent: workflow runs", () => {
   ];
   const edge = (from: string, port: string, to: string) => ({ from, port, to });
 
-  /** The spec's example, failing its checks twice before it passes and ships. */
+  /** The spec's example, failing its checks twice before it passes. */
   const success = (): Event[] =>
     log(
       begin,
@@ -1905,7 +1905,6 @@ describe("applyEvent: workflow runs", () => {
       ...through("tests", "pass"),
       ...through("review", "approve", "approve"),
       ...through("gate", "approve", "looks good"),
-      ...through("ship", "done", "https://github.com/acme/web/pull/7"),
       ...through("ok", "done"),
       end("success"),
     );
@@ -1947,8 +1946,7 @@ describe("applyEvent: workflow runs", () => {
       edge("fix", "done", "tests"),
       edge("tests", "pass", "review"),
       edge("review", "approve", "gate"),
-      edge("gate", "approve", "ship"),
-      edge("ship", "done", "ok"),
+      edge("gate", "approve", "ok"),
     ]);
   });
 
@@ -2085,7 +2083,6 @@ describe("applyEvent: workflow runs", () => {
       "tests#3",
       "review#1",
       "gate#1",
-      "ship#1",
     ]);
     const finishedRows = notes.flatMap((note) =>
       note.what === "node_finished" ? [`${note.nodeId}.${note.port}:${note.failure}`] : [],

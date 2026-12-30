@@ -110,9 +110,6 @@ func (d *driver) onShipped(step shipStep) error {
 	}
 	d.shipping.ship.leave()
 	d.shipping.ship = nil
-	if d.runShipped() {
-		return nil
-	}
 	if d.shipping.delivered && d.status == proto.SessionStatusReview {
 		if err := d.settle(proto.SessionStatusShipping); err != nil {
 			return err

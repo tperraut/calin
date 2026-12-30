@@ -190,7 +190,7 @@ it twice is safe. It never commits. It writes:
 | --- | --- |
 | `.calin/repos.yaml` | The repo list. With `--scan`, every git clone directly under the scanned folders, with the URL of its `origin` remote and commented-out guesses for `setup` and `checks`. Without `--scan`, a commented example. |
 | `.calin/workflows/implement-and-check.yaml` | Implement the task, run the changed repos' checks, give the agent the failing output up to three times, end in review. |
-| `.calin/workflows/implement-review-ship.yaml` | The same, then a review in a fresh context, your approval, and pull requests. |
+| `.calin/workflows/implement-review.yaml` | The same, with the work committed and then reviewed in a fresh context, up to two rounds of changes. |
 | `.calin/workflows/cross-review.yaml` | Claude Code implements, Codex reviews (`approve` or `changes`), the changed repos' checks decide; up to three rounds of fixes. |
 | `README.md` | What the repository is for. Only written when there is no README. |
 | `scripts/link-claude.sh` | Links `skills/`, `agents/`, `commands/` and `CLAUDE.md` into `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. |
@@ -923,8 +923,8 @@ messages as arrows between lanes. Both cover the whole tree of the session.
 
 Without a workflow, a session runs the built-in `quick` workflow: one agent turn on your prompt,
 then review. A workflow file in the home repo's `.calin/workflows/` decides more: which prompts the
-agent gets, which commands check its work, when to loop, when to ask you, and when to ship. Choose
-one in the new-session form.
+agent gets, which commands check its work, when to loop, and when to ask you. Choose one in the
+new-session form.
 
 ### The format by example
 
@@ -943,8 +943,7 @@ nodes:
     prompt: |
       The checks failed (attempt {{nodes.retry.iteration}} of {{nodes.retry.max}}):
       {{nodes.tests.output}}
-  - { id: gate, type: gate, message: "Open pull requests?" }
-  - { id: ship, type: ship }
+  - { id: gate, type: gate, message: "Is the result good?" }
   - { id: ok, type: end, status: success }
   - { id: gave-up, type: end, status: failed }
 edges:
@@ -955,8 +954,7 @@ edges:
   - { from: retry.repeat, to: fix }
   - { from: retry.exhausted, to: gave-up }
   - { from: fix.done, to: tests }
-  - { from: gate.approve, to: ship }
-  - { from: ship.done, to: ok }
+  - { from: gate.approve, to: ok }
 ```
 
 The rules:
@@ -990,7 +988,6 @@ be chosen. Calin reads the files again when they change.
 | `ask` | `question` (required), `options` | `answered` | `answer` |
 | `parallel` | `branches`: 2 to 4 of `{ id, prompt, repos? }` | `done`, `failed` | `summary` |
 | `commit` | `message` (required) | `done`, `nothing`, `failed` | |
-| `ship` | `title`, `draft` (default `true`) | `done`, `failed` | `urls` |
 
 - `agent` gives the lead agent a turn. With `fresh: true` the prompt goes to a new child session
   that starts from the session's current commits (so commit first if the work is not committed)
@@ -1006,7 +1003,7 @@ be chosen. Calin reads the files again when they change.
   first failure; with nothing to check it passes. `output` is the last 16 KiB of the last command.
 - `gate` and `ask` make the session wait for you.
 - `parallel` starts one child session per branch and waits for all of them.
-- `commit` commits in every `write` repo; `ship` opens or updates pull requests, as in section 5.
+- `commit` commits in every `write` repo.
 
 ### Editing workflows in the app
 
@@ -1025,7 +1022,7 @@ rewrites the YAML, so comments in the file are lost then: the editor asks first.
 
 ### Templates
 
-`prompt`, `command`, `message`, `question`, `title` and each branch's `prompt` may contain
+`prompt`, `command`, `message`, `question` and each branch's `prompt` may contain
 `{{task}}` (the session's prompt), `{{session.title}}`, `{{session.branch}}` and
 `{{nodes.<id>.<output>}}` (from that node's newest run; empty if it has not run). Anything else
 between `{{ }}` is an error when the file is loaded.
@@ -1034,9 +1031,9 @@ between `{{ }}` is an error when the file is loaded.
 
 Only costs reported by runners count toward `budget_usd`. Calin's Codex estimates do not.
 When the session tree's reported cost passes `budget_usd`, the current node is interrupted and the run ends
-as failed. Whatever happens, a run ends with the session in review (or shipping, if a `ship` node
-opened pull requests); you decide what to do with the work. A message you send during a run
-reaches the agent at its next turn. After the run, the session is an ordinary one.
+as failed. Whatever happens, a run ends with the session in review; you decide what to do with the
+work. A message you send during a run reaches the agent at its next turn. After the run, the session
+is an ordinary one.
 
 The **Workflow** view in the Graph panel shows the graph with the active node, the edges taken,
 loop counters and each node's outcome. A gate appears as a question with Approve and Reject.

@@ -165,9 +165,6 @@ func clone(w workflow.Workflow) workflow.Workflow {
 		case workflow.CheckNode:
 			k.Command, k.Repo = core.ClonePtr(k.Command), core.ClonePtr(k.Repo)
 			w.Nodes[i].Kind = k
-		case workflow.ShipNode:
-			k.Title = core.ClonePtr(k.Title)
-			w.Nodes[i].Kind = k
 		case workflow.AskNode:
 			k.Options = slices.Clone(k.Options)
 			w.Nodes[i].Kind = k

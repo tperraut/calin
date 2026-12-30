@@ -95,11 +95,11 @@ func (r *reader) template(k string, required bool) *Template {
 	return nil
 }
 
-func (r *reader) boolean(k string, fallback bool) bool {
+func (r *reader) boolean(k string) bool {
 	if v := r.get(k, "a boolean", "`true` or `false`", false); v != nil {
 		return v.value == "true"
 	}
-	return fallback
+	return false
 }
 
 func (r *reader) integer(k string, max, fallback uint64, required bool) uint64 {
