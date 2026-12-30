@@ -739,5 +739,6 @@ Everything in the original plan is on `main` except:
 - 2026-12-30: Calin no longer ships. The `ship` workflow node, the `shipping` status, the routes that
   opened and refreshed pull requests, and the pull request a session recorded are gone: agents open
   pull requests with `gh`, and Calin links them (`docs/specs/2026-11-29-github-work.md`, section 1).
-  Nothing sets the `done` status any more; it is kept for a coming design. The milestones above
-  still tell how shipping was built.
+  The milestones above still tell how shipping was built.
+- 2026-12-30: `done` means that a session was archived or that a task's pull requests were merged
+  (`docs/specs/2026-11-29-workspace.md`, section 10). The index is rebuilt at the first start.
