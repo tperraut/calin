@@ -75,6 +75,11 @@ jobs:
           cache-dependency-path: apps/app/bun.lock
           run-install: false
 
+      # The Mac image keeps Go in its tool cache only, off PATH:
+      # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md#cached-tools
+      - if: runner.os == 'macOS'
+        run: printf '%s\n' "$RUNNER_TOOL_CACHE"/go/*/arm64/bin | sort -V | tail -n 1 >> "$GITHUB_PATH"
+
       - run: make install
       - run: make release-build
         env:
