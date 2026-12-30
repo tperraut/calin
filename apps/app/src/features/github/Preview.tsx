@@ -26,6 +26,7 @@ import {
   failedRunsOf,
   githubMarkdown,
   personOf,
+  reviewKey,
   safeUrl,
 } from "./model";
 import { FilesChanged } from "./FilesChanged";
@@ -138,10 +139,7 @@ function Reviews(props: { detail: PullRequestDetail }) {
         <Show when={requested().length > 0}>
           <p class="m-0 text-small text-muted">Asked: {requested().join(", ")}</p>
         </Show>
-        <For
-          each={props.detail.reviews}
-          keyed={(review) => review.id ?? `${review.author}:${review.submitted_at}`}
-        >
+        <For each={props.detail.reviews} keyed={reviewKey}>
           {(review) => (
             <>
               <Show

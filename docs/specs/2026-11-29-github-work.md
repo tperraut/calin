@@ -159,7 +159,9 @@ repo filter ("All repos" first) and three tabs.
   comments as `WorkComment`). They come from one more call, `gh api graphql` (`reviewThreads`),
   with at most 100 threads and 50 comments each; a body is cut at 65 536 characters, GitHub's own
   limit for a comment. When that call fails the pull request still answers, with no threads and a
-  short `review_threads_problem`. Each review also carries its id, which a thread names. Dry run
+  short `review_threads_problem`. The same call reads the bots asked to review
+  (`reviewRequests`), which `gh pr view` leaves out: they join `review_requests`, and are missing
+  from it when the call fails. Each review also carries its id, which a thread names. Dry run
   makes up one Copilot review with a body, one open thread and one resolved thread on the open
   sample pull request that has no review yet.
 - `GET /repos/{id}/pull-requests/{number}/diff` gives the pull request's changed files with their
@@ -222,6 +224,13 @@ the page shows what the click did.
 - Comment, close or reopen, mark ready, ask for a review, re-run, merge and the project's moves
   and additions are **confirmed actions** (section 7): each needs a single-use token that only
   the web app's own page can get.
+- **A Copilot review that is running** (2026-12-30). The page says "Copilot reviewing…" on an open
+  or draft pull request from the moment GitHub took the user's request, whether or not a read
+  lists it yet. Once a read listed Copilot among the reviewers asked, GitHub's list decides, and a
+  read whose review call failed (`review_threads_problem`) changes nothing. Before that, a Copilot
+  review that was not there at the click ends it. Meanwhile the open preview reads the pull
+  request again every 30 s. A merged or closed pull request can keep its request on GitHub: it is
+  never shown as being reviewed.
 - **Merge.** Only from a button whose confirmation dialog names the pull request (number, title,
   repo), the method (merge, squash, rebase) and the head commit. The dialog asks for its
   confirmation token when it opens and again when the method changes; the token is bound to the

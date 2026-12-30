@@ -13,6 +13,7 @@ import type { WorkIssues } from "@calin/client/gen/WorkIssues";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
+import { copilotWaitAfter, copilotWaitFrom, type CopilotWait } from "./merge";
 import { failingName, ownerRepoOf, repoKeyOf, shortRepo } from "./model";
 
 export type WorkApi = Pick<
@@ -25,8 +26,25 @@ export type WorkStore = ReturnType<typeof createWork>;
 /** How often the page asks again while it is open (the server's own poll is slower). */
 export const REFRESH_MS = 30_000;
 
-const pullKey = (pull: Pick<WorkPullRequest, "repo_id" | "number" | "updated_at">): string =>
-  `${pull.repo_id}#${pull.number}@${pull.updated_at}`;
+type PullRef = Pick<WorkPullRequest, "repo_id" | "number">;
+
+const itemKey = (repoId: string, number: number): string => `${repoId}#${number}`;
+
+const pullKey = (pull: PullRef & Pick<WorkPullRequest, "updated_at">): string =>
+  `${itemKey(pull.repo_id, pull.number)}@${pull.updated_at}`;
+
+/** The map with this entry, or without it when `value` is `undefined`; the same map if unchanged. */
+function withEntry<V>(
+  known: ReadonlyMap<string, V>,
+  key: string,
+  value: V | undefined,
+): ReadonlyMap<string, V> {
+  if (known.get(key) === value) return known;
+  const next = new Map(known);
+  if (value === undefined) next.delete(key);
+  else next.set(key, value);
+  return next;
+}
 
 export function createWork(api: WorkApi) {
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[] | undefined>();
@@ -57,6 +75,8 @@ export function createWork(api: WorkApi) {
   // Re-run CI was asked for a pull request: the checks as they were then. The button stays
   // greyed until the checks differ from this.
   const [rerunAsked, setRerunAsked] = createSignal<ReadonlyMap<string, string>>(new Map());
+  // The Copilot reviews that are running, by pull request.
+  const [copilotWaits, setCopilotWaits] = createSignal<ReadonlyMap<string, CopilotWait>>(new Map());
   const asked = new Set<string>();
   const pullDetails = new Map<string, PullRequestDetail>();
   const issueDetails = new Map<string, IssueDetail>();
@@ -233,17 +253,27 @@ export function createWork(api: WorkApi) {
     },
     /** What the checks said when Re-run CI was asked for this pull request; `undefined` if not. */
     rerunAskedAt(repoId: string, number: number): string | undefined {
-      return rerunAsked().get(`${repoId}#${number}`);
+      return rerunAsked().get(itemKey(repoId, number));
     },
     /** Notes that Re-run CI was asked (`signature`), or that the checks changed since (none). */
     setRerunAsked(repoId: string, number: number, signature: string | undefined): void {
-      const key = `${repoId}#${number}`;
-      setRerunAsked((known) => {
-        const next = new Map(known);
-        if (signature === undefined) next.delete(key);
-        else next.set(key, signature);
-        return next;
-      });
+      setRerunAsked((known) => withEntry(known, itemKey(repoId, number), signature));
+    },
+    /** Whether Copilot reviews this pull request now, as far as the clicks and the reads say. */
+    copilotReviewing: (pull: PullRef): boolean =>
+      copilotWaits().has(itemKey(pull.repo_id, pull.number)),
+    /** Notes that GitHub took the request for a Copilot review of the pull request shown. */
+    startCopilotWait(shown: PullRequestDetail): void {
+      const { repo_id, number } = shown.pull_request;
+      setCopilotWaits((known) =>
+        withEntry(known, itemKey(repo_id, number), copilotWaitFrom(shown)),
+      );
+    },
+    /** Follows what a read of the pull request says about its Copilot review. */
+    followCopilotWait(read: PullRequestDetail): void {
+      const { repo_id, number } = read.pull_request;
+      const key = itemKey(repo_id, number);
+      setCopilotWaits((known) => withEntry(known, key, copilotWaitAfter(known.get(key), read)));
     },
     /**
      * The last detail read of a pull request or an issue, by `?preview=` address (`repoKey#number`):

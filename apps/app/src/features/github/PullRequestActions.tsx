@@ -3,12 +3,12 @@ import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
 import { Tooltip } from "../../ui/Tooltip";
 import {
   METHOD_LABEL,
   allowedMethods,
   changesBlock,
-  copilotAsked,
   copilotBlock,
   defaultMethod,
   mergeBlock,
@@ -52,6 +52,11 @@ export function PullRequestActions(props: {
   const state = () => props.detail.pull_request.state;
   const readyWhy = (): Blocker | undefined => readyBlock([one()], repoName);
   const copilotWhy = (): Blocker | undefined => copilotBlock(one(), repoName);
+  const reviewing = () => props.work.copilotReviewing(props.detail.pull_request);
+  const askCopilot = () => {
+    const shown = props.detail;
+    void actions.askCopilot(shown.pull_request, () => props.work.startCopilotWait(shown));
+  };
   const mergeWhy = (): Blocker | undefined =>
     changesBlock([one()], repoName) ?? mergeBlock([one()], repoName);
   const allowed = createMemo(() => allowedMethods([one()]));
@@ -108,10 +113,13 @@ export function PullRequestActions(props: {
         {gated(copilotWhy(), () => (
           <Button
             look="github"
-            disabled={actions.busy() || copilotWhy() !== undefined || copilotAsked(props.detail)}
-            onClick={() => void actions.askCopilot(props.detail.pull_request)}
+            disabled={actions.busy() || copilotWhy() !== undefined || reviewing()}
+            onClick={askCopilot}
           >
-            {copilotAsked(props.detail) ? "Copilot review asked" : "Copilot review"}
+            <Show when={reviewing()} fallback="Copilot review">
+              <Icon name="refreshUsage" class="animate-spin motion-reduce:animate-none" />
+              Copilot reviewing…
+            </Show>
           </Button>
         ))}
         <Show when={state() === "open"}>

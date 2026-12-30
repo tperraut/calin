@@ -6,6 +6,7 @@ import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
 import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { WorkComment } from "@calin/client/gen/WorkComment";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createEffect, createMemo, createSignal, onSettled, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
@@ -14,6 +15,8 @@ import type { WorkStore } from "./work";
 
 /** How often the open pull request is read again while a re-run is awaited. */
 export const RERUN_POLL_MS = 5_000;
+/** How often it is read again while Copilot reviews it. */
+export const COPILOT_POLL_MS = 30_000;
 
 /** What the header shows: known from a row of the lists before the detail is read. */
 export type Header = {
@@ -23,6 +26,16 @@ export type Header = {
   repo: string;
   /** Where the item is on github.com, when GitHub gave a web address. */
   url: string | undefined;
+  /** A pull request's branches, when GitHub gave one of them. */
+  branches: Branches | undefined;
+};
+
+/** Where a pull request goes and comes from; a `head` of `null` is in a fork. */
+export type Branches = { base: string; head: string | null } | { base: null; head: string };
+
+const branchesOf = ({ base, branch }: WorkPullRequest): Branches | undefined => {
+  if (base !== null) return { base, head: branch };
+  return branch === null ? undefined : { base, head: branch };
 };
 
 /** What the body shows once the detail is read, whichever kind is open. */
@@ -122,6 +135,7 @@ export function createPreviewModel(props: {
           return load({ ...asked, repo: own });
         props.work.keepPull(key, detail);
         setPull(detail);
+        props.work.followCopilotWait(detail);
         read = detail;
         // The checks changed since Re-run CI was asked: the wait is over.
         const wait = props.work.rerunAskedAt(own, named.number);
@@ -178,18 +192,18 @@ export function createPreviewModel(props: {
       if (changed === (pull()?.pull_request.repo_id ?? repoId())) void load();
     }),
   );
-  // While a re-run is awaited, read the pull request again until its checks change.
+  // While a re-run or a Copilot review is awaited, read the pull request again until it ends.
   createEffect(
     () => {
       const repo = pull()?.pull_request.repo_id ?? repoId();
-      const named = ref();
-      return repo === undefined || named === undefined
-        ? undefined
-        : props.work.rerunAskedAt(repo, named.number);
+      const number = ref()?.number;
+      if (props.list !== "pulls" || repo === undefined || number === undefined) return undefined;
+      if (props.work.rerunAskedAt(repo, number) !== undefined) return RERUN_POLL_MS;
+      return props.work.copilotReviewing({ repo_id: repo, number }) ? COPILOT_POLL_MS : undefined;
     },
-    (waiting) => {
-      if (waiting === undefined) return;
-      const timer = setInterval(() => void load(), RERUN_POLL_MS);
+    (every) => {
+      if (every === undefined) return;
+      const timer = setInterval(() => void load(), every);
       return () => clearInterval(timer);
     },
   );
@@ -265,6 +279,7 @@ export function createPreviewModel(props: {
         state: one.state,
         repo: props.work.repoName(one),
         url: safeUrl(one.url),
+        branches: branchesOf(one),
       };
     }
     const found = issue();
@@ -275,6 +290,7 @@ export function createPreviewModel(props: {
         state: found.issue.state,
         repo: props.work.repoName({ repo_id: repoId() ?? "" }),
         url: safeUrl(found.issue.url),
+        branches: undefined,
       };
     }
     const named = ref();
@@ -289,6 +305,7 @@ export function createPreviewModel(props: {
         state: one.state,
         repo: props.work.repoName(item),
         url: safeUrl(one.url),
+        branches: "issue" in item ? undefined : branchesOf(item),
       };
     }
     return undefined;

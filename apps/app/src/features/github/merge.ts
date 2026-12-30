@@ -5,7 +5,7 @@ import type { MergeMethod } from "@calin/client/gen/MergeMethod";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { isCopilot, MERGE_ORDER, preselectedMethod } from "@calin/client/work";
-import { isInFlight } from "./model";
+import { isInFlight, reviewKey } from "./model";
 
 /** A pull request, and its detail once read (the head commit, the allowed merge methods). */
 export type PullEntry = { pull: WorkPullRequest; detail?: PullRequestDetail };
@@ -52,9 +52,35 @@ export function copilotBlock(pull: PullEntry, repoName: RepoName): Blocker | und
   };
 }
 
-/** Whether Copilot is among the reviewers asked and has not reviewed yet. */
-export const copilotAsked = (detail: PullRequestDetail): boolean =>
-  detail.review_requests.some(isCopilot);
+/**
+ * A Copilot review that is running: whether GitHub has listed the request, and the Copilot
+ * reviews that were there before it.
+ */
+export type CopilotWait = { listed: boolean; before: ReadonlySet<string> };
+
+const copilotReviews = (detail: PullRequestDetail): string[] =>
+  detail.reviews.filter((review) => isCopilot(review.author)).map(reviewKey);
+
+/** The wait that starts when GitHub took the request, before any read lists it. */
+export const copilotWaitFrom = (detail: PullRequestDetail): CopilotWait => ({
+  listed: false,
+  before: new Set(copilotReviews(detail)),
+});
+
+/** The wait after a read of the pull request (docs/specs/2026-11-29-github-work.md, section 3). */
+export function copilotWaitAfter(
+  wait: CopilotWait | undefined,
+  detail: PullRequestDetail,
+): CopilotWait | undefined {
+  if (!isInFlight(detail.pull_request.state)) return undefined;
+  if (detail.review_requests.some(isCopilot)) {
+    return wait?.listed === true ? wait : { ...(wait ?? copilotWaitFrom(detail)), listed: true };
+  }
+  if (wait === undefined) return undefined;
+  const botsRead = detail.review_threads_problem === undefined;
+  if (wait.listed && botsRead) return undefined;
+  return copilotReviews(detail).every((key) => wait.before.has(key)) ? wait : undefined;
+}
 
 /** Changes a reviewer asked for stop a merge until they are made and reviewed again. */
 export function changesBlock(

@@ -10,6 +10,7 @@ import type { PullRequestState } from "@calin/client/gen/PullRequestState";
 import type { ReviewState } from "@calin/client/gen/ReviewState";
 import type { WorkIssue } from "@calin/client/gen/WorkIssue";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
+import type { WorkReview } from "@calin/client/gen/WorkReview";
 import type { WorkReviewState } from "@calin/client/gen/WorkReviewState";
 import { isCopilot } from "@calin/client/work";
 import { sorted, type Sort, type SortKeys } from "../../ui/sort";
@@ -60,6 +61,10 @@ export const WORK_REVIEW_LOOK: Readonly<Record<WorkReviewState, Look>> = {
 /** Who wrote or was asked: a login, with Copilot under its name rather than its account's. */
 export const personOf = (login: string | null | undefined): string =>
   isCopilot(login) ? "Copilot" : (login ?? "someone");
+
+/** What tells one review of a pull request from the others. */
+export const reviewKey = (review: WorkReview): string =>
+  review.id ?? `${review.author}:${review.submitted_at}`;
 
 /** The CI result of a check or a run, for the drawer's list (README: passed, failed, running). */
 export const RUN_LOOK: Readonly<Record<CiCheck["state"], Look>> = {
