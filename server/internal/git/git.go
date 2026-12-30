@@ -13,8 +13,7 @@
 //   - The base is the commit a session's changes are measured against. [Changes] and
 //     [DiffFile] compare it with the files on disk, so commits, staged, unstaged and untracked
 //     work all count.
-//   - Delivery is what follows the review: [CommitAll], [PushBranch], and [GitHub] for the pull
-//     request.
+//   - [CommitAll] commits what a session left; [GitHub] reads and changes its pull requests.
 //
 // # Contexts
 //
@@ -25,8 +24,8 @@
 // What changes something runs to its end, or to its own time limit, whoever waits for it. It only
 // refuses to start when the context is done already. In a repository: [CloneRepo],
 // [InitRepository], [PrepareWorktreesDir], [CreateWorktree], [RemoveWorktree], [CommitAll],
-// [CommitFile], [PushBranch], [FetchBranch], [DeleteSessionBranch], [RefreshDefaultBranch],
-// [SetDefaultBranch], [PullHome], [FreeBuildFolders] and [RunClean]. On GitHub: [GitHub.CreatePullRequest], [GitHub.EditBody],
+// [CommitFile], [FetchBranch], [DeleteSessionBranch], [RefreshDefaultBranch],
+// [SetDefaultBranch], [PullHome], [FreeBuildFolders] and [RunClean]. On GitHub:
 // [GitHub.Comment], [GitHub.MarkReady], [GitHub.RequestReview], [GitHub.SetIssueState],
 // [GitHub.RerunFailed], [GitHub.Merge], [GitHub.MoveItem] and [GitHub.AddItem]. [WriteFile] takes
 // no context.

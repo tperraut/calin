@@ -38,7 +38,7 @@ func (g GitHub) WithTimeout(timeout time.Duration) GitHub {
 	return g
 }
 
-// Status is "" when pull requests can be opened from this machine, else a short reason for a
+// Status is "" when `gh` can be used from this machine, else a short reason for a
 // person: `gh` is missing, or nobody is signed in.
 func (g GitHub) Status(ctx context.Context) (problem string) {
 	quick := g.WithTimeout(min(g.timeout, statusTimeout))

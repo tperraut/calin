@@ -49,8 +49,6 @@ func gitChanges(t *testing.T) []change {
 	write(t, d.worktree, "a.txt", "a\n")
 	fetched := newDelivery(t)
 	git(t, fetched.remote, "branch", "topic", "main")
-	pushed := newDelivery(t)
-	pushed.commit("a.txt")
 	m := newMerged(t)
 	tip := m.push()
 	m.removeWorktree()
@@ -78,11 +76,6 @@ func gitChanges(t *testing.T) []change {
 			write(t, d.worktree, "b.txt", "b\n")
 			return second(CommitFile(ctx, d.worktree, "b.txt", "one file", ampleLimit))
 		}, func() bool { return git(t, d.worktree, "log", "-1", "--format=%s") == "one file" }},
-		{"PushBranch", "push",
-			func(ctx context.Context) error {
-				return PushBranch(ctx, pushed.worktree, "origin", deliveredBranch, ampleLimit)
-			},
-			func() bool { return pushed.remoteTip(deliveredBranch) != "" }},
 		{"FetchBranch", "fetch",
 			func(ctx context.Context) error {
 				return FetchBranch(ctx, fetched.clone, "origin", "topic", ampleLimit)
@@ -163,7 +156,6 @@ func TestGitOperationOfACallerThatGaveUpStartsNothing(t *testing.T) {
 }
 
 func gitHubChanges(f fakeGitHub) []change {
-	body := NewPullRequest{Base: "main", Head: "fix", Title: "Fix"}
 	return []change{
 		{"Comment", "issue-comment", func(ctx context.Context) error { return f.Comment(ctx, f.work, false, 1, "hi") }, nil},
 		{"MarkReady", "pr-ready", func(ctx context.Context) error { return f.MarkReady(ctx, f.work, 1) }, nil},
@@ -175,10 +167,6 @@ func gitHubChanges(f fakeGitHub) []change {
 		{"Merge", "pr-merge", func(ctx context.Context) error {
 			return f.Merge(ctx, f.work, 1, proto.MergeMethodSquash, "abc")
 		}, nil},
-		{"CreatePullRequest", "pr-create", func(ctx context.Context) error {
-			return second(f.CreatePullRequest(ctx, f.work, body))
-		}, nil},
-		{"EditBody", "pr-edit", func(ctx context.Context) error { return f.EditBody(ctx, f.work, 1, "body") }, nil},
 		{"MoveItem", "project-item-edit", func(ctx context.Context) error { return f.MoveItem(ctx, "p", "f", "i", "o") }, nil},
 		{"AddItem", "project-item-add", func(ctx context.Context) error { return f.AddItem(ctx, acmeProject, "u") }, nil},
 	}
@@ -187,8 +175,6 @@ func gitHubChanges(f fakeGitHub) []change {
 func TestGitHubOperationRunsToItsEndWhenItsCallerGivesUp(t *testing.T) {
 	t.Parallel()
 	f := newFakeClone(t)
-	f.set("out-pr-create", "https://github.com/acme/api/pull/12\n")
-	f.answer("pr-view", aPullRequest(nil))
 	for _, change := range gitHubChanges(f) {
 		_ = os.Remove(f.bin + "/env-" + change.slow)
 		f.set("sleep-"+change.slow, "0.2")

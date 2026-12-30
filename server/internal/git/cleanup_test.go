@@ -32,7 +32,7 @@ func (m merged) tip() string {
 
 func (m merged) push() string {
 	m.t.Helper()
-	check(m.t, PushBranch(m.t.Context(), m.worktree, "origin", mergedBranch, ampleLimit))
+	git(m.t, m.worktree, "push", "-q", "-u", "origin", mergedBranch)
 	return m.tip()
 }
 
