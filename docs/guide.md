@@ -311,15 +311,15 @@ that do not fit (pointing at it names them).
 Every session says what it needs from you in one word (`attention` on each session the API
 returns): **question** (an agent asked you something, or a workflow gate waits), **permission**
 (an agent waits for your permission to use a tool), **limit** (the runner's plan ran out),
-**error** (the session failed), **review** (the agents are done, or its pull requests are open),
-**working**, **done**, or **stopped**. A session that started child sessions speaks for its whole
-team: when one of its children waits on you, or still works, its row says so even while its own
-lead rests. A child that failed or finished reports to the agent that started it, not to you.
+**error** (the session failed), **review** (the agents are done), **working**, **done**, or
+**stopped**. A session that started child sessions speaks for its whole team: when one of its
+children waits on you, or still works, its row says so even while its own lead rests. A child that
+failed or finished reports to the agent that started it, not to you.
 A session whose turn is over keeps saying **working**, not **review**, while its agent has work
 running in the background: a subagent, or a shell command started with `run_in_background`. It
 says **review** once the last one ends. A command that never ends keeps the task in progress until
-you stop the task. A command still running when the agent's process ends is over. (A
-session that is shipping stays as it is. The session's status stays `review` throughout.)
+you stop the task. A command still running when the agent's process ends is over. (The
+session's status stays `review` throughout.)
 
 ### Model and effort
 
@@ -505,7 +505,7 @@ server (the message stays and says the file was deleted).
 
 ### Archiving a session
 
-When a session is over (in review, shipping, done, failed or cancelled), **Archive** in its header
+When a session is over (in review, done, failed or cancelled), **Archive** in its header
 takes it out of the session list. Its transcript, worktrees, branches and links stay, and its
 address and every link to it still open it. In the background, archiving frees the disk the task's
 worktrees use for build outputs and installed dependencies (`target/`, `node_modules/`, `.venv/`
@@ -558,7 +558,7 @@ no job reclaims worktrees or deletes sessions, and they never delete a branch.
 
 **Settings > Worktrees** lists the worktrees on disk across all repos. **In use** means
 the session is queued, preparing, running or waiting. **Idle** means the agent has finished
-its turn, including sessions in review or shipping. An idle worktree can still contain
+its turn, including sessions in review. An idle worktree can still contain
 uncommitted files or unpushed commits. Archive the task before cleaning up its worktrees.
 
 - **Uncommitted files** include staged changes, unstaged changes and untracked files.
@@ -654,7 +654,6 @@ Until the agent has your message, its card says **Queued** and when it will be d
 | delivered when the agent finishes its current step | The agent is writing: Calin hands the message over at its next tool call, and it reads it when that call ends. Once handed over (the agent is running a tool call), it can no longer be taken back |
 | delivered when the agent's turn ends | The runner cannot take a message mid-turn (Codex), or the turn was interrupted or ran out of the plan's allowance |
 | delivered when the repos are ready | The session's worktrees are being made |
-| delivered when the ship is done | A ship commits and pushes the worktrees: the agent stays out of them meanwhile |
 | delivered when a slot frees up | The session is queued: as many tasks as the settings allow are running |
 | delivered when the workflow gives the agent its turn | A workflow node that is not the lead's is running |
 
@@ -731,42 +730,25 @@ Beside the transcript a session has these panels:
   paired browser, like the Terminal panel.
 - **Graph**: the session graph, the timeline, and the workflow run; see sections 6 and 7.
 
-## 5. Reviewing and shipping
+## 5. Reviewing and delivering
 
-When a session reaches review, a workflow's `ship` node ships it (section 7); the web app has no
-button for it. For every `write` repo whose branch differs from its base, in the background:
-
-1. uncommitted work is committed on the session branch;
-2. the branch is pushed to `origin`, never forced, and never when it is the repo's default branch;
-3. a pull request is opened against the repo's default branch with the `gh` CLI and your `gh`
-   login, or the open one for that branch is reused;
-4. once all are open, each description links its sibling pull requests.
-
-Each repo's entry in the repo strip then shows its pull request in short; select it for the pull
-request in full and the link to it. The server looks at the pull requests on its own while the
-session is `shipping`.
+When a session reaches review, you read its changes. Calin itself commits only at a workflow's
+`commit` node (section 7), and never pushes or opens a pull request: ask the agent to do it, with
+`git` and your `gh` login. Calin links the pull request to the task that opened it, and follows
+its state, checks and review ("Links to issues and pull requests", in section 8).
 
 In the task list, select the pull request count to open the task card. On a phone the card
-opens below the row. The card groups the pull requests the task opened or linked by repo.
+opens below the row. The card groups the pull requests linked to the task by repo.
 Select **Open the pull request** on a computer or **Open** on a phone to see the pull
 request on the GitHub page.
 
-A repo that fails is reported and the others carry on. The session is then `shipping`: Calin
-watches each pull request's state, checks and review, and **Send back to the agent** hands a
-failure back to the agent. When every pull request is merged or closed, the session is `done` and
-read-only. Shipping again pushes new commits to the same pull requests.
+What Calin never does: merge on its own, force-push, or delete a branch you did not confirm. The
+only branch it ever deletes is one it made for a task, once merged, from the clean-up dialog
+("Cleaning up merged work"). Changes the agent makes to the home repo in `live` mode stay in that
+checkout for you to commit.
 
-What Calin never does: merge on its own, force-push, delete a branch you did not confirm, or
-commit, push or ship a `live` or `read` repo. The only branch it ever deletes is one it made for a
-task, once merged, from the clean-up dialog ("Cleaning up merged work"). Changes the agent makes to the home repo in `live` mode stay in that checkout for you
-to commit.
-
-In dry run nothing is pushed and GitHub is never called; pull requests get made-up URLs under
-`https://example.invalid/`.
-
-Pull requests have been tested only against a stand-in for `gh` and local remotes, never against
-real GitHub. If `gh` is missing or not signed in, the health endpoint says why and shipping is
-refused with that reason.
+In dry run GitHub is never called: its pages show made-up pull requests, whose URLs are under
+`https://example.invalid/`. If `gh` is missing or not signed in, the health endpoint says why.
 
 ## 6. Orchestration
 
@@ -1046,20 +1028,19 @@ A run interrupted by a server restart is closed as failed, not resumed.
 
 When `gh` is available, the new-session form has an **Issues** pill for a repo: search, pick
 one, and add instructions of your own. The agent gets the issue's title, body and URL in its
-prompt; the issue's repo becomes the primary repo; and the pull request for that repo says
-`Closes #<number>`. Other trackers are not supported.
+prompt, and the issue's repo becomes the primary repo. Other trackers are not supported.
 
 A task can start from **several issues**, even several of one repo: paste each issue's link in the
 new-task box (up to 10). The agent gets one section per issue, in the order they appear in your
 text, each with its title, URL and description; the first issue is the task's own (the task is
-named after it, and its pull request says `Closes #<number>`); the others are linked to the task
-as issues it started from, and cannot be unlinked. `POST /sessions` takes them as `issues`; the
-older `issue` still works and counts as the first. More than 10 is refused with a 400, and an
-issue that cannot be read fails the start with a message that names it.
+named after it); the others are linked to the task as issues it started from, and cannot be
+unlinked. `POST /sessions` takes them as `issues`; the older `issue` still works and counts as the
+first. More than 10 is refused with a 400, and an issue that cannot be read fails the start with a
+message that names it.
 
 ### Links to issues and pull requests
 
-A session links to the issue it started from and the pull requests it opened. When Calin
+A session links to the issue it started from and the pull requests its agents opened. When Calin
 lists a repo's pull requests, it also links any whose head branch is the session's branch.
 A link can point to any repo in the catalog, even one the session has not attached.
 `GET /api/v1/links` lists links by session, repo, item or branch.
@@ -1085,7 +1066,7 @@ ends; until a listing says its title it shows the `--title` of the command, else
 repo of the address must be in the catalog. The Info panel's Issue section marks the issue the
 task started from ("started from") and the ones it created ("created here"). That link is also
 what makes the watcher read the repo, so a merge is seen. It is a display relation only: nothing
-ships, merges or closes because of it. Limits of this rule: a call that failed is not read,
+merges or closes because of it. Limits of this rule: a call that failed is not read,
 `--web` prints no address, an output cut at 64 KB loses it, and a script or an alias hides the
 `gh` words. For pull requests, the next rule covers most of these cases.
 
@@ -1156,12 +1137,12 @@ as long as the project exists. Click a
 row for the item in full: its description and comments (shown as text, never as HTML), each
 check with a link to its log, the reviews and reviewers asked, and the changed files. The pull
 request popover of a session's repo strip leads there too. In dry run the page shows made-up
-pull requests, runs and issues, plus the pull requests the dry run's own sessions "opened".
+pull requests, runs and issues.
 
 On an item's page you can act on it, each with one click: comment (posted with your `gh`
 login), close or reopen an issue, start a session from an issue, mark a draft ready, ask for a
 review, start a session on the pull request's own branch to **review** it (read and report, no
-changes) or to **fix** it (shipping that session updates the same pull request), and **send
+changes) or to **fix** it (pushing its branch updates the same pull request), and **send
 failing CI to the agent**: the newest failed run's job names and the end of its log go to the
 linked session, or to a new fix session. Failed runs on the CI tab have **Re-run failed jobs**.
 **Merge…** opens a dialog that names the pull request, the method (squash, merge commit or
@@ -1205,7 +1186,7 @@ files each need a one-time confirmation that only the web app's own page gets, a
   browsers and device tokens: sign one out, revoke a token, or make one (its secret is shown once).
 
 What makes an agent act (starting a session, sending a message, answering a permission request
-or a question, resuming, shipping, sending failing CI, and creating or running an automation)
+or a question, resuming, sending failing CI, and creating or running an automation)
 also needs a paired browser on your machine, but **no confirmation**: nothing to click, and a
 session in Autonomous mode keeps running without asking. A browser that is not paired is told
 so when it tries; pair it as above. With sign-in, a browser session or a device token is enough.
@@ -1216,7 +1197,7 @@ it is not paired: stop the server, delete `browsers.json` in the data directory,
 again. This keeps everything that only speaks HTTP to Calin from acting for you; it cannot stop a
 program running as you that drives your browser or reads its cookies.
 
-Pull request and CI state stays current outside shipping: every few minutes Calin reads again
+Pull request and CI state stays current: every few minutes Calin reads again
 the repos of pull requests linked to sessions that are not over, and the repos the Work page
 showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets how often (default
 5; 0 turns that off). What the Work page reads (issues too) is kept for that long and for 2
@@ -1675,8 +1656,7 @@ Rough edges you may meet:
 - A workflow run or a session cut short by a server restart is marked failed; continue it with a
   message.
 - Idle worktrees are never cleaned up; disk use grows with sessions.
-- `git push` and commit hooks run without a timeout. The push remote is always `origin`; forks are
-  not handled.
+- The remote is always `origin`; forks are not handled.
 - An agent that edits files through its shell instead of its edit tool still shows in Changes,
   but the count on the Changes tab may lag.
 - Some errors from saving settings or an automation do not name the field.

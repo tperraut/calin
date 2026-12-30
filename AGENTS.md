@@ -91,7 +91,7 @@ the style of `git log`.
   single-use token bound to exactly what it does, which only a paired browser (local mode) or a
   browser session (public mode) can get (`docs/specs/2026-11-29-github-work.md`, section 7).
 - **Routes that make an agent act need a paired browser.** Starting a session, sending a message,
-  answering a permission request or a question, resuming, shipping, and starting or scheduling
+  answering a permission request or a question, resuming, and starting or scheduling
   an automation are `paired`, and so are both WebSockets: in local mode only a paired
   browser gets through, with no token and no dialog (same spec, section 7.1). Server-side starts
   call the manager, not HTTP.

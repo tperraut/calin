@@ -36,7 +36,7 @@ Canvas: https://claude.ai/artifact/11pk8diVz3UmE4jzLyE6wg (private).
   in the background: the task's step, who needs the user, how many agents and commands run. It is
   folded by default, unfolds into a list of at most a quarter of the screen, and never covers a
   message.
-- **Session tools** are icons with tooltips: Flow, Changes, Ship, Terminal, Editor, Artifacts.
+- **Session tools** are icons with tooltips: Flow, Changes, Terminal, Editor, Artifacts.
 - **Right panel**: Info (steps, to-dos, pull requests, issue, artifacts), Changes, Files, Agents.
 - **Every section folds** and has an outline. Sub-sections have a line under their title.
 - **New task**: free text. An issue is linked only when its link is in the text; starting from an

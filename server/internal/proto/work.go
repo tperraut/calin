@@ -95,7 +95,7 @@ type IssueReference struct {
 	Number     uint32 `json:"number"`
 }
 
-// A pull request of a repo, opened by Calin or not.
+// A pull request of a repo, opened by a session or not.
 type WorkPullRequest struct {
 	RepoID string           `json:"repo_id"`
 	Number uint32           `json:"number"`

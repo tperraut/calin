@@ -177,7 +177,7 @@ reachable from the session branch after excluding its recorded base and all remo
 branches in the clone. The comparison uses local Git data and does not fetch.
 
 Only queued, preparing, running and waiting sessions are **in use**. All other sessions
-show **idle**, including review and shipping. File and commit counts appear independently
+show **idle**, including review. File and commit counts appear independently
 of activity. The cleanup preview checks the archive and merge rules separately.
 
 The **safe to delete** criteria for the after-merge offer in the GitHub work spec are
@@ -263,16 +263,13 @@ a worktree nor a branch of the session, and is never listed), one pure function
 - **The branch** is deleted only when it is merged and nothing below refuses it (2026-12-10,
   after a security review). A pull request open or a draft on the branch always keeps it,
   whatever else is merged or in the target. Otherwise a branch is **merged** when:
-  - **by pull request**: a pull request on it (recorded by the session, or listed on that branch)
-    is merged on GitHub, the only signal after a squash or a rebase merge, **and** every commit of
-    the branch, here and on `origin` as last fetched, is in that pull request's last commit
-    (`headRefOid`, read with the list the watcher already makes: no extra request), **and** it
-    was merged into the default branch or into a branch that is itself in the default branch. A
+  - **by pull request**: a pull request listed on that branch is merged on GitHub, the only
+    signal after a squash or a rebase merge, **and** every commit of the branch, here
+    and on `origin` as last fetched, is in that pull request's last commit (`headRefOid`, read
+    with the list the watcher already makes: no extra request), **and** it was merged into the default branch or into a branch that is itself in the default branch. A
     commit made after the merge ("2 commits after pull request #7 was merged"), a pull request
     stacked on a branch that is not merged, or a last commit that is not known (not listed since
-    the server started, or a commit the clone does not have) is not merged by pull request: a
-    head on record from a ship is not used, as a force-push could have taken it out of what
-    merged;
+    the server started, or a commit the clone does not have) is not merged by pull request;
   - **by ancestry**: its tip is an ancestor of the branch its changes are measured against
     (section 8: `origin/<target>` when it exists, else the local one), and that branch is the
     default branch or is in it;
@@ -445,7 +442,7 @@ section 1); the editor writes those files, nothing else.
   nodes (`WorkflowView` with its `edit` part). The side form edits the picked node: its id (edges
   follow a rename), the fields of its type (every type of the workflows spec, section 3: agent
   with prompt, fresh, verdicts, runner and model; check; loop; gate; ask; parallel with its
-  branches; commit; ship; end), where each output port leads (a node, or "ends the run"), and
+  branches; commit; end), where each output port leads (a node, or "ends the run"), and
   Delete. The YAML tab is the text itself.
 - **The drawing.** It fits its frame when it opens, when the frame changes size and when a node
   or an edge comes or goes: in the orientation that shows it larger (across or down; it turns
@@ -794,7 +791,7 @@ all cards in the chosen order. Refresh keeps both the search and the order.
 
 **Sort by** orders each group. It defaults to **Newest**, the order the server returns. **Name**
 sorts by filename from A to Z. **Value** shows files the main planner references in the closing recap first.
-Calin uses the root lead's last completed text when the task is in review, shipping or done.
+Calin uses the root lead's last completed text when the task is in review or done.
 It matches paths and filenames that identify one file across the full list, including child
 sessions. When two sessions have the same relative path, use the absolute path to distinguish them.
 Ties keep the newest first. Without a recap, Value keeps the original order. Search and sort
@@ -923,9 +920,9 @@ that counts or lists them) are what GitHub shows for a pull request: the changes
 base of the target branch and the session's branch (three dots), plus the uncommitted work in the
 worktree. One function holds the rule (`SessionManager::reference`, `calin-core/src/workspace.rs`):
 
-- **A pull request exists** for the session's branch in the repo, on record or open on that head
+- **A pull request exists** for the session's branch in the repo, open on that head
   branch in the last list the work watcher read: its base branch.
-- **None yet**: the branch a ship would open one against, `calin_git::default_branch` (the
+- **None yet**: the repo's default branch, `calin_git::default_branch` (the
   remote's `HEAD` as last fetched, else the branch checked out in the clone).
 - **A child session** without a pull request of its own keeps `base_ref`, the parent's commit it
   started from: its work is merged by its parent, not by a pull request, and the parent's commits
@@ -938,7 +935,7 @@ The target is read from what the clone already has, with no network: `origin/<ta
 exists (the freshest copy), else the local branch. Nothing here fetches. The clone's remote-tracking
 refs move when something else fetches (a session started from a pull request, the user's own `git
 fetch`); a read never does. A branch name from GitHub or from git reaches git only inside a full ref
-name, after the same checks a push gets, so a name that starts with `-` is not read as an option.
+name, after the same checks a fetch gets, so a name that starts with `-` is not read as an option.
 While the worktree is deleted the branch in the clone stands for it, against the same merge base.
 
 `RepoChanges` says what it did: `base_ref` is the commit used, `target` the branch it is the merge
@@ -951,7 +948,7 @@ session's start. The Changes panel and the Changes tool name it: "Changes agains
 In Changes, each `write` repo has a branch picker on desktop and phone, even when its file
 list is empty. **Automatic** uses the rule above. The browser remembers an explicit choice
 for this task and repo until the user chooses Automatic. It affects only the comparison.
-The recorded base, pull requests, shipping and cleanup stay the same.
+The recorded base, pull requests and cleanup stay the same.
 
 `GET /sessions/{id}/repos/{session_repo_id}/branches` lists distinct local and already
 fetched origin branch names, excluding the symbolic origin HEAD. A name selects the origin

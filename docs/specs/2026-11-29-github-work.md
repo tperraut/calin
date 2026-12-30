@@ -18,7 +18,7 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 | Origin | Where it comes from |
 | --- | --- |
 | `started_from` | `Session.issue`, the issue the session was started from; and, for a session started from several issues, a `work_linked` event for each issue after the first (integrations spec, section 2) |
-| `opened` | a `pull_request_opened` event: the session shipped it; or a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it, or Calin writes once GitHub and the calls on record say one of them opened it (below) |
+| `opened` | a `work_linked` event the driver writes when a completed shell call of one of the session's agents created it, or Calin writes once GitHub and the calls on record say one of them opened it (below) |
 | `branch` | a `work_linked` event: a pull request Calin did not open whose head branch is the session's branch in that repo, found when Calin lists the repo's pull requests |
 | `user` | a `work_linked` event when the user links an item (`POST /sessions/{id}/links`) or asks the lead to review a pull request, or when the lead links one its task opened |
 
@@ -50,13 +50,10 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   strictly (host `github.com`, owner and repo charset, positive number, nothing around it), the
   number comes from the output only, and `owner/repo` must match a repo of the catalog
   (`repo_slug`, case-insensitive). The title is the command's plain `--title`, else `#<n>` until
-  a listing says it. No request is made. The link is a display relation: nothing ships, merges,
-  closes or deletes because of it. It is **not** a recorded `PullRequest`: `Session.pull_requests`
-  holds only what Calin shipped (one per session repo, so a second pull request would replace the
-  first), and each consumer of that field already reads the links too (workspace worktree state,
-  the row's `linked_pull_requests`, the card). When the ship flow later records the same pull
-  request, the link becomes the recorded one. `opened` links without a record are shown like
-  other links, and, like the others of that origin, cannot be unlinked.
+  a listing says it. No request is made. The link is a display relation: nothing merges,
+  closes or deletes because of it. `opened` links are shown like other links and cannot be
+  unlinked. They are all a session keeps of its pull requests: their state is GitHub's, read by
+  the watcher (section 4) and never written to a session's log.
 - **Opened in a way the command does not show** (a script, a tool that is no shell, a lost
   address). Calin asks GitHub, beside the driver and never in dry run, and links with origin
   `opened`, the title and the head branch GitHub gives, caused by the call and as the agent that
@@ -109,8 +106,8 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
 - A link is not limited to the session's attached repos: an issue of another repo of the catalog
   can be linked too.
 - `work_unlinked` removes a `branch` or `user` link. The others cannot be removed (409).
-- The `work_links` index table is a projection of the logs: `work_linked` and
-  `pull_request_opened`/`pull_request_updated` rows, rebuilt with the rest of the index. The
+- The `work_links` index table is a projection of the logs: the `work_linked`
+  rows, rebuilt with the rest of the index. The
   `started_from` link is read from the session row. `Store::links(&LinkFilter)` is the one query:
   by session, repo, kind, number, and head branch, oldest first. It is what the workspace view of
   worktrees reads (sessions and pull requests per repo and branch).
@@ -124,9 +121,9 @@ A **link** ties a session to an issue or a pull request of a repo of the catalog
   besides `Session.issue`, the one it started from, and the other issues of a session started
   from several. A session row shows them as "#4" beside its
   pull requests' states, and the repo strip shows them on the entry of their repo.
-  `Session.linked_pull_requests` names each linked pull request without a shipping record,
-  including ones the agent created with `gh pr create`, for its row's chip (section 4). Both come
-  from `Store::links`, without the links that have their own fields. A link or an unlink
+  `Session.linked_pull_requests` names each linked pull request, including the ones the agent
+  created with `gh pr create`, for its row's chip (section 4). Both come from `Store::links`,
+  without what the session was started from. A link or an unlink
   announces the session again at once.
 
 ## 2. The Work page
@@ -203,7 +200,7 @@ repo filter ("All repos" first) and three tabs.
   request popover of a session's repo strip and the link chips lead there.
 - Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
   a check in progress that closes issue #3, merged and approved), one run per sample and one on
-  `main`, plus the made-up pull requests the dry run's ships recorded.
+  `main`.
 
 ## 3. Actions
 
@@ -267,20 +264,19 @@ the page shows what the click did.
   else to a new session started with the `fix` preset. 409 when no run of it failed.
 - **Start a session from a pull request.** The session attaches the pull request's repo as a
   `write` worktree on the pull request's own head branch (fetched from `origin` when the clone
-  does not have it; never forced), so shipping it updates that pull request. `review` asks the
+  does not have it; never forced), so pushing it updates that pull request. `review` asks the
   agent to read and report without changing files; `fix` names the failing checks and asks it
   to make them pass. The session is linked to the pull request. A pull request from a fork, one
   merged or closed, or one whose head is its base or the repo's default branch, is a 409.
 
 ## 4. Live state
 
-Pull request and CI state is read again outside shipping, by the manager's one watcher (the loop
-that already looks at shipping sessions), repo by repo.
+Pull request and CI state is read again by the manager's one watcher, repo by repo.
 
 - **What is watched**: each repo with a pull request linked to a session that is not `done`,
   `failed` or `cancelled`, and each repo the Work page listed in the last 10 minutes. Runs are
   read for both. A finished or archived session keeps its repo watched until GitHub has
-  confirmed a merge or closure for each recorded or linked pull request. Absence from a
+  confirmed a merge or closure for each linked pull request. Absence from a
   list says nothing about state.
 - **Outside the list**: after a successful read of every state, Calin checks up to 50
   missing, unresolved linked pull requests per repo. It uses `gh pr view` for one and
@@ -290,7 +286,7 @@ that already looks at shipping sessions), repo by repo.
   or while the budget is low. After a merge or ready action, the lookup goes to that pull request
   if it is missing. The result updates existing entries without extending the list.
   A failed lookup leaves the next list refresh on schedule unless GitHub reports a rate limit.
-- **Links without a shipping record**: the watcher also checks links from `gh pr create`
+- **Links the agent made**: the watcher also checks links from `gh pr create`
   after a restart, even for an archived task. Opening a preview supplies the same state
   immediately. A failed read or an omission leaves the last observation intact. When there
   is none, the link stays unread. These observations live in memory and leave the session
@@ -298,9 +294,7 @@ that already looks at shipping sessions), repo by repo.
 - **One state per pull request**: lists and individual reads share the latest GitHub
   observation per repo and number. A merge is final. Otherwise a newer GitHub update wins,
   including a reopen, with the latest read breaking ties. A detail read does not renew
-  the lifetime of a list. List reads run one at a time for each repo. A shipping update
-  confirms the merge but clears the earlier head and base until GitHub reports them for
-  the merged PR. The time Calin saw the merge never replaces GitHub's update time.
+  the lifetime of a list. List reads run one at a time for each repo.
 - **Open ones from two lists**: a request for the open pull requests is answered from the open
   list, brought up to date with a newer list of every state: each pull request both hold as the
   newer list has it, plus the open ones only the newer list holds. An open pull request too old
@@ -354,29 +348,22 @@ that already looks at shipping sessions), repo by repo.
   interval stretch until the window resets, and the lists carry `github_limit` with
   `reached: false`. `fresh=true` still reads: it is a deliberate act.
 - **Names**: a repo's problem is not led by the repo's name; the list names it.
-- **Sessions**: when a Work list, a detail read or the watcher finds a change to a pull
-  request recorded by shipping, its driver appends `pull_request_updated`, as shipping does.
-  Shipping sessions use their own poll. In dry run, the simulated ready and merge actions
-  supply its results, including the transition to done when all pulls are over. A session that is
-  over records it the same way, so a pull request merged after the task ended is seen; recording
-  never changes the session's status and starts nothing. Reading a repo's pull requests also
-  links sessions by branch (section 1).
+- **Sessions**: what a read finds about a pull request changes no session's log and no session's
+  status, and starts nothing. Reading a repo's pull requests also links sessions by branch
+  (section 1).
 - **After an action of Calin's**: a successful merge or "ready for review" (Calin has no close
-  action) reads the repo's pull requests again at once, every state, and hands them to the
-  sessions as above, so the session's record and the page do not wait for the next round. A
+  action) reads the repo's pull requests again at once, every state, so the page and the
+  sessions linked to it do not wait for the next round. A
   failure of that read is logged and never fails the action.
-- **Telling the browser**: when the list of numbers changes or a list, detail read or shipping
-  poll changes a cached state, checks, review or title, the server sends `work_changed { repo_id }`
+- **Telling the browser**: when the list of numbers changes, or a list or a detail read
+  changes a cached state, checks, review or title, the server sends `work_changed { repo_id }`
   on the `sessions` topic, the one every page follows, with the same feed as `session_upserted`.
   The first successful read of a pull request counts as a change, even if the request
   is outside the list and the list itself did not change. Unchanged reads and dry runs
   send no frame. Info, an open preview and Work can refresh on this signal.
-  A shipping record also reaches the task row through `session_upserted`.
-- **Session rows**: `Session.pull_requests` gives each pull request the session opened in short
-  (repo, number, state, checks, review). A row with any pull request, opened or linked, shows one
-  chip: the pull request icon and the count of the pull requests of the session and of the
-  sessions it dispatched, each once (by repo and number): the ones they opened and the ones in
-  their `linked_pull_requests` (the same pull requests as their Links panels). The chip takes
+- **Session rows**: a row with any pull request shows one chip: the pull request icon and
+  the count of the pull requests of the session and of the sessions it dispatched, each once
+  (by repo and number): the ones in their `linked_pull_requests` (the same pull requests as their Links panels). The chip takes
   GitHub's color of the most urgent state (DESIGN.md "GitHub states"): open while any is
   open, draft when all in play are drafts, merged or closed when all are, else Pencil. A dot
   beside the count marks what needs the reader: Danger for failing checks on one in play, else
@@ -390,10 +377,9 @@ that already looks at shipping sessions), repo by repo.
   and for one the session did not open, how it is linked, in the Links panel's words ("linked by
   hand", "on its branch", "impact report"). An entry leads to its Work page; a small link opens
   it on GitHub. The entries come from `GET /sessions/{id}/pull-requests` when the card opens:
-  the shared state for each pull request in the tree, falling back to what the session
-  recorded of the ones it opened. For each link (`Store::links`, by session and kind) it includes
-  `owner/repo` and the lines from the last read, or the samples in dry run. A linked pull
-  request Calin has yet to read carries `unread: true`. Info and the card show the link's
+  the shared state for each pull request in the tree. For each link (`Store::links`, by session and
+  kind) it includes `owner/repo` and the lines from the last read, or the samples in dry run. A
+  linked pull request Calin has yet to read carries `unread: true`. Info and the card show the link's
   title and treat the state as unknown. The placeholder `open` in the response cannot
   establish that the pull request is open. The route never asks GitHub. It answers
   for any session the caller may read, like `GET /sessions/{id}`.
@@ -401,7 +387,8 @@ that already looks at shipping sessions), repo by repo.
 ## 5. One GitHub project, optional
 
 - `Settings.github_project` names at most one project for the home repo, as `owner/number` or
-  the project's URL; `Settings.project_auto_move` (off by default) lets Calin move its items.
+  the project's URL; `Settings.project_auto_move` (off by default) lets Calin move its items:
+  the item of a pull request a session opened (origin `opened`), to the state the watcher last read.
   With no project named, nothing of this shows: `GET /project` answers `configured: false`, the
   Work page has no Project tab, the issue page no "Add to project".
 - `GET /project` reads the project (`gh project view`, `field-list`, `item-list --limit=200`)
@@ -554,7 +541,6 @@ answer a question or start a session.
 | `POST /sessions/{id}/permissions/{request_id}` | lets an agent run a tool it asked for |
 | `POST /sessions/{id}/questions/{question_id}` | answers for the user |
 | `POST /sessions/{id}/resume` | starts an ended agent again |
-| `POST /sessions/{id}/ship` | pushes and opens pull requests |
 | `POST /automations`, `PUT /automations/{id}` | schedules agents to start later |
 | `POST /automations/{id}/run` | starts an automation's agent now |
 | `POST /repos/{id}/pull-requests/{number}/sessions` | starts an agent on a pull request |

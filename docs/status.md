@@ -736,3 +736,8 @@ Everything in the original plan is on `main` except:
 - 2026-12-15: Calin defaults to 16,000 Bash characters and 10,000 MCP tokens for Claude Code.
   Existing limits take precedence. Usage compares saved results with both sizes in bytes
   and counts successful reads of tracked files (`docs/specs/2026-12-15-tool-output.md`).
+- 2026-12-30: Calin no longer ships. The `ship` workflow node, the `shipping` status, the routes that
+  opened and refreshed pull requests, and the pull request a session recorded are gone: agents open
+  pull requests with `gh`, and Calin links them (`docs/specs/2026-11-29-github-work.md`, section 1).
+  Nothing sets the `done` status any more; it is kept for a coming design. The milestones above
+  still tell how shipping was built.
