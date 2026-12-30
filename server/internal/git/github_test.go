@@ -310,3 +310,14 @@ func TestChecksComeFromTheStatusCheckRollup(t *testing.T) {
 		expect(proto.CheckStateFailing, passed, status("PENDING"), status(state))
 	}
 }
+
+func TestTheFirstFailingCheckIsNamed(t *testing.T) {
+	t.Parallel()
+	pull := object{"number": 1, "title": "One", "state": "OPEN", "isDraft": false, "updatedAt": "2026-11-20T08:30:00Z",
+		"url": "https://github.com/acme/api/pull/1", "headRefName": "one", "isCrossRepository": false}
+	rollup := func(checks ...any) object { return with(pull, object{"statusCheckRollup": checks}) }
+	passed := object{"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}
+	equal(t, listed(t, rollup(passed, object{"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"})).Failing, new("lint"))
+	equal(t, listed(t, rollup(object{"context": "ci/deploy", "state": "ERROR"})).Failing, new("ci/deploy"))
+	equal(t, listed(t, rollup(passed)).Failing, nil)
+}

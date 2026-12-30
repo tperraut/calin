@@ -46,19 +46,24 @@ export function readSummary(times: ReadTimes, now: number): string {
 
 /**
  * The one line for GitHub's hourly budget: reached (nothing is asked until it resets) or nearly
- * spent (what was read is kept until then). `keptAt` is when the lists on screen were read.
+ * spent (reads are spaced out until then). `times` are those of the lists on screen.
  */
-export function limitSummary(limit: GithubLimit, keptAt: number | undefined, now: number): string {
+export function limitSummary(
+  limit: GithubLimit,
+  times: ReadTimes | undefined,
+  now: number,
+): string {
   const resumes = resumeTime(limit.resumes_at, now);
   const read =
-    keptAt === undefined ? "" : ` The lists show what was read at ${resumeTime(keptAt, now)};`;
+    times === undefined ? "" : ` The lists show what was read at ${resumeTime(times.at, now)};`;
   if (limit.reached) {
-    return keptAt === undefined
+    return times === undefined
       ? `GitHub's hourly limit is reached. Reads resume at ${resumes}.`
       : `GitHub's hourly limit is reached.${read} reads resume at ${resumes}.`;
   }
-  const left = limit.remaining === undefined ? "" : ` (${limit.remaining} left)`;
-  return keptAt === undefined
-    ? `GitHub's hourly budget is nearly spent${left}. Reads are spaced out until ${resumes}.`
-    : `GitHub's hourly budget is nearly spent${left}.${read} they are read again after ${resumes}.`;
+  const left = typeof limit.remaining === "number" ? ` (${limit.remaining} left)` : "";
+  const spent = `GitHub's hourly budget is nearly spent${left}.`;
+  if (times?.next === undefined) return `${spent} Reads are spaced out until ${resumes}.`;
+  const next = times.next <= now ? "is due now" : `is at ${resumeTime(times.next, now)}`;
+  return `${spent}${read} the next read ${next}.`;
 }

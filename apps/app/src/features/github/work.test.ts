@@ -2,10 +2,10 @@ import type { Api } from "@calin/client/api/http";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkReview } from "@calin/client/gen/WorkReview";
 import { deferred, fakeApi } from "@calin/client/testing/fixtures";
-import { makePullDetail, makeWorkPull } from "@calin/client/testing/work";
+import { makePullDetail, makeWorkIssue, makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { createWork } from "./work";
+import { createWork, withRowsKept } from "./work";
 
 const COPILOT = "copilot-pull-request-reviewer";
 const pull = makeWorkPull("web", 77);
@@ -73,5 +73,93 @@ describe("the Copilot wait of the store", () => {
     await begin()(makePullDetail({ ...pull, state }));
     start();
     expect(reviewing()).toBe(false);
+  });
+});
+
+describe("rows the server has nothing of", () => {
+  const api = makeWorkPull("api", 1);
+  const web = makeWorkPull("web", 2);
+  const failed = (repo: string, kept_at?: number) => ({
+    repo_id: repo,
+    name: repo,
+    problem: "HTTP 502",
+    kept_at,
+  });
+
+  it("keeps those of a repo that failed, dated, and drops those of a repo that answered", () => {
+    const list = { items: [], problems: [failed("api")], updated_at: 50 };
+    expect(withRowsKept(list, [api, web], 10)).toEqual({
+      items: [api],
+      problems: [failed("api", 10)],
+      updated_at: 10,
+    });
+  });
+
+  it("leaves a repo alone whose rows the server kept, even when it has none", () => {
+    const list = { items: [], problems: [failed("api", 40)], updated_at: 40 };
+    expect(withRowsKept(list, [api], 10)).toBe(list);
+  });
+
+  it("keeps every row at the limit, when the server restarted", () => {
+    const list = {
+      items: [],
+      problems: [],
+      updated_at: 0,
+      github_limit: { reached: true, resumes_at: 99 },
+    };
+    expect(withRowsKept(list, [api, web], 10)).toMatchObject({ items: [api, web], updated_at: 10 });
+  });
+
+  it("keeps the viewer's issues when every issue cannot be read", async () => {
+    const mine = makeWorkIssue("api", 7, {});
+    const listWorkIssues = vi
+      .fn<Api["listWorkIssues"]>()
+      .mockResolvedValueOnce({ items: [mine], problems: [], updated_at: 10, viewer: "me" })
+      .mockResolvedValue({ items: [], problems: [failed("api")], updated_at: 0 });
+    const work = createWork(
+      fakeApi({
+        listWorkIssues,
+        listWorkPullRequests: () => Promise.resolve({ items: [], problems: [], updated_at: 10 }),
+        listRepos: () => Promise.resolve([]),
+      }),
+    );
+    await work.refresh();
+    work.needEveryIssue("test", true);
+    await work.refresh();
+    flush();
+    expect(work.issues()).toEqual([mine]);
+    expect(work.readTimes("issues")?.at).toBe(10);
+  });
+});
+
+describe("the failing check's name", () => {
+  const failing = makeWorkPull("api", 1, { checks: "failing" });
+  const read = async (listing: object) => {
+    const getPullRequest = vi
+      .fn<Api["getPullRequest"]>()
+      .mockResolvedValue(makePullDetail(failing));
+    const work = createWork(
+      fakeApi({
+        getPullRequest,
+        listWorkIssues: () => Promise.resolve({ items: [], problems: [], updated_at: 1 }),
+        listWorkPullRequests: () =>
+          Promise.resolve({ items: [failing], problems: [], updated_at: 1, ...listing }),
+        listRepos: () => Promise.resolve([]),
+      }),
+    );
+    await work.refresh();
+    return { asked: getPullRequest.mock.calls.length, work };
+  };
+
+  it("comes with the list, with no request of its own", async () => {
+    const named = { ...failing, failing_check: "lint" };
+    const { asked, work } = await read({ items: [named] });
+    expect(asked).toBe(0);
+    expect(work.failingCheck(named)).toBe("lint");
+  });
+
+  it("is asked for when the list lacks it, but never while GitHub's budget is short", async () => {
+    expect((await read({})).asked).toBe(1);
+    expect((await read({ github_limit: { reached: true, resumes_at: 9 } })).asked).toBe(0);
   });
 });

@@ -67,7 +67,7 @@ func TestPullLists(t *testing.T) {
 		equal(t, last[i].State, map[uint32]proto.PullRequestState{1: merged, 2: open, 4: open}[n])
 	}
 	for n := uint32(5); n < 105; n++ {
-		r.storeList(git.AllPullRequests, []proto.WorkPullRequest{listedPull(n, open)}, nil)
+		r.storeList(git.AllPullRequests, []proto.WorkPullRequest{listedPull(n, merged)}, nil)
 	}
 	last, _ = r.latestPulls()
 	equal(t, len(last), 4)

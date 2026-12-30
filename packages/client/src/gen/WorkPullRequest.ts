@@ -35,6 +35,10 @@ branch: string | null, base: string | null,
  */
 head_sha?: string, checks: CheckState, review: ReviewState, sessions: Array<LinkedSession>, 
 /**
+ * The name of its first failing check, when the read that listed it said.
+ */
+failing_check?: string, 
+/**
  * `owner/repo` on GitHub, when known.
  */
 repository?: string, 
