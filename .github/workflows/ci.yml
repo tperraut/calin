@@ -95,6 +95,9 @@ jobs:
   publish:
     needs: [plan, ci, build]
     if: github.event_name == 'push'
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
