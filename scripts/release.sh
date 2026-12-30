@@ -31,11 +31,13 @@ last_version() {
     sed -nE 's/^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$/\1/p' | sed -n 1p
 }
 
-# Commit text is untrusted: no HTML, links or mentions of people in the notes.
+# Commit text is untrusted: no links, mentions of people or HTML in the notes, but for text between
+# a pair of plain inline tags.
 as_markdown() {
   printf '%s' "$1" | tr -d '\000-\037\177' |
     sed -e 's/\\/\\\\/g' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/\[/\\[/g' -e 's/\]/\\]/g' \
-      -e "s/@/@$ZERO_WIDTH_SPACE/g"
+      -e "s/@/@$ZERO_WIDTH_SPACE/g" |
+    sed -E 's/&lt;(b|strong|i|em|sub|sup|kbd|code)>([^<&]*)&lt;\/\1>/<\1>\2<\/\1>/g'
 }
 
 entry() {

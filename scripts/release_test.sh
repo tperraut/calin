@@ -251,6 +251,7 @@ test_publish() {
   printf '# Changelog\n\n## v0.1.0 (2026-01-01)\n\nFirst release.\n' >work/CHANGELOG.md
   git -C work commit -qam 'chore: notes'
   tag v0.1.0
+  commit 'fix: bold <b>word</b> and <script>x</script>'
   commit 'feat(app): add <b>, [x](y) and @someone'
   commit 'fix: mend $(touch hacked) `touch hacked` ${{ x }}'
   commit 'perf(store): speed'
@@ -277,6 +278,7 @@ test_publish() {
 
 - **app:** add &lt;b>, \\[x\\](y) and @"
   lacks 'no mention' "$notes" '@someone'
+  contains 'paired tags' "$notes" 'bold <b>word</b> and &lt;script>x&lt;/script>'
   contains fixes "$notes" $'### Fixes\n\n- mend $(touch hacked) `touch hacked` ${{ x }} (['
   contains perf "$notes" $'### Performance\n\n- **store:** speed (['
   lacks quiet "$notes" quiet
