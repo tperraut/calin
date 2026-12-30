@@ -16,6 +16,9 @@ RELEASE_LDFLAGS_Linux := -linkmode external -extldflags -static
 # targets the build machine's own version.
 release-build: export MACOSX_DEPLOYMENT_TARGET := 13.0
 SIGNIN_PROVIDER := target/go/signin-provider
+# For the update's browser checks: the stand-in for GitHub and the versions it publishes.
+RELEASES := target/go/releases
+UPDATE_BINARIES := target/go/update
 # GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
 
@@ -30,7 +33,7 @@ APP_DIST := $(APP)/dist/index.html
 APP_INPUTS := $(shell find $(APP)/src $(APP)/public $(CLIENT)/src -type f ! -name '*.test.*') \
   $(wildcard $(APP)/index.html $(APP)/vite.config.ts $(APP)/package.json $(APP)/bun.lock $(APP)/tsconfig*.json)
 
-.PHONY: help setup install check ci check-server check-client check-app check-release build-app embed-app gen gen-check samples fmt build release-build dev-server dev-app e2e e2e-deps e2e-app e2e-signin e2e-private load readme-shots
+.PHONY: help setup install check ci check-server check-client check-app check-release build-app embed-app gen gen-check samples fmt build release-build dev-server dev-app e2e e2e-deps e2e-app e2e-signin e2e-private e2e-update load readme-shots
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -114,7 +117,7 @@ dev-server: ## run the server with the mock runner on 127.0.0.1:4680, its data i
 dev-app: ## run the web app's dev server on port 5174, proxying /api to the server
 	cd $(APP) && vp dev
 
-e2e: e2e-app e2e-signin e2e-private ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser; make -j3 runs the three at once)
+e2e: e2e-app e2e-signin e2e-private e2e-update ## browser end-to-end checks against the built binary with the mock runner (needs a Chromium-family browser; make -j4 runs the four at once)
 
 e2e-deps: build
 	cd $(SERVER) && go build -o ../$(SIGNIN_PROVIDER) ./tools/signin-provider
@@ -128,6 +131,13 @@ e2e-signin: e2e-deps
 
 e2e-private: e2e-deps
 	cd e2e && node private.mjs ../$(SERVER_BINARY)
+
+e2e-update: e2e-deps
+	cd $(SERVER) && go build -o ../$(RELEASES) ./tools/releases
+	$(call build_calin,$(UPDATE_BINARIES)/old,,-X calin/internal/server.Version=1.0.0)
+	$(call build_calin,$(UPDATE_BINARIES)/broken,-overlay ../e2e/broken-start/overlay.json,-X calin/internal/server.Version=1.1.0)
+	$(call build_calin,$(UPDATE_BINARIES)/new,,-X calin/internal/server.Version=1.2.0)
+	cd e2e && node update.mjs ../$(UPDATE_BINARIES) ../$(RELEASES)
 
 BINARY ?= $(SERVER_BINARY)
 load: ## measure a server with ten mock agents (BINARY); prints JSON only, so it can go to a file

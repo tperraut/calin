@@ -4,7 +4,7 @@
 // directory, so nothing here needs an agent login or touches ~/.calin.
 
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -65,14 +65,34 @@ async function waitFor(url, what, timeoutMs = 20000) {
   }
 }
 
+/** Starts one of `server/tools`, to end with `children`, and resolves with its address, which it prints first. */
+export function startTool(command, args, children) {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "ignore"], detached: true });
+    children.push(child);
+    let out = "";
+    const timer = setTimeout(() => fail(new Error(`${command} printed no address`)), 10000);
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+      const line = out.split("\n")[0].trim();
+      if (out.includes("\n") && line) {
+        clearTimeout(timer);
+        done(line);
+      }
+    });
+    child.once("error", fail);
+  });
+}
+
 export class NoBrowser extends Error {}
 
 /**
  * `serverEnv(port)` may return extra environment for the server (it replaces
  * the dry-run defaults it names), and `host` picks the name the browser uses
- * for it; public mode needs `localhost` to match its public URL.
+ * for it; public mode needs `localhost` to match its public URL. The server runs from a copy of
+ * `binary` in the scratch folder when `copied` is set: an update replaces the file it runs from.
  */
-export async function start({ binary, shots, serverEnv = () => ({}), host = "127.0.0.1" }) {
+export async function start({ binary, shots, serverEnv = () => ({}), host = "127.0.0.1", copied = false }) {
   const command = browserCommand();
   if (!command) throw new NoBrowser("no Chromium-family browser found; set CALIN_E2E_BROWSER");
 
@@ -95,7 +115,9 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
     const gcloudState = join(scratch, "gcloud-signed-in");
     const port = await freePort();
     const base = `http://${host}:${port}`;
-    const server = spawn(binary, ["serve", "--home", join(scratch, "home"), "--bind", `127.0.0.1:${port}`], {
+    const program = copied ? join(scratch, "calin") : binary;
+    if (copied) copyFileSync(binary, program);
+    const server = spawn(program, ["serve", "--home", join(scratch, "home"), "--bind", `127.0.0.1:${port}`], {
       env: {
         ...process.env,
         CALIN_DRY_RUN: "1",

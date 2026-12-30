@@ -4,33 +4,13 @@
 // Usage: node signin.mjs <path to calin binary> <path to signin-provider> [screenshot dir]
 // Exit codes: 0 every check passed, 1 a check failed or the run broke, 2 no browser available.
 
-import { spawn } from "node:child_process";
 import { resolve } from "node:path";
-import { NoBrowser, PHONE, screenshotDir, start } from "./harness.mjs";
+import { NoBrowser, PHONE, screenshotDir, start, startTool } from "./harness.mjs";
 
 const binary = resolve(process.argv[2] ?? "../target/go/calin");
 const providerBinary = resolve(process.argv[3] ?? "../target/go/signin-provider");
 const shots = screenshotDir(process.argv[4]);
 const USER = "alice@example.com";
-
-/** Starts the provider and resolves with its issuer URL, which it prints first. */
-function startProvider(children) {
-  return new Promise((done, fail) => {
-    const child = spawn(providerBinary, ["0", "calin-e2e", USER], { stdio: ["ignore", "pipe", "ignore"], detached: true });
-    children.push(child);
-    let out = "";
-    const timer = setTimeout(() => fail(new Error("the test provider printed no issuer")), 10000);
-    child.stdout.on("data", (chunk) => {
-      out += chunk;
-      const line = out.split("\n")[0].trim();
-      if (out.includes("\n") && line) {
-        clearTimeout(timer);
-        done(line);
-      }
-    });
-    child.once("error", fail);
-  });
-}
 
 let env;
 try {
@@ -41,7 +21,7 @@ try {
     serverEnv: async (port, { children }) => ({
       CALIN_PUBLIC_URL: `http://localhost:${port}`,
       CALIN_UNSAFE_DEV_ALLOW_HTTP_LOOPBACK: "1",
-      CALIN_OIDC_ISSUER: await startProvider(children),
+      CALIN_OIDC_ISSUER: await startTool(providerBinary, ["0", "calin-e2e", USER], children),
       CALIN_OIDC_CLIENT_ID: "calin-e2e",
       CALIN_ALLOWED_USERS: USER,
     }),
