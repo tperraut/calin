@@ -39,40 +39,60 @@ write_stand_ins() {
 #!/usr/bin/env bash
 set -euo pipefail
 echo "$*" >>"$CASE/gh.log"
-command="$1 $2" tag="${3:-}"
-[ "${GH_DOWN:-}" != "$command" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+command="$1 $2"
+[ "$1" != api ] || command="$1 $3"
+if [ "${GH_DOWN:-}" = "$command" ]; then
+  eval "${WHILE_DOWN:-}" || true
+  echo "gh: HTTP 502" >&2
+  exit 1
+fi
 if [ "${GH_FLAKY:-}" = "$command" ] && [ ! -e "$CASE/flaked" ]; then
   touch "$CASE/flaked"
   echo "gh: HTTP 502" >&2
   exit 1
 fi
+cd "$CASE/releases"
 case "$command" in
-  "release list") ls "$CASE/releases" ;;
+  "api GET")
+    for id in *; do
+      [ -e "$id/tag" ] || continue
+      draft=true
+      [ "$(cat "$id/state")" = draft ] || draft=false
+      printf '%s\t%s\t%s\t%s\n' "$id" "$draft" "$(cat "$id/tag")" "$(sed -n 1p "$id/notes")"
+    done
+    ;;
   "release create")
+    id=$((100 + $(ls | wc -l)))
+    mkdir "$id"
+    echo "$3" >"$id/tag"
+    echo public >"$id/state"
     shift 3
-    [ ! -e "$CASE/releases/$tag" ] || exit 1
-    mkdir "$CASE/releases/$tag"
-    echo public >"$CASE/releases/$tag/state"
     while [ $# -gt 0 ]; do
       case "$1" in
-        --draft) echo draft >"$CASE/releases/$tag/state" ;;
-        --title) shift; echo "$1" >"$CASE/releases/$tag/title" ;;
-        --notes-file) shift; cp "$1" "$CASE/releases/$tag/notes" ;;
+        --draft) echo draft >"$id/state" ;;
+        --title) shift; echo "$1" >"$id/title" ;;
+        --notes-file) shift; cp "$1" "$id/notes" ;;
         --target) shift ;;
         -*) echo "gh stand-in: unknown $1" >&2; exit 2 ;;
-        *) cp "$1" "$CASE/releases/$tag/" ;;
+        *) cp "$1" "$id/" ;;
       esac
       shift
     done
     ;;
-  "release edit")
-    [ "$(cat "$CASE/releases/$tag/state")" = draft ]
-    "$REAL_GIT" -C "$CASE/origin" rev-parse -q --verify "refs/tags/$tag" >/dev/null
-    echo public >"$CASE/releases/$tag/state"
+  "api PATCH")
+    id="${4##*/}"
+    [ -e "$id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+    for field in "$@"; do
+      case "$field" in
+        draft=false) echo public >"$id/state" ;;
+        body=@*) cp "${field#body=@}" "$id/notes" ;;
+      esac
+    done
     ;;
-  "release delete")
-    [ -e "$CASE/releases/$tag" ] || { echo "release not found" >&2; exit 1; }
-    rm -r "$CASE/releases/$tag"
+  "api DELETE")
+    id="${4##*/}"
+    [ -e "$id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+    rm -r "$id"
     ;;
   *) echo "gh stand-in: unknown $*" >&2; exit 2 ;;
 esac
@@ -83,7 +103,8 @@ EOF
 set -euo pipefail
 if [ "$1" = push ] && [ -n "${PUSH_FAULT:-}" ] && [ ! -e "$CASE/pushed" ]; then
   touch "$CASE/pushed"
-  [ "$PUSH_FAULT" != lost-answer ] || "$REAL_GIT" "$@"
+  [ "$PUSH_FAULT" = refused ] || "$REAL_GIT" "$@"
+  [ "$PUSH_FAULT" != killed ] || kill -KILL "$PPID"
   echo "fatal: the remote end hung up unexpectedly" >&2
   exit 1
 fi
@@ -128,6 +149,14 @@ release() {
 
 publish() {
   release publish "$1" "$CASE/assets" >"$CASE/out" 2>&1
+}
+
+released() {
+  cat "$CASE/releases/$(cd "$CASE/releases" && grep -lxF -- "$1" ./*/tag | sed 's#/tag##')/$2"
+}
+
+someone_drafts() {
+  echo 'mkdir "$CASE/releases/900"; cd "$CASE/releases/900"; echo v0.1.1 >tag; echo draft >state; echo theirs >notes'
 }
 
 publish_fails() {
@@ -212,7 +241,7 @@ test_first_release() {
   send
   equal plan version=0.1.0 "$(release plan 2>/dev/null)"
   publish 0.1.0 || fail "$(cat out)"
-  equal notes 'First release.' "$(cat releases/v0.1.0/notes)"
+  equal notes 'First release.' "$(released v0.1.0 notes)"
   equal changelog $'# Changelog\n\n## v0.1.0 (DATE)\n\nFirst release.' \
     "$(git -C origin show main:CHANGELOG.md | sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2}/DATE/')"
 }
@@ -233,11 +262,11 @@ test_publish() {
   equal 'tag is on main' "$(origin_main)" "$(git -C origin rev-parse refs/tags/v0.2.0)"
   equal 'one commit more' "$before" "$(git -C origin rev-parse main~1)"
   equal 'only the changelog' CHANGELOG.md "$(git -C origin diff --name-only main~1 main)"
-  equal state public "$(cat releases/v0.2.0/state)"
-  equal title v0.2.0 "$(cat releases/v0.2.0/title)"
-  equal linux linux "$(cat releases/v0.2.0/calin-linux-amd64)"
-  equal mac mac "$(cat releases/v0.2.0/calin-darwin-arm64)"
-  local notes changelog; notes="$(cat releases/v0.2.0/notes)"
+  equal state public "$(released v0.2.0 state)"
+  equal title v0.2.0 "$(released v0.2.0 title)"
+  equal linux linux "$(released v0.2.0 calin-linux-amd64)"
+  equal mac mac "$(released v0.2.0 calin-darwin-arm64)"
+  local notes changelog; notes="$(released v0.2.0 notes)"
   changelog="$(git -C origin show main:CHANGELOG.md)"
   local drop; drop="$(git -C work log --format=%H --grep='refactor!: drop')"
   contains breaking "$notes" "### Breaking changes
@@ -295,7 +324,7 @@ test_main_rewound_during_the_run() {
 
 test_failure_of_each_step() {
   ready_to_publish fail-list
-  GH_DOWN='release list' publish_fails 0.1.1 'cannot list the releases'
+  GH_DOWN='api GET' publish_fails 0.1.1 'cannot list the releases'
   nothing_changed
 
   ready_to_publish fail-create
@@ -315,38 +344,126 @@ test_failure_of_each_step() {
   nothing_changed
 
   ready_to_publish fail-edit
-  GH_DOWN='release edit' publish_fails 0.1.1 'undoing v0.1.1'
+  GH_DOWN='api PATCH' publish_fails 0.1.1 'undoing v0.1.1'
+  nothing_changed
+}
+
+test_publication_whose_answer_was_lost() {
+  ready_to_publish lost-publication
+  THEN_COMMAND='api PATCH' THEN='[ -e "$CASE/lost" ] || { touch "$CASE/lost"; exit 1; }' publish 0.1.1 || fail "$(cat out)"
+  equal 'published' public "$(released v0.1.1 state)"
+
+  ready_to_publish lost-every-answer
+  THEN_COMMAND='api PATCH' THEN='exit 1' publish 0.1.1 || fail "$(cat out)"
+  equal 'published' public "$(released v0.1.1 state)"
+  equal 'its tag stays' "$(origin_main)" "$(git -C origin rev-parse refs/tags/v0.1.1)"
+}
+
+test_draft_of_someone_else() {
+  ready_to_publish their-draft
+  THEN_COMMAND='release create' THEN="$(someone_drafts); rm -r \"\$CASE/releases/100\"; exit 1" publish_fails 0.1.1 'undoing v0.1.1'
+  equal 'theirs stays' 900 "$(ls releases)"
+
+  ready_to_publish both-drafts
+  THEN_COMMAND='release create' THEN="$(someone_drafts)" GH_DOWN='api PATCH' publish_fails 0.1.1 'undoing v0.1.1'
+  equal 'only ours goes' 900 "$(ls releases)"
+  equal 'no tag' v0.1.0 "$(git -C origin tag)"
+}
+
+test_killed() {
+  local moment
+  for moment in draft push; do
+    ready_to_publish "killed-after-$moment"
+    if [ "$moment" = draft ]; then
+      ! THEN_COMMAND='release create' THEN='kill -KILL "$PPID"' publish 0.1.1 || fail 'must be killed'
+    else
+      ! PUSH_FAULT=killed publish 0.1.1 || fail 'must be killed'
+      equal 'the tag is there' "$(origin_main)" "$(git -C origin rev-parse refs/tags/v0.1.1)"
+    fi
+    equal 'the draft is there' draft "$(released v0.1.1 state)"
+    git -C work checkout -q -B main "$(sed -n 's# refs/heads/main##p' <<<"$BEFORE")"
+    if [ "$moment" = push ]; then
+      ! GH_DOWN='api DELETE' release recover >out 2>&1 || fail 'must say it failed'
+      equal 'the draft is kept until the end' draft "$(released v0.1.1 state)"
+    fi
+    release recover >out 2>&1 || fail "$(cat out)"
+    nothing_changed
+    release recover >out 2>&1 || fail 'a second recover must pass' "$(cat out)"
+    nothing_changed
+    publish 0.1.1 || fail "$(cat out)"
+    equal state public "$(released v0.1.1 state)"
+    lacks 'no mark' "$(released v0.1.1 notes)" '<!--'
+  done
+}
+
+test_publish_recovers_first() {
+  ready_to_publish leftover
+  ! PUSH_FAULT=killed publish 0.1.1 || fail 'must be killed'
+  git -C work fetch -q --tags origin
+  git -C work checkout -q -B main "$(sed -n 's# refs/heads/main##p' <<<"$BEFORE")"
+  publish 0.1.1 || fail "$(cat out)"
+  equal state public "$(released v0.1.1 state)"
+  equal 'one release' 100 "$(ls releases)"
+  equal 'one changelog commit' "$(sed -n 's# refs/heads/main##p' <<<"$BEFORE")" "$(git -C origin rev-parse main~1)"
+}
+
+test_recover_leaves_the_rest_alone() {
+  ready_to_publish recover-others
+  publish 0.1.1 || fail "$(cat out)"
+  (eval "$(someone_drafts)")
+  BEFORE="$(published_state)"
+  release recover >out 2>&1 || fail "$(cat out)"
   nothing_changed
 
-  ready_to_publish fail-edit-late
-  THEN_COMMAND='release edit' THEN='exit 1' publish_fails 0.1.1 'undoing v0.1.1'
-  nothing_changed
+  ready_to_publish recover-their-tag
+  ! THEN_COMMAND='release create' THEN='kill -KILL "$PPID"' publish 0.1.1 || fail 'must be killed'
+  git -C origin update-ref refs/tags/v0.1.1 main
+  release recover >out 2>&1 || fail "$(cat out)"
+  equal 'the draft is gone' '' "$(ls releases)"
+  equal 'the tag of a person stays' "$(origin_main)" "$(git -C origin rev-parse refs/tags/v0.1.1)"
+
+  ready_to_publish recover-later-work
+  ! PUSH_FAULT=killed publish 0.1.1 || fail 'must be killed'
+  eval "$(someone_pushes)"
+  release recover >out 2>&1 || fail "$(cat out)"
+  equal 'their commit is last' 'fix: later work' "$(git -C origin log -1 --format=%s main)"
+  equal 'no tag' v0.1.0 "$(git -C origin tag)"
+  equal 'no draft' '' "$(ls releases)"
 }
 
 test_stopped_by_a_signal() {
   local signal
   for signal in INT TERM; do
     ready_to_publish "signal-$signal"
-    THEN_COMMAND='release edit' THEN="kill -$signal \$PPID" publish_fails 0.1.1 'undoing v0.1.1'
+    THEN_COMMAND='release create' THEN="kill -$signal \$PPID" publish_fails 0.1.1 'undoing v0.1.1'
     nothing_changed
+
+    ready_to_publish "signal-$signal-late"
+    GH_DOWN='api PATCH' WHILE_DOWN="kill -$signal \$PPID" publish_fails 0.1.1 'undoing v0.1.1'
+    nothing_changed
+
+    ready_to_publish "signal-$signal-public"
+    THEN_COMMAND='api PATCH' THEN="kill -$signal \$PPID" publish_fails 0.1.1 'undoing v0.1.1'
+    equal 'a public release stays' public "$(released v0.1.1 state)"
+    equal 'with its tag' "$(origin_main)" "$(git -C origin rev-parse refs/tags/v0.1.1)"
   done
 }
 
 test_undo_tries_again() {
   ready_to_publish flaky-undo
-  GH_DOWN='release edit' GH_FLAKY='release delete' publish_fails 0.1.1 'undoing v0.1.1'
+  GH_DOWN='api PATCH' GH_FLAKY='api DELETE' publish_fails 0.1.1 'undoing v0.1.1'
   nothing_changed
 }
 
 test_undo_that_fails_says_what_is_left() {
   ready_to_publish stuck-undo
-  THEN_COMMAND='release create' THEN='exit 1' GH_DOWN='release delete' publish_fails 0.1.1 'undoing v0.1.1'
-  contains message "$(cat out)" 'gh release delete v0.1.1'
+  THEN_COMMAND='release create' THEN='exit 1' GH_DOWN='api DELETE' publish_fails 0.1.1 'undoing v0.1.1'
+  contains message "$(cat out)" 'release.sh recover'
 }
 
 test_undo_keeps_later_work() {
   ready_to_publish later-work
-  THEN_COMMAND='release edit' THEN="$(someone_pushes); exit 1" publish_fails 0.1.1 'undoing v0.1.1'
+  GH_DOWN='api PATCH' WHILE_DOWN="$(someone_pushes)" publish_fails 0.1.1 'undoing v0.1.1'
   equal 'their commit is last' 'fix: later work' "$(git -C origin log -1 --format=%s main)"
   equal 'no tag' v0.1.0 "$(git -C origin tag)"
   equal 'no release' '' "$(ls releases)"
@@ -362,8 +479,7 @@ test_undo_keeps_later_work() {
 
 test_refuses_what_is_not_its_own() {
   ready_to_publish taken
-  mkdir releases/v0.1.1
-  echo draft >releases/v0.1.1/state
+  (eval "$(someone_drafts)")
   BEFORE="$(published_state)"
   publish_fails 0.1.1 'a release v0.1.1 exists already'
   nothing_changed
