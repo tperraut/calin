@@ -1,0 +1,14 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+)
+
+// Built into the version whose server does not start (overlay.json, the Makefile's e2e-update).
+func init() {
+	serveCommand.action = func(context.Context, invocation, io.Writer) error {
+		return errors.New("broken on purpose")
+	}
+}

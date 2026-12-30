@@ -101,8 +101,11 @@ A released Calin looks for a newer release on GitHub when it starts and then eve
 and a change applies at once. A Calin you built yourself says its version is `dev`: it never looks
 and never updates. Nor does a dry run.
 
-When there is one, Calin shows it with its release notes. Nothing installs by itself: you press
-**Update** and confirm. Calin then
+The same page says when the last check ran and why it failed, and **Check now** looks at once.
+
+When there is a new version, an **Update** button shows by Calin's version at the top of the left
+panel; on a phone it is in the top bar of the main pages. It opens a dialog with the release notes.
+Nothing installs by itself: you press **Update** there to confirm. Calin then
 
 1. downloads the new binary beside the one that runs, compares its size and SHA-256 with the
    release's, and runs it once with `--version`;
@@ -111,8 +114,12 @@ When there is one, Calin shows it with its release notes. Nothing installs by it
 3. stops as on Ctrl+C and starts the new version in the same terminal or service, with the same
    options.
 
-**Tasks that run are stopped.** They show as failed, as after any restart, and you can resume them;
-the dialog says how many there are.
+Meanwhile every open tab is locked and says how far the update is. Each reloads by itself once the
+new version answers. A tab still locked after 7 minutes offers **Reload**. Text you have not saved in
+the file editor is lost in every tab, so save it first.
+
+**Tasks that run are stopped.** They show as failed, as after any restart; send each a message to
+continue it. The dialog says how many there are.
 
 A failure before the second step changes nothing. When the new version ends before it answers on its
 address, Calin puts the previous one back, starts it, and says so with the reason. Three failures

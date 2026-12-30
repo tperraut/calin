@@ -18,12 +18,14 @@ const repository = "/tperraut/calin"
 
 // GitHub answers with one release, which a test may change at any time through Publish.
 type GitHub struct {
+	// URL is where it is served; Start sets it.
 	URL string
 	// Checks counts the reads of the latest release, Downloads those of its binary.
 	Checks, Downloads atomic.Int32
 
 	mu      sync.Mutex
 	release Release
+	routes  *http.ServeMux
 }
 
 type Release struct {
@@ -43,13 +45,21 @@ type Release struct {
 // Asset is the name of this system's binary.
 func Asset() string { return "calin-" + runtime.GOOS + "-" + runtime.GOARCH }
 
+// New has no release yet.
+func New() *GitHub {
+	g := &GitHub{routes: http.NewServeMux()}
+	g.routes.HandleFunc("GET /repos"+repository+"/releases/latest", g.latest)
+	g.routes.HandleFunc("GET "+repository+"/releases/download/{tag}/{name}", g.download)
+	g.routes.HandleFunc("GET /stored", g.stored)
+	return g
+}
+
+func (g *GitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.routes.ServeHTTP(w, r) }
+
 func Start(t *testing.T, first Release) *GitHub {
-	g := &GitHub{release: first}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos"+repository+"/releases/latest", g.latest)
-	mux.HandleFunc("GET "+repository+"/releases/download/{tag}/{name}", g.download)
-	mux.HandleFunc("GET /stored", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(g.current().Binary) })
-	server := httptest.NewServer(mux)
+	g := New()
+	g.Publish(first)
+	server := httptest.NewServer(g)
 	t.Cleanup(server.Close)
 	g.URL = server.URL
 	return g
@@ -101,6 +111,10 @@ func (g *GitHub) latest(w http.ResponseWriter, r *http.Request) {
 				"browser_download_url": or(release.URL, g.URL+repository+"/releases/download/"+release.Tag+"/"+asset)},
 		},
 	})
+}
+
+func (g *GitHub) stored(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write(g.current().Binary)
 }
 
 // download redirects to another address, as GitHub does.
