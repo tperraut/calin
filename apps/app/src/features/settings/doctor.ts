@@ -202,7 +202,7 @@ export function doctorChecks(inputs: DoctorInputs): Check[] {
             id: "github",
             name: "GitHub CLI",
             level: "ok",
-            result: "Logged in. Calin can open pull requests.",
+            result: "Logged in. Calin can read and act on GitHub.",
           }
         : {
             id: "github",

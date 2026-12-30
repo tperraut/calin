@@ -80,8 +80,8 @@ Three things set it apart from cezar, the tool that inspired it, and are the rea
 - No telemetry of any kind (spec, section 1 non-goals).
 - Terms the UI and docs use consistently: session, repo, home repo, worktree, attach mode
   (Worktree, Read only, Edit in place), permission mode (Ask, Accept edits, Autonomous), workflow,
-  gate, automation, review, shipping, pull request, dry run, device token.
-- Session states shown to the user: queued, preparing, running, waiting, review, shipping, done,
+  gate, automation, review, pull request, dry run, device token.
+- Session states shown to the user: queued, preparing, running, waiting, review, done,
   failed, cancelled.
 
 ## Brand Commitments

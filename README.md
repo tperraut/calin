@@ -16,7 +16,7 @@ A planner agent gives the work out to child agents, and you see who talks to who
 - **It calls you only when needed.** A task that needs an answer or a permission moves to
   "Needs you"; finished work moves to "To review".
 - **Several repos in one task.** Each repo gets its own worktree; you review every change in one
-  place and open the pull requests from there.
+  place, and the pull requests the agents open show on the task.
 - **The workbench is built in.** Diff, editor, terminal and search are part of the app.
 - **GitHub work in one table.** Your issues, pull requests and deployments across repos; start a
   task from an issue.

@@ -6,7 +6,7 @@ import type { PullRequestState } from "./PullRequestState";
 import type { ReviewState } from "./ReviewState";
 
 /**
- * A pull request of a repo, opened by Calin or not.
+ * A pull request of a repo, opened by a session or not.
  */
 export type WorkPullRequest = { repo_id: string, number: number, title: string, state: PullRequestState, author: string | null, 
 /**

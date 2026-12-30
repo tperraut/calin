@@ -236,9 +236,6 @@ its child sessions can be ordered by cost the same way.
   issues table and on the session row, and nobody can unlink them. The repos of all the issues
   are attached after the first issue's, which is primary. The task is titled after the first
   issue. Neither the one issue's text nor the several are capped in size today.
-- When such a session ships, the pull request for the issue's repo gets `Closes #<number>` in its
-  description (inside Calin's own block). Pull requests of other repos get a link to the issue.
-  With several issues, this applies to the first one (`Session.issue`) only.
 - The web app: an Issues tab per repo in the new-session flow (search, pick one, the prompt box
   keeps what you type as extra instructions), the issue shown as a chip on the session, and a
   link to it.

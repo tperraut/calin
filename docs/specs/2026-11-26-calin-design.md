@@ -188,10 +188,9 @@ clone it finds under the scan roots.
   id, name, mode and whether it is primary, the primary repo first. An attached repo is announced
   on the `sessions` topic at once, like a status change.
 - The session view shows one entry per repo from what the server already has:
-  `SessionDetail::repos` (mode, branch, base ref), `SessionDetail::pull_requests` matched by
-  `session_repo_id` (number, URL, state, checks, review), and the `added`/`removed` totals of
-  `GET /sessions/{id}/changes`. Pull request changes arrive as `pull_request_opened` and
-  `pull_request_updated` events on the session's topic. A repo's pull requests are listed by
+  `SessionDetail::repos` (mode, branch, base ref), the session's pull requests
+  (`GET /sessions/{id}/pull-requests`: number, URL, state, checks, review), and the
+  `added`/`removed` totals of `GET /sessions/{id}/changes`. A repo's pull requests are listed by
   number, the lowest first.
 
 ### Unified changes
@@ -206,9 +205,10 @@ clone it finds under the scan roots.
 
 ### Delivery
 
-The change set of a session is its attached repos and their pull requests. *Open PRs* creates one
-draft PR per changed repo through `gh`, and each PR body links its siblings. The session shows a
-combined status for PRs, CI and reviews. A red CI run can send the session back to the agent.
+The change set of a session is its attached repos and their pull requests. Calin
+opens no pull request itself: the agents do, with `gh`, and Calin links each one to the session that
+opened it (GitHub work spec, section 1). The session shows a combined status for PRs, CI and
+reviews. A red CI run can send the session back to the agent.
 
 ### Session lifecycle
 
