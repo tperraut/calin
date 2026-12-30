@@ -87,6 +87,11 @@ function Offer(props: { status: UpdateStatus; available: AvailableUpdate }) {
           {(notes) => <Markdown text={notes()} look="document" />}
         </Show>
       </section>
+      <Show when={props.available.manual === null}>
+        <p class="m-0 text-small text-muted">
+          Every open tab of Calin reloads. Save what you have in the file editor first.
+        </p>
+      </Show>
       <Problem text={problem()} />
       <div class="flex flex-wrap justify-end gap-2">
         <Button disabled={busy()} onClick={close}>
