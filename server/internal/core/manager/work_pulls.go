@@ -45,7 +45,7 @@ func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullReq
 	var list fetched[[]proto.WorkPullRequest]
 	var err error
 	if m.registry.DryRun() {
-		list.items, err = m.samplePulls(ctx, a.repo)
+		list.items = m.samplePulls(a.repo)
 		list.at = time.Now()
 	} else {
 		r := m.board.repo(id)
@@ -97,32 +97,12 @@ func (m *Manager) receivePulls(ctx context.Context, id string, items []proto.Wor
 			}
 		}
 	}
-	recorded, err := m.store.RecordedPullRequests(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	for _, one := range recorded {
-		if one.PullRequest.State == proto.PullRequestStateMerged {
-			for i, p := range items {
-				if p.Number == one.PullRequest.Number {
-					r.reconcileMerge(&items[i], one.PullRequest)
-					break
-				}
-			}
-		}
-	}
 	var changed bool
 	if states == nil {
 		changed = r.storeDetails(items)
 	} else {
 		changed = r.storeList(*states, items, linked)
-		for _, one := range recorded {
-			if !one.PullRequest.State.IsOpen() {
-				delete(linked, one.PullRequest.Number)
-			}
-		}
 	}
-	m.recordChanges(recorded, items)
 	if changed {
 		m.store.WorkChanged(id)
 	}

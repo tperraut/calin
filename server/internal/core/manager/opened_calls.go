@@ -108,7 +108,7 @@ func (r *callReader) read(event *proto.Event) {
 		*proto.EventInputWithdrawn, *proto.EventItemDelta, *proto.EventLimits,
 		*proto.EventMessageReceived, *proto.EventMessageSent, *proto.EventModelChanged,
 		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAnswered,
 		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
 		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
 		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,

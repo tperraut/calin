@@ -197,13 +197,6 @@ export function blocksOf(
       case "error":
         push({ kind: "error", key: entry.key, message: entry.message });
         break;
-      case "pull_request":
-        push({
-          kind: "event",
-          key: entry.key,
-          text: `Pull request #${entry.pullRequest.number} ${entry.what}: ${entry.pullRequest.title}`,
-        });
-        break;
       case "repo":
         push({ kind: "event", key: entry.key, text: `Repo attached: ${entry.repo.name}` });
         break;

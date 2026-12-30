@@ -31,7 +31,8 @@ type WorktreeInfo struct {
 	// what makes a worktree safe to delete (workspace spec, section 2).
 	Upstream bool `json:"upstream" wire:"default"`
 
-	// The session's pull requests for this repo, as last recorded.
+	// The pull requests of this repo the session is linked to, their state as
+	// last read.
 	PullRequests []PullRequest `json:"pull_requests"`
 }
 

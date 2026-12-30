@@ -54,10 +54,6 @@ func project(db *database, event *proto.Event) error {
 		return indexAgentStatus(db, event, body.Status)
 	case *proto.EventUsage:
 		return indexUsage(db, event, body)
-	case *proto.EventPullRequestOpened:
-		return indexPullRequest(db, event, &body.PullRequest)
-	case *proto.EventPullRequestUpdated:
-		return indexPullRequest(db, event, &body.PullRequest)
 	case *proto.EventWorkLinked:
 		return indexLinked(db, event, &body.Link)
 	case *proto.EventWorkUnlinked:
@@ -349,18 +345,6 @@ func inRange(n *uint64) value {
 		return nil
 	}
 	return integer(*n)
-}
-
-func indexPullRequest(db *database, event *proto.Event, pull *proto.PullRequest) error {
-	err := db.exec(`INSERT OR REPLACE INTO pull_requests (session_repo_id, session_id, number, 
-         url, title, state, checks, review, updated_at) 
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-		text(pull.SessionRepoID), text(event.SessionID), integer(pull.Number), text(pull.URL),
-		text(pull.Title), text(pull.State), text(pull.Checks), text(pull.Review), integer(pull.UpdatedAt))
-	if err != nil {
-		return err
-	}
-	return indexOpened(db, event, pull)
 }
 
 func noteOutput(db *database, event *proto.Event) error {
@@ -744,10 +728,6 @@ func eventKind(body proto.EventBody) string {
 		return "permission_resolved"
 	case *proto.EventFileChanged:
 		return "file_changed"
-	case *proto.EventPullRequestOpened:
-		return "pull_request_opened"
-	case *proto.EventPullRequestUpdated:
-		return "pull_request_updated"
 	case *proto.EventWorkLinked:
 		return "work_linked"
 	case *proto.EventWorkUnlinked:

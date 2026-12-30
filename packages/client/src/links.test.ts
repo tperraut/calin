@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { WorkLink } from "./gen/WorkLink";
-import { makePullRequest, makeSession, makeSessionRepo } from "./testing/fixtures";
-import { addLink, linkOpened, linkWords, removeLink, sessionLinks, startedFrom } from "./links";
+import { makeSession } from "./testing/fixtures";
+import { addLink, linkWords, removeLink, sessionLinks, startedFrom } from "./links";
 
 const link = (number: number, patch: Partial<WorkLink> = {}): WorkLink => ({
   session_id: "s1",
@@ -25,24 +25,6 @@ describe("links", () => {
     expect(removeLink(both, { repo_id: "repo-api", kind: "pull_request", number: 7 })).toEqual(
       both,
     );
-  });
-
-  it("links what the session opened as opened, keeping when it was first linked", () => {
-    const repos = [makeSessionRepo("api", { branch: "calin/x" })];
-    const byHand = [link(5, { kind: "pull_request", linked_at: 10 })];
-    const opened = linkOpened(byHand, "s1", makePullRequest("api", 5), repos, 99);
-    expect(opened).toEqual([
-      {
-        ...byHand[0],
-        url: "https://github.com/acme/api/pull/5",
-        title: "Add a health check",
-        origin: "opened",
-        branch: "calin/x",
-        linked_at: 10,
-      },
-    ]);
-    // A pull request of a repo the session never attached links nothing.
-    expect(linkOpened([], "s1", makePullRequest("gone", 1), repos, 99)).toEqual([]);
   });
 
   it("puts the issue the session started from first, once", () => {

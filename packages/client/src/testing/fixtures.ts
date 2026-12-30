@@ -50,7 +50,6 @@ export function makeSession(id: string, createdAt = 1000, patch: Partial<Session
     automation_id: null,
     branch: null,
     attached_repos: [],
-    pull_requests: [],
     linked_issues: [],
     linked_pull_requests: [],
     parent_session_id: null,
@@ -62,15 +61,10 @@ export function makeSession(id: string, createdAt = 1000, patch: Partial<Session
   };
 }
 
-export const makeDetail = (
-  session: Session,
-  repos: SessionRepo[] = [],
-  pullRequests: PullRequest[] = [],
-): SessionDetail => ({
+export const makeDetail = (session: Session, repos: SessionRepo[] = []): SessionDetail => ({
   session,
   agents: [],
   repos,
-  pull_requests: pullRequests,
   links: [],
 });
 

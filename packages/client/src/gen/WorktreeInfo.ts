@@ -34,6 +34,7 @@ unpushed: number,
  */
 upstream: boolean, 
 /**
- * The session's pull requests for this repo, as last recorded.
+ * The pull requests of this repo the session is linked to, their state as
+ * last read.
  */
 pull_requests: Array<PullRequest>, };

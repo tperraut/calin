@@ -182,36 +182,6 @@ func supersedes(p proto.WorkPullRequest, state proto.PullRequestState, updated i
 	return p.UpdatedAt >= updated
 }
 
-func keepMerge(p *proto.WorkPullRequest, recorded proto.PullRequest) bool {
-	if recorded.State != proto.PullRequestStateMerged || p.State == recorded.State || p.Number != recorded.Number || p.URL != recorded.URL {
-		return false
-	}
-	p.State, p.Title, p.Checks, p.Review = recorded.State, recorded.Title, recorded.Checks, recorded.Review
-	p.HeadSHA, p.Base, p.Additions, p.Deletions = nil, nil, nil, nil
-	return true
-}
-
-func (r *repoWork) reconcileMerge(p *proto.WorkPullRequest, recorded proto.PullRequest) {
-	if keepMerge(p, recorded) {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if old := r.latest[p.Number]; old.URL == p.URL && old.State == proto.PullRequestStateMerged {
-			*p = old
-		}
-	}
-}
-
-func (r *repoWork) recordMerge(recorded proto.PullRequest) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	p, ok := r.latest[recorded.Number]
-	if !ok || !keepMerge(&p, recorded) {
-		return false
-	}
-	r.latest[p.Number] = p
-	return true
-}
-
 func (r *repoWork) nextMissing(linked map[uint32]bool) []uint32 {
 	r.mu.Lock()
 	defer r.mu.Unlock()

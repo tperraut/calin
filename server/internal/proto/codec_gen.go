@@ -4471,14 +4471,6 @@ func decodeEventBody(v *EventBody, d *decoder) {
 		into := &EventFileChanged{}
 		into.decodeMembers(d, seen)
 		*v = into
-	case "pull_request_opened":
-		into := &EventPullRequestOpened{}
-		into.decodeMembers(d, seen)
-		*v = into
-	case "pull_request_updated":
-		into := &EventPullRequestUpdated{}
-		into.decodeMembers(d, seen)
-		*v = into
 	case "work_linked":
 		into := &EventWorkLinked{}
 		into.decodeMembers(d, seen)
@@ -5336,60 +5328,6 @@ func (v *EventPlanUpdated) decodeMembers(d *decoder, seen uint64) {
 }
 
 func (v EventPlanUpdated) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
-
-func (*EventPullRequestOpened) isEventBody() {}
-
-var fieldsOfEventPullRequestOpened = []string{"pull_request"}
-
-func (v *EventPullRequestOpened) encode(e *encoder) {
-	e.raw(`{"type":"pull_request_opened","pull_request":`)
-	v.PullRequest.encode(e)
-	e.raw(`}`)
-}
-
-func (v *EventPullRequestOpened) decodeMembers(d *decoder, seen uint64) {
-	for d.nextKey() {
-		switch string(d.key) {
-		case "pull_request":
-			if d.markSeen(&seen, 1<<0, "pull_request") {
-				v.PullRequest.decode(d)
-			}
-		default:
-			d.tagOrUnknown(&seen, "type")
-		}
-	}
-	d.require(seen, 0x1, fieldsOfEventPullRequestOpened)
-}
-
-func (v EventPullRequestOpened) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
-
-func (*EventPullRequestUpdated) isEventBody() {}
-
-var fieldsOfEventPullRequestUpdated = []string{"pull_request"}
-
-func (v *EventPullRequestUpdated) encode(e *encoder) {
-	e.raw(`{"type":"pull_request_updated","pull_request":`)
-	v.PullRequest.encode(e)
-	e.raw(`}`)
-}
-
-func (v *EventPullRequestUpdated) decodeMembers(d *decoder, seen uint64) {
-	for d.nextKey() {
-		switch string(d.key) {
-		case "pull_request":
-			if d.markSeen(&seen, 1<<0, "pull_request") {
-				v.PullRequest.decode(d)
-			}
-		default:
-			d.tagOrUnknown(&seen, "type")
-		}
-	}
-	d.require(seen, 0x1, fieldsOfEventPullRequestUpdated)
-}
-
-func (v EventPullRequestUpdated) MarshalJSONTo(enc *jsontext.Encoder) error {
-	return marshalTo(enc, &v)
-}
 
 func (*EventQuestionAnswered) isEventBody() {}
 
@@ -9563,62 +9501,6 @@ func (v *PullRequest) decode(d *decoder) {
 func (v PullRequest) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *PullRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfPullRequestBrief = []string{"repo_id", "number", "state", "checks", "review"}
-
-func (v *PullRequestBrief) encode(e *encoder) {
-	e.raw(`{"repo_id":`)
-	writeOption(&v.RepoID, e, writeString)
-	e.raw(`,"number":`)
-	writeUint32(&v.Number, e)
-	e.raw(`,"state":`)
-	v.State.encode(e)
-	e.raw(`,"checks":`)
-	v.Checks.encode(e)
-	e.raw(`,"review":`)
-	v.Review.encode(e)
-	e.raw(`}`)
-}
-
-func (v *PullRequestBrief) decode(d *decoder) {
-	if !d.openObject("struct PullRequestBrief") {
-		return
-	}
-	var seen uint64
-	for d.nextKey() {
-		switch string(d.key) {
-		case "repo_id":
-			if d.markSeen(&seen, 1<<0, "repo_id") {
-				readOption(&v.RepoID, d, readString)
-			}
-		case "number":
-			if d.markSeen(&seen, 1<<1, "number") {
-				readUint32(&v.Number, d)
-			}
-		case "state":
-			if d.markSeen(&seen, 1<<2, "state") {
-				v.State.decode(d)
-			}
-		case "checks":
-			if d.markSeen(&seen, 1<<3, "checks") {
-				v.Checks.decode(d)
-			}
-		case "review":
-			if d.markSeen(&seen, 1<<4, "review") {
-				v.Review.decode(d)
-			}
-		default:
-			d.tagOrUnknown(&seen, "")
-		}
-	}
-	d.require(seen, 0x1e, fieldsOfPullRequestBrief)
-	d.closeObject()
-}
-
-func (v PullRequestBrief) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
-func (v *PullRequestBrief) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	return unmarshalFrom(dec, v)
-}
-
 var fieldsOfPullRequestDetail = []string{"pull_request", "body", "comments", "reviews", "review_requests", "review_threads", "review_threads_problem", "checks", "files", "additions", "deletions", "head_sha", "allowed_merge_methods"}
 
 func (v *PullRequestDetail) encode(e *encoder) {
@@ -11871,7 +11753,7 @@ func (v *ServerWorkChanged) decodeMembers(d *decoder, seen uint64) {
 
 func (v ServerWorkChanged) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var fieldsOfSession = []string{"id", "title", "prompt", "status", "runner", "model", "selected_model", "effort", "auto_resume", "advisor", "role", "permission_mode", "workflow", "issue", "automation_id", "branch", "attached_repos", "pull_requests", "linked_issues", "linked_pull_requests", "parent_session_id", "root_session_id", "head_seq", "created_at", "updated_at", "usage", "archived", "pinned", "attention", "active_time", "imported"}
+var fieldsOfSession = []string{"id", "title", "prompt", "status", "runner", "model", "selected_model", "effort", "auto_resume", "advisor", "role", "permission_mode", "workflow", "issue", "automation_id", "branch", "attached_repos", "linked_issues", "linked_pull_requests", "parent_session_id", "root_session_id", "head_seq", "created_at", "updated_at", "usage", "archived", "pinned", "attention", "active_time", "imported"}
 
 func (v *Session) encode(e *encoder) {
 	e.raw(`{"id":`)
@@ -11918,8 +11800,6 @@ func (v *Session) encode(e *encoder) {
 	writeOption(&v.Branch, e, writeString)
 	e.raw(`,"attached_repos":`)
 	writeList(&v.AttachedRepos, e, (*SessionRepoSummary).encode)
-	e.raw(`,"pull_requests":`)
-	writeList(&v.PullRequests, e, (*PullRequestBrief).encode)
 	e.raw(`,"linked_issues":`)
 	writeList(&v.LinkedIssues, e, (*LinkedIssue).encode)
 	e.raw(`,"linked_pull_requests":`)
@@ -12030,60 +11910,56 @@ func (v *Session) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<16, "attached_repos") {
 				readList(&v.AttachedRepos, d, (*SessionRepoSummary).decode)
 			}
-		case "pull_requests":
-			if d.markSeen(&seen, 1<<17, "pull_requests") {
-				readList(&v.PullRequests, d, (*PullRequestBrief).decode)
-			}
 		case "linked_issues":
-			if d.markSeen(&seen, 1<<18, "linked_issues") {
+			if d.markSeen(&seen, 1<<17, "linked_issues") {
 				readList(&v.LinkedIssues, d, (*LinkedIssue).decode)
 			}
 		case "linked_pull_requests":
-			if d.markSeen(&seen, 1<<19, "linked_pull_requests") {
+			if d.markSeen(&seen, 1<<18, "linked_pull_requests") {
 				readList(&v.LinkedPullRequests, d, (*WorkRef).decode)
 			}
 		case "parent_session_id":
-			if d.markSeen(&seen, 1<<20, "parent_session_id") {
+			if d.markSeen(&seen, 1<<19, "parent_session_id") {
 				readOption(&v.ParentSessionID, d, readString)
 			}
 		case "root_session_id":
-			if d.markSeen(&seen, 1<<21, "root_session_id") {
+			if d.markSeen(&seen, 1<<20, "root_session_id") {
 				readString(&v.RootSessionID, d)
 			}
 		case "head_seq":
-			if d.markSeen(&seen, 1<<22, "head_seq") {
+			if d.markSeen(&seen, 1<<21, "head_seq") {
 				readUint64(&v.HeadSeq, d)
 			}
 		case "created_at":
-			if d.markSeen(&seen, 1<<23, "created_at") {
+			if d.markSeen(&seen, 1<<22, "created_at") {
 				readInt64(&v.CreatedAt, d)
 			}
 		case "updated_at":
-			if d.markSeen(&seen, 1<<24, "updated_at") {
+			if d.markSeen(&seen, 1<<23, "updated_at") {
 				readInt64(&v.UpdatedAt, d)
 			}
 		case "usage":
-			if d.markSeen(&seen, 1<<25, "usage") {
+			if d.markSeen(&seen, 1<<24, "usage") {
 				readOption(&v.Usage, d, (*SessionUsage).decode)
 			}
 		case "archived":
-			if d.markSeen(&seen, 1<<26, "archived") {
+			if d.markSeen(&seen, 1<<25, "archived") {
 				readBool(&v.Archived, d)
 			}
 		case "pinned":
-			if d.markSeen(&seen, 1<<27, "pinned") {
+			if d.markSeen(&seen, 1<<26, "pinned") {
 				readBool(&v.Pinned, d)
 			}
 		case "attention":
-			if d.markSeen(&seen, 1<<28, "attention") {
+			if d.markSeen(&seen, 1<<27, "attention") {
 				readOption(&v.Attention, d, (*Attention).decode)
 			}
 		case "active_time":
-			if d.markSeen(&seen, 1<<29, "active_time") {
+			if d.markSeen(&seen, 1<<28, "active_time") {
 				readOption(&v.ActiveTime, d, (*ActiveTime).decode)
 			}
 		case "imported":
-			if d.markSeen(&seen, 1<<30, "imported") {
+			if d.markSeen(&seen, 1<<29, "imported") {
 				readOption(&v.Imported, d, readBool)
 			}
 		default:
@@ -12093,14 +11969,14 @@ func (v *Session) decode(d *decoder) {
 	if seen&(1<<11) == 0 {
 		v.PermissionMode = PermissionMode("ask")
 	}
-	d.require(seen, 0x1e0001f, fieldsOfSession)
+	d.require(seen, 0xf0001f, fieldsOfSession)
 	d.closeObject()
 }
 
 func (v Session) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *Session) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfSessionDetail = []string{"session", "agents", "repos", "pull_requests", "links", "steps"}
+var fieldsOfSessionDetail = []string{"session", "agents", "repos", "links", "steps"}
 
 func (v *SessionDetail) encode(e *encoder) {
 	e.raw(`{"session":`)
@@ -12109,8 +11985,6 @@ func (v *SessionDetail) encode(e *encoder) {
 	writeList(&v.Agents, e, (*Agent).encode)
 	e.raw(`,"repos":`)
 	writeList(&v.Repos, e, (*SessionRepo).encode)
-	e.raw(`,"pull_requests":`)
-	writeList(&v.PullRequests, e, (*PullRequest).encode)
 	e.raw(`,"links":`)
 	writeList(&v.Links, e, (*WorkLink).encode)
 	e.raw(`,"steps":`)
@@ -12137,16 +12011,12 @@ func (v *SessionDetail) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<2, "repos") {
 				readList(&v.Repos, d, (*SessionRepo).decode)
 			}
-		case "pull_requests":
-			if d.markSeen(&seen, 1<<3, "pull_requests") {
-				readList(&v.PullRequests, d, (*PullRequest).decode)
-			}
 		case "links":
-			if d.markSeen(&seen, 1<<4, "links") {
+			if d.markSeen(&seen, 1<<3, "links") {
 				readList(&v.Links, d, (*WorkLink).decode)
 			}
 		case "steps":
-			if d.markSeen(&seen, 1<<5, "steps") {
+			if d.markSeen(&seen, 1<<4, "steps") {
 				readList(&v.Steps, d, (*TaskStep).decode)
 			}
 		default:

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"calin/internal/core"
+	"calin/internal/core/store"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
@@ -138,22 +139,33 @@ func (m *Manager) projectAutoMove(ctx context.Context) {
 		if item.Kind == nil || *item.Kind != proto.WorkKindPullRequest || item.RepoID == nil || item.Number == nil {
 			continue
 		}
-		recorded, err := m.store.RecordedPullRequests(ctx, *item.RepoID)
-		if err != nil {
+		state, opened, err := m.openedPullState(ctx, *item.RepoID, *item.Number)
+		if err != nil || !opened {
 			continue
 		}
-		for _, one := range recorded {
-			if one.PullRequest.Number != *item.Number || m.refuseImported(one.SessionID) != nil {
-				continue
+		if target := autoStatus(board.Statuses, item.StatusID, state); target != nil {
+			if err := m.MoveProjectItem(ctx, item.ID, *target); err != nil {
+				slog.Warn("could not move the project item", "item", item.ID, "err", err)
 			}
-			if target := autoStatus(board.Statuses, item.StatusID, one.PullRequest.State); target != nil {
-				if err := m.MoveProjectItem(ctx, item.ID, *target); err != nil {
-					slog.Warn("could not move the project item", "item", item.ID, "err", err)
-				}
-			}
-			break
 		}
 	}
+}
+
+// openedPullState is the state GitHub last told of a pull request that a session of this machine
+// opened; false for any other, and until it was read.
+func (m *Manager) openedPullState(ctx context.Context, repoID string, number uint32) (proto.PullRequestState, bool, error) {
+	links, err := m.Links(ctx, store.LinkFilter{RepoID: &repoID, Kind: new(proto.WorkKindPullRequest), Number: &number})
+	if err != nil || !slices.ContainsFunc(links, func(link proto.WorkLink) bool {
+		return link.Origin == proto.LinkOriginOpened && m.refuseImported(link.SessionID) == nil
+	}) {
+		return "", false, err
+	}
+	pulls, _ := m.board.repo(repoID).latestPulls()
+	at := slices.IndexFunc(pulls, func(p proto.WorkPullRequest) bool { return p.Number == number })
+	if at < 0 {
+		return "", false, nil
+	}
+	return pulls[at].State, true, nil
 }
 
 func autoStatus(statuses []proto.ProjectStatus, current *string, state proto.PullRequestState) *string {

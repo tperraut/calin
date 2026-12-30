@@ -23,27 +23,16 @@ type comparison struct {
 	number  *uint32
 }
 
-func targetOf(child bool, recorded *proto.PullRequest, branch string, listed []proto.WorkPullRequest) comparison {
+func targetOf(child bool, branch string, listed []proto.WorkPullRequest) comparison {
 	var result comparison
-	if recorded != nil {
-		result.number = &recorded.Number
-		for _, p := range listed {
-			if p.Number == recorded.Number {
-				result.branch = p.Base
-				return result
-			}
-		}
-	}
 	for _, p := range listed {
 		if p.Branch != nil && *p.Branch == branch && (p.State == proto.PullRequestStateDraft || p.State == proto.PullRequestStateOpen) {
-			if result.number == nil {
-				result.number = &p.Number
-			}
+			result.number = &p.Number
 			result.branch = p.Base
 			return result
 		}
 	}
-	result.started = child && result.number == nil
+	result.started = child
 	return result
 }
 
@@ -74,18 +63,11 @@ func (s Session) Reference(ctx context.Context, r proto.SessionRepo) *Reference 
 	if r.Mode != proto.RepoModeWrite || r.Branch == nil {
 		return plain
 	}
-	var recorded *proto.PullRequest
-	for _, p := range s.Detail.PullRequests {
-		if p.SessionRepoID == r.ID {
-			recorded = &p
-			break
-		}
-	}
 	var pulls []proto.WorkPullRequest
 	if s.SeenPulls != nil {
 		pulls = s.SeenPulls(r.RepoID)
 	}
-	choice := targetOf(s.Detail.Session.ParentSessionID != nil, recorded, *r.Branch, pulls)
+	choice := targetOf(s.Detail.Session.ParentSessionID != nil, *r.Branch, pulls)
 	if choice.started {
 		return plain
 	}

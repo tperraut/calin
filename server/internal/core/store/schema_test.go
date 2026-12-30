@@ -13,7 +13,7 @@ import (
 )
 
 func TestTheSchemaChangesOnlyWithItsVersion(t *testing.T) {
-	const version, sum = 24, "fc6911c40b09bdd7ed1c86ae4b5001d32a1e9a2b24561ed59ca7b3d3186ad58c"
+	const version, sum = 25, "0cea07bbad38f9dd2ba055af2f9b8bd7060aa418725685938795647b41e79030"
 	now := fmt.Sprintf("%x", sha256.Sum256([]byte(schema)))
 	if schemaVersion != version || now != sum {
 		t.Errorf("schema.sql is now %s: an index keeps its old tables unless schemaVersion goes up, then update both here", now)
@@ -43,7 +43,22 @@ func TestTheKindColumnMatchesTheWireTag(t *testing.T) {
 		}
 		kinds[tagged.Type] = true
 	}
-	if len(kinds) < 50 {
+	if len(kinds) < 49 {
 		t.Errorf("only %d kinds", len(kinds))
+	}
+}
+
+func TestAnIndexOfVersion24IsRebuiltWithoutItsPullRequests(t *testing.T) {
+	s := open(t, t.TempDir())
+	id := create(s, "kept").ID
+	check(t, s.db.script("CREATE TABLE pull_requests (number INTEGER); PRAGMA user_version = 24"))
+	reopened := reopen(t, s)
+	if detailOf(reopened, id).Session.Prompt != "kept" {
+		t.Error("the session was not indexed again")
+	}
+	found, err := reopened.db.queryOne("SELECT 1 FROM sqlite_master WHERE name = 'pull_requests'", func(*row) {})
+	check(t, err)
+	if found {
+		t.Error("the table of version 24 is still there")
 	}
 }

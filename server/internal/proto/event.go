@@ -189,25 +189,9 @@ type EventFileChanged struct {
 	Op   FileOp `json:"op"`
 }
 
-// A pull request was opened for one of the session's repos, or an
-// existing one for its branch was found.
-//
-//wire:variant EventBody pull_request_opened
-type EventPullRequestOpened struct {
-	PullRequest PullRequest `json:"pull_request"`
-}
-
-// The pull request changed: its state, checks or review. Always the full value.
-//
-//wire:variant EventBody pull_request_updated
-type EventPullRequestUpdated struct {
-	PullRequest PullRequest `json:"pull_request"`
-}
-
 // The session was linked to an issue or a pull request: by the user, or
-// because a pull request's head branch is the session's branch. Links
-// that come from `pull_request_opened` and from the session's issue are
-// not recorded again.
+// because one of its agents opened it, or because a pull request's head
+// branch is the session's branch. The session's issue is not recorded again.
 //
 //wire:variant EventBody work_linked
 type EventWorkLinked struct {

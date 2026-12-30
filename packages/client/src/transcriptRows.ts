@@ -16,7 +16,7 @@ export type TranscriptRow =
 
 /** The agent a row belongs to; the user's own rows belong to none. */
 export const entryAgent = (entry: TranscriptEntry): string | null =>
-  entry.kind === "user" || entry.kind === "pull_request" ? null : entry.agentId;
+  entry.kind === "user" ? null : entry.agentId;
 
 const isToolCall = (entry: TranscriptEntry): boolean =>
   entry.kind === "item" && entry.item.content.kind === "tool";

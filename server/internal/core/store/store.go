@@ -384,19 +384,7 @@ func (s *Store) Links(ctx context.Context, filter LinkFilter) ([]proto.WorkLink,
 	return call(ctx, s, func() ([]proto.WorkLink, error) { return readLinks(s.db, filter) })
 }
 
-// RecordedPullRequests lists every pull request any session recorded for the repo, newest first.
-func (s *Store) RecordedPullRequests(ctx context.Context, repoID string) ([]RecordedPullRequest, error) {
-	return call(ctx, s, func() ([]RecordedPullRequest, error) { return recordedPullRequests(s.db, repoID) })
-}
-
 // SessionsOnBranch lists the sessions whose worktree of the repo is on the branch.
 func (s *Store) SessionsOnBranch(ctx context.Context, repoID, branch string) ([]string, error) {
 	return call(ctx, s, func() ([]string, error) { return sessionsOnBranch(s.db, repoID, branch) })
-}
-
-// LastPullRequestNumber is the highest number among the pull requests recorded for a repo, in any
-// session, whose URL starts with urlPrefix; 0 when there is none. This is how made-up pull
-// requests are numbered in dry run.
-func (s *Store) LastPullRequestNumber(ctx context.Context, repoID, urlPrefix string) (uint32, error) {
-	return call(ctx, s, func() (uint32, error) { return lastPullRequestNumber(s.db, repoID, urlPrefix) })
 }

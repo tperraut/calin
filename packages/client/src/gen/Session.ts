@@ -5,7 +5,6 @@ import type { Effort } from "./Effort";
 import type { IssueRef } from "./IssueRef";
 import type { LinkedIssue } from "./LinkedIssue";
 import type { PermissionMode } from "./PermissionMode";
-import type { PullRequestBrief } from "./PullRequestBrief";
 import type { SessionRepoSummary } from "./SessionRepoSummary";
 import type { SessionStatus } from "./SessionStatus";
 import type { SessionUsage } from "./SessionUsage";
@@ -74,20 +73,15 @@ branch: string | null,
  */
 attached_repos: Array<SessionRepoSummary>, 
 /**
- * The pull requests the session opened, in short, as last recorded:
- * what a list of sessions shows. Filled in from the index.
- */
-pull_requests: Array<PullRequestBrief>, 
-/**
  * The issues the session is linked to by hand (GitHub work spec,
  * section 1), oldest first; the one it started from is `issue`. Filled
  * in from the index.
  */
 linked_issues: Array<LinkedIssue>, 
 /**
- * The pull requests the session is linked to and did not open: by hand,
- * by branch, or for an impact report (GitHub work spec, section 4),
- * oldest first. Their state is not stored. Filled in from the index.
+ * The pull requests the session is linked to: opened by one of its agents,
+ * by hand, by branch, or for an impact report (GitHub work spec, section
+ * 4), oldest first. Their state is not stored. Filled in from the index.
  */
 linked_pull_requests: Array<WorkRef>, parent_session_id: string | null, 
 /**

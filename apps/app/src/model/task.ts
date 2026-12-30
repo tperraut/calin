@@ -120,9 +120,8 @@ export function countTasks(sessions: readonly Session[]): TaskCounts {
   return counts;
 }
 
-/** How many pull requests a task row counts: the ones it opened and the ones linked to it. */
-export const pullRequestCount = (session: Session): number =>
-  session.pull_requests.length + session.linked_pull_requests.length;
+/** How many pull requests a task row counts. */
+export const pullRequestCount = (session: Session): number => session.linked_pull_requests.length;
 
 export type PullLine = {
   number: number;
@@ -137,13 +136,9 @@ export type RepoLine = { repoId: string; name: string; pulls: PullLine[] };
 export const byNumber = (a: { number: number }, b: { number: number }): number =>
   a.number - b.number;
 
-/** The repo a pull request of unknown repo is listed under. */
-export const UNKNOWN_REPO = "";
-
 /**
  * What the card of a task lists: its repos in order, then the repos only its pull requests
- * name, each with the pull requests it opened and the ones linked to it. `nameOf` names a repo
- * the task did not attach.
+ * name, each with the pull requests linked to it. `nameOf` names a repo the task did not attach.
  */
 export function repoLines(
   session: Session,
@@ -154,30 +149,23 @@ export function repoLines(
   for (const repo of session.attached_repos) {
     lines.set(repo.repo_id, { repoId: repo.repo_id, name: repo.name, pulls: [] });
   }
-  const lineOf = (repoId: string | undefined): RepoLine => {
-    const id = repoId ?? UNKNOWN_REPO;
+  const lineOf = (id: string): RepoLine => {
     let line = lines.get(id);
     if (line === undefined) {
-      line = { repoId: id, name: id === UNKNOWN_REPO ? "Repo unknown" : nameOf(id), pulls: [] };
+      line = { repoId: id, name: nameOf(id), pulls: [] };
       lines.set(id, line);
     }
     return line;
   };
-  for (const pull of session.pull_requests) {
-    lineOf(pull.repo_id).pulls.push({
-      number: pull.number,
-      state: pull.state,
-      checks: pull.checks,
-    });
-  }
   for (const link of session.linked_pull_requests) {
-    const line = lineOf(link.repo_id);
-    if (!line.pulls.some((pull) => pull.number === link.number)) {
-      const known = listed.find(
-        (pull) => pull.repo_id === link.repo_id && pull.number === link.number && !pull.unread,
-      );
-      line.pulls.push({ number: link.number, state: known?.state, checks: known?.checks });
-    }
+    const known = listed.find(
+      (pull) => pull.repo_id === link.repo_id && pull.number === link.number && !pull.unread,
+    );
+    lineOf(link.repo_id).pulls.push({
+      number: link.number,
+      state: known?.state,
+      checks: known?.checks,
+    });
   }
   return [...lines.values()].map((line) => ({ ...line, pulls: line.pulls.toSorted(byNumber) }));
 }

@@ -40,18 +40,14 @@ export function ArchivedPage() {
       .sort((a, b) => b.updated_at - a.updated_at);
   const order = useTableSort();
   const pullsOf = (session: Session) =>
-    pullSummary(session, (repoId) =>
-      repoId === undefined ? "Repo unknown" : work.repoName({ repo_id: repoId }),
-    );
+    pullSummary(session, (repoId) => work.repoName({ repo_id: repoId }));
   // `rows` is the default order (newest first); a sort goes over it.
   const keys: SortKeys<Session> = {
     Repos: (session) => repoNames(session) || undefined,
     Task: (session) => session.title,
     "Last activity": (session) => session.updated_at,
     "Pull requests": (session) =>
-      session.pull_requests.length + session.linked_pull_requests.length === 0
-        ? undefined
-        : pullsOf(session).text,
+      session.linked_pull_requests.length === 0 ? undefined : pullsOf(session),
   };
   const count = () => rows().filter((session) => session.archived === true).length;
   const restore = (id: string) => {
@@ -85,7 +81,6 @@ export function ArchivedPage() {
           </header>
           <For each={sorted(rows(), order.sort(), keys)}>
             {(session) => {
-              const pulls = () => pullsOf(session);
               const archived = () => session.archived === true;
               const task = () => (
                 <a href={taskHref(session.id)} class="text-text hover:text-text">
@@ -93,9 +88,7 @@ export function ArchivedPage() {
                 </a>
               );
               const lastActivity = () => agoOf(session.updated_at);
-              const pullRequests = () => (
-                <span style={{ color: pulls().color }}>{pulls().text}</span>
-              );
+              const pullRequests = () => pullsOf(session);
               const action = () => (
                 <Button disabled={!archived()} onClick={() => restore(session.id)}>
                   {archived() ? "Unarchive" : "Unarchived"}

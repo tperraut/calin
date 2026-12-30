@@ -29,7 +29,7 @@ const (
 	ReviewStateChangesRequested ReviewState = "changes_requested"
 )
 
-// The pull request of one repo of a session. A session has at most one per repo.
+// A pull request linked to a session, under the session repo it belongs to.
 type PullRequest struct {
 	SessionRepoID string           `json:"session_repo_id"`
 	Number        uint32           `json:"number"`
@@ -43,23 +43,7 @@ type PullRequest struct {
 	UpdatedAt int64 `json:"updated_at"`
 }
 
-// A pull request of a session in short: what a session row shows.
-type PullRequestBrief struct {
-	// The catalog repo it belongs to, which tells apart two pull requests
-	// of one number; absent when the repo of the record is unknown.
-	RepoID *string          `json:"repo_id" ts:"optional"`
-	Number uint32           `json:"number"`
-	State  PullRequestState `json:"state"`
-	Checks CheckState       `json:"checks"`
-	Review ReviewState      `json:"review"`
-}
-
 // IsOpen is true for a draft or an open pull request: not merged or closed.
 func (s PullRequestState) IsOpen() bool {
 	return s == PullRequestStateDraft || s == PullRequestStateOpen
-}
-
-// Brief is the pull request in short, without its catalog repo.
-func (p PullRequest) Brief() PullRequestBrief {
-	return PullRequestBrief{Number: p.Number, State: p.State, Checks: p.Checks, Review: p.Review}
 }

@@ -21,21 +21,17 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 describe("the sessions store", () => {
-  it("keeps a merge received while the initial task list was loading", async () => {
+  it("keeps an update received while the initial task list was loading", async () => {
     const socket = new FakeSocket();
     const list = deferred<Session[]>();
     const sessions = createSessions(fakeApi({ listSessions: () => list.promise }), socket);
-    const task = (state: "merged" | "open", head_seq: number) =>
-      makeSession("a", 1000, {
-        head_seq,
-        pull_requests: [{ repo_id: "web", number: 7, state, checks: "none", review: "none" }],
-      });
+    const task = (title: string, head_seq: number) => makeSession("a", 1000, { title, head_seq });
     sessions.start();
-    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: task("merged", 2) });
+    socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: task("newer", 2) });
     socket.emit(TOPIC_SESSIONS, { op: "session_upserted", session: makeSession("b") });
-    list.resolve([task("open", 1), makeSession("c")]);
+    list.resolve([task("older", 1), makeSession("c")]);
     await settle();
-    expect(sessions.get("a")?.pull_requests[0].state).toBe("merged");
+    expect(sessions.get("a")?.title).toBe("newer");
     expect(sessions.list().map((session) => session.id)).toEqual(["a", "c", "b"]);
   });
 

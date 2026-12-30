@@ -116,21 +116,6 @@ CREATE TABLE permissions (
 ) WITHOUT ROWID;
 CREATE INDEX permissions_open ON permissions (resolved, session_id);
 
--- The pull request of each repo of a session, as last recorded: one per
--- session repo, replaced when a newer event describes it.
-CREATE TABLE pull_requests (
-    session_repo_id TEXT PRIMARY KEY,
-    session_id      TEXT NOT NULL,
-    number          INTEGER NOT NULL,
-    url             TEXT NOT NULL,
-    title           TEXT NOT NULL,
-    state           TEXT NOT NULL,
-    checks          TEXT NOT NULL,
-    review          TEXT NOT NULL,
-    updated_at      INTEGER NOT NULL
-) WITHOUT ROWID;
-CREATE INDEX pull_requests_by_session ON pull_requests (session_id);
-
 -- Questions put to the user and whether each was answered.
 CREATE TABLE questions (
     session_id  TEXT NOT NULL,

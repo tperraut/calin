@@ -2,6 +2,7 @@ package store
 
 import (
 	_ "embed"
+	"fmt"
 	"slices"
 
 	"calin/internal/core"
@@ -16,7 +17,7 @@ import (
 
 // schemaVersion is bumped when the tables change. A database with another version is dropped and
 // rebuilt from the logs.
-const schemaVersion = 24
+const schemaVersion = 25
 
 //go:embed schema.sql
 var schema string
@@ -24,7 +25,7 @@ var schema string
 var projections = []string{
 	"usage_observations", "steps", "work_links", "usage", "workflow_edges", "workflow_nodes",
 	"workflow_runs", "session_states", "agent_states", "file_changes", "messages", "spans",
-	"questions", "pull_requests", "permissions", "session_repos", "events", "agents",
+	"questions", "permissions", "session_repos", "events", "agents",
 }
 
 const sessionColumns = `id, title, prompt, status, runner, branch, parent_session_id, 
@@ -76,7 +77,8 @@ func prepareIndex(db *database) error {
 }
 
 func recreate(db *database) error {
-	for _, table := range append(slices.Clone(projections), "sessions") {
+	// The last one is a table of version 24.
+	for _, table := range append(slices.Clone(projections), "sessions", "pull_requests") {
 		if err := db.script("DROP TABLE IF EXISTS " + table); err != nil {
 			return err
 		}
@@ -84,7 +86,7 @@ func recreate(db *database) error {
 	if err := db.script(schema); err != nil {
 		return err
 	}
-	return db.script("PRAGMA user_version = 24")
+	return db.script(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
 }
 
 // indexed says where the index stands for one session.
@@ -196,11 +198,6 @@ func readSession(db *database, sessionID string) (*proto.Session, error) {
 		return nil, err
 	}
 	s.AttachedRepos = summaries(repos)
-	briefs, err := pullRequestBriefs(db, &sessionID)
-	if err != nil {
-		return nil, err
-	}
-	s.PullRequests = briefs[sessionID]
 	links, err := readLinks(db, LinkFilter{SessionID: &sessionID})
 	if err != nil {
 		return nil, err
@@ -237,8 +234,8 @@ func coverTeam(db *database, root *proto.Session, children []proto.Session, all 
 	return nil
 }
 
-// fillLinked adds the session's links in short, as a list of sessions shows them: without the
-// issue it started from and the pull requests it shipped, which have their own fields.
+// fillLinked adds the session's links in short, as a list of sessions shows them: without what it
+// started from, which has its own fields.
 func fillLinked(s *proto.Session, links []proto.WorkLink) {
 	for i := range links {
 		link := &links[i]
@@ -251,19 +248,12 @@ func fillLinked(s *proto.Session, links []proto.WorkLink) {
 			s.LinkedIssues = append(s.LinkedIssues,
 				proto.LinkedIssue{RepoID: link.RepoID, Number: link.Number, Title: link.Title})
 		case proto.WorkKindPullRequest:
-			if link.Origin == proto.LinkOriginStartedFrom ||
-				link.Origin == proto.LinkOriginOpened && shipped(s, link) {
+			if link.Origin == proto.LinkOriginStartedFrom {
 				continue
 			}
 			s.LinkedPullRequests = append(s.LinkedPullRequests, linkedItem(link))
 		}
 	}
-}
-
-func shipped(s *proto.Session, link *proto.WorkLink) bool {
-	return slices.ContainsFunc(s.PullRequests, func(pull proto.PullRequestBrief) bool {
-		return pull.RepoID != nil && *pull.RepoID == link.RepoID && pull.Number == link.Number
-	})
 }
 
 // readSessions lists every session, newest first, with one query per table rather than one per
@@ -282,10 +272,6 @@ func readSessions(db *database) ([]proto.Session, error) {
 	for _, repo := range repos {
 		reposOf[repo.SessionID] = append(reposOf[repo.SessionID], repo)
 	}
-	briefs, err := pullRequestBriefs(db, nil)
-	if err != nil {
-		return nil, err
-	}
 	links, err := readLinks(db, LinkFilter{})
 	if err != nil {
 		return nil, err
@@ -302,7 +288,6 @@ func readSessions(db *database) ([]proto.Session, error) {
 	for i := range sessions {
 		s := &sessions[i]
 		s.AttachedRepos = summaries(reposOf[s.ID])
-		s.PullRequests = briefs[s.ID]
 		fillLinked(s, linksOf[s.ID])
 		if s.ParentSessionID != nil {
 			own := intervals.own(s.ID)
@@ -318,28 +303,6 @@ func readSessions(db *database) ([]proto.Session, error) {
 		}
 	}
 	return sessions, nil
-}
-
-// pullRequestBriefs reads the pull requests of one session or of all, by session, each list in
-// the order of that session's repos.
-func pullRequestBriefs(db *database, sessionID *string) (map[string][]proto.PullRequestBrief, error) {
-	briefs := make(map[string][]proto.PullRequestBrief)
-	err := db.query(`SELECT p.session_id, p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, 
-         p.review, p.updated_at, r.repo_id FROM pull_requests p 
-         LEFT JOIN session_repos r ON r.id = p.session_repo_id 
-         WHERE (?1 IS NULL OR p.session_id = ?1) 
-         ORDER BY r.attached_seq IS NULL, r.attached_seq, p.session_repo_id`, func(r *row) bool {
-		id, pull := r.text(0), pullRequestAt(r, 1)
-		briefs[id] = append(briefs[id], proto.PullRequestBrief{
-			RepoID: r.optionalText(9),
-			Number: pull.Number,
-			State:  pull.State,
-			Checks: pull.Checks,
-			Review: pull.Review,
-		})
-		return true
-	}, optionalText(sessionID))
-	return briefs, err
 }
 
 func summaries(repos []proto.SessionRepo) []proto.SessionRepoSummary {
@@ -362,16 +325,6 @@ func readAgents(db *database, sessionID string) ([]proto.Agent, error) {
 func sessionRepos(db *database, sessionID string) ([]proto.SessionRepo, error) {
 	return queryAll(db, "SELECT "+repoColumns+
 		" FROM session_repos WHERE session_id = ?1 ORDER BY attached_seq, id", repoFromRow, text(sessionID))
-}
-
-// pullRequests lists the session's pull requests, in the order of its repo set.
-func pullRequests(db *database, sessionID string) ([]proto.PullRequest, error) {
-	return queryAll(db, `SELECT p.session_repo_id, p.number, p.url, p.title, p.state, p.checks, p.review, 
-         p.updated_at FROM pull_requests p 
-         LEFT JOIN session_repos r ON r.id = p.session_repo_id 
-         WHERE p.session_id = ?1 
-         ORDER BY r.attached_seq IS NULL, r.attached_seq, p.session_repo_id`,
-		func(r *row) proto.PullRequest { return pullRequestAt(r, 0) }, text(sessionID))
 }
 
 // OpenPermission is a permission request nobody answered yet.
@@ -457,29 +410,6 @@ func importedWorktrees(db *database) ([]ImportedWorktree, error) {
 	return queryAll(db, `SELECT repo_id, path, COALESCE(branch, '') FROM session_repos 
          WHERE mode = 'write' AND session_id IN (SELECT id FROM imported)`,
 		func(r *row) ImportedWorktree { return ImportedWorktree{r.text(0), r.text(1), r.text(2)} })
-}
-
-func lastPullRequestNumber(db *database, repoID, urlPrefix string) (last uint32, err error) {
-	_, err = db.queryOne(`SELECT COALESCE(MAX(p.number), 0) FROM pull_requests p 
-         JOIN session_repos r ON r.id = p.session_repo_id 
-         WHERE r.repo_id = ?1 AND substr(p.url, 1, length(?2)) = ?2`,
-		func(r *row) { last = r.number(0) }, text(repoID), text(urlPrefix))
-	return last, err
-}
-
-// pullRequestAt reads a pull request from eight columns starting at the given one: session repo,
-// number, URL, title, state, checks, review, when.
-func pullRequestAt(r *row, at int) proto.PullRequest {
-	return proto.PullRequest{
-		SessionRepoID: r.text(at),
-		Number:        r.number(at + 1),
-		URL:           r.text(at + 2),
-		Title:         r.text(at + 3),
-		State:         proto.PullRequestState(r.text(at + 4)),
-		Checks:        proto.CheckState(r.text(at + 5)),
-		Review:        proto.ReviewState(r.text(at + 6)),
-		UpdatedAt:     r.integer(at + 7),
-	}
 }
 
 func sessionFromRow(r *row, work agentWork) proto.Session {

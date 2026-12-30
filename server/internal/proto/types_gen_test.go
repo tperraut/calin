@@ -154,7 +154,6 @@ var readByName = map[string]func([]byte) (Message, error){
 	"PromptFor":                 readType[PromptFor],
 	"PublicHealth":              readType[PublicHealth],
 	"PullRequest":               readType[PullRequest],
-	"PullRequestBrief":          readType[PullRequestBrief],
 	"PullRequestDetail":         readType[PullRequestDetail],
 	"PullRequestDiff":           readType[PullRequestDiff],
 	"PullRequestFileDiff":       readType[PullRequestFileDiff],

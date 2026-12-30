@@ -707,9 +707,6 @@ type SessionDetail struct {
 	// The session's repo set, the primary repo first.
 	Repos []SessionRepo `json:"repos" wire:"default"`
 
-	// The session's pull requests, in the order of `repos`.
-	PullRequests []PullRequest `json:"pull_requests" wire:"default"`
-
 	// The issues and pull requests the session is linked to, oldest link first.
 	Links []WorkLink `json:"links" wire:"default"`
 

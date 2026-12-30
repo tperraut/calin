@@ -52,32 +52,23 @@ func TestAllowedToolsAreThoseOfTheWholeSessionByName(t *testing.T) {
 	same(t, must(s.AllowedTools(ctx, id)), []string{"Bash", "Write"})
 }
 
-func TestPullRequestsAndBranchesAreFoundByRepo(t *testing.T) {
+func TestLinksAndBranchesAreFoundByRepo(t *testing.T) {
 	s := open(t, t.TempDir())
 	first, second := create(s, "one").ID, create(s, "two").ID
-	pull := func(sessionID string, number uint32, updatedAt int64) proto.PullRequest {
-		pull := proto.PullRequest{
-			SessionRepoID: sessionID + "-web", Number: number, URL: "https://example.com/1", Title: "Fix",
-			State: proto.PullRequestStateOpen, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone,
-			UpdatedAt: updatedAt,
-		}
-		add(s, sessionID, "", &proto.EventPullRequestOpened{PullRequest: pull})
-		return pull
-	}
-	for _, id := range []string{first, second} {
+	branch := new("calin/topic-abc123")
+	for i, id := range []string{first, second} {
 		add(s, id, "", attached(sessionRepo(id, "web", false)))
 		add(s, id, "", attached(sessionRepo(id, "api", true)))
+		add(s, id, "", &proto.EventWorkLinked{Link: proto.WorkLink{
+			SessionID: id, RepoID: "repo-web", Kind: proto.WorkKindPullRequest, Number: uint32(i + 1),
+			URL: "https://example.com/1", Title: "Fix", Origin: proto.LinkOriginOpened, Branch: branch,
+		}})
 	}
-	branch := new("calin/topic-abc123")
-	older, newer := pull(second, 1, 10), pull(first, 2, 20)
-	same(t, must(s.RecordedPullRequests(ctx, "repo-web")),
-		[]RecordedPullRequest{{first, newer, branch}, {second, older, branch}})
-	same(t, must(s.RecordedPullRequests(ctx, "repo-api")), []RecordedPullRequest{})
 	same(t, must(s.SessionsOnBranch(ctx, "repo-web", *branch)), []string{first, second})
 	same(t, must(s.SessionsOnBranch(ctx, "repo-api", *branch)), []string{})
 
 	links := must(s.Links(ctx, LinkFilter{RepoID: new("repo-web"), Branch: branch, Number: new(uint32(2))}))
-	if len(links) != 1 || links[0].SessionID != first {
+	if len(links) != 1 || links[0].SessionID != second {
 		t.Errorf("got %s", wire(links))
 	}
 }

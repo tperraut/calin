@@ -110,7 +110,7 @@ func isProgress(body proto.EventBody) bool {
 		*proto.EventInputHanded, *proto.EventInputQueued, *proto.EventInputWithdrawn,
 		*proto.EventLimits, *proto.EventMessageReceived, *proto.EventMessageSent,
 		*proto.EventModelChanged, *proto.EventPermissionRequested, *proto.EventPermissionResolved,
-		*proto.EventPullRequestOpened, *proto.EventPullRequestUpdated, *proto.EventQuestionAnswered,
+		*proto.EventQuestionAnswered,
 		*proto.EventQuestionAsked, *proto.EventRepoAttached, *proto.EventRepoCommandsProposed,
 		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
 		*proto.EventSessionStatus, *proto.EventStepsSet, *proto.EventTodoChanged,

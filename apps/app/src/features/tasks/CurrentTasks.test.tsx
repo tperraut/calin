@@ -27,7 +27,7 @@ const tasks = () => [
       { id: "r1", repo_id: "api", name: "api", mode: "write", primary: true },
       { id: "r2", repo_id: "web", name: "web", mode: "write", primary: false },
     ],
-    pull_requests: [{ number: 4, state: "open", checks: "passing", review: "none" }],
+    linked_pull_requests: [{ repo_id: "api", kind: "pull_request", number: 4 }],
   }),
   makeSession("old", 1000, { title: "Faster invoice list", status: "done", archived: true }),
 ];

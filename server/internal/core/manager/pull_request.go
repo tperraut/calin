@@ -27,7 +27,7 @@ func (m *Manager) PullRequestDetail(ctx context.Context, id string, n uint32) (p
 		return detail, err
 	}
 	if m.registry.DryRun() {
-		detail, err = m.sampleDetail(ctx, a.repo, n)
+		detail, err = m.sampleDetail(a.repo, n)
 		m.overlay.onDetail(&detail)
 	} else {
 		detail, err = m.githubDetail(ctx, a, n)
@@ -48,7 +48,7 @@ func (m *Manager) PullRequestDiff(ctx context.Context, id string, n uint32) (pro
 		return proto.PullRequestDiff{}, err
 	}
 	if m.registry.DryRun() {
-		if _, err := m.sampleDetail(ctx, a.repo, n); err != nil {
+		if _, err := m.sampleDetail(a.repo, n); err != nil {
 			return proto.PullRequestDiff{}, err
 		}
 		return git.ParsePullRequestDiff(sampleDiff), nil

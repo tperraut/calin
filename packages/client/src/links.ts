@@ -1,7 +1,5 @@
 import type { LinkOrigin } from "./gen/LinkOrigin";
-import type { PullRequest } from "./gen/PullRequest";
 import type { Session } from "./gen/Session";
-import type { SessionRepo } from "./gen/SessionRepo";
 import type { WorkLink } from "./gen/WorkLink";
 import type { WorkRef } from "./gen/WorkRef";
 
@@ -23,30 +21,6 @@ export function removeLink(links: readonly WorkLink[], item: Item): readonly Wor
   return links.filter(
     (one) => !(sameItem(one, item) && (one.origin === "user" || one.origin === "branch")),
   );
-}
-
-/** A pull request the session opened or updated: linked as `opened`, whatever linked it before. */
-export function linkOpened(
-  links: readonly WorkLink[],
-  sessionId: string,
-  pullRequest: PullRequest,
-  repos: readonly SessionRepo[],
-  ts: number,
-): readonly WorkLink[] {
-  const repo = repos.find((one) => one.id === pullRequest.session_repo_id);
-  if (!repo) return links;
-  const item = { repo_id: repo.repo_id, kind: "pull_request", number: pullRequest.number } as const;
-  const before = links.find((one) => sameItem(one, item));
-  const link: WorkLink = {
-    session_id: sessionId,
-    ...item,
-    url: pullRequest.url,
-    title: pullRequest.title,
-    origin: "opened",
-    branch: repo.branch,
-    linked_at: before?.linked_at ?? ts,
-  };
-  return before ? links.map((one) => (sameItem(one, item) ? link : one)) : [...links, link];
 }
 
 /** The issue the session was started from, as its first link. */

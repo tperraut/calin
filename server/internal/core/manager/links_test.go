@@ -25,12 +25,12 @@ func issueSession(t *testing.T) (*fixture, proto.Repo, string) {
 	return f, api, id
 }
 
-func (f *fixture) recordPull(id string, number uint32, state proto.PullRequestState) proto.PullRequest {
+// linkOpened links the session to a pull request one of its agents opened.
+func (f *fixture) linkOpened(id string, number uint32) {
 	f.t.Helper()
 	repo := f.get(id).Repos[0]
-	p := proto.PullRequest{SessionRepoID: repo.ID, Number: number, Title: "Fix it", URL: fmt.Sprintf("https://example.invalid/%s/pull/%d", repo.Name, number), State: state, Checks: proto.CheckStateNone, Review: proto.ReviewStateNone, UpdatedAt: nowMS()}
-	check(f.t, f.m.tell(f.ctx, id, func(d *driver) error { return d.record(&proto.EventPullRequestOpened{PullRequest: p}) }))
-	return p
+	link := proto.WorkLink{SessionID: id, RepoID: repo.RepoID, Kind: proto.WorkKindPullRequest, Number: number, Title: "Fix it", URL: fmt.Sprintf("https://example.invalid/%s/pull/%d", repo.Name, number), Origin: proto.LinkOriginOpened, Branch: repo.Branch, LinkedAt: nowMS()}
+	check(f.t, f.m.tell(f.ctx, id, func(d *driver) error { return d.record(&proto.EventWorkLinked{Link: link}) }))
 }
 
 func TestLinksAfterReindex(t *testing.T) {
@@ -42,7 +42,7 @@ func TestLinksAfterReindex(t *testing.T) {
 	equal(t, linked.URL, "https://example.invalid/web/issues/3")
 	_, err = f.m.Link(f.ctx, id, itemRef(api, proto.WorkKindPullRequest, 5))
 	check(t, err)
-	f.recordPull(id, 1, proto.PullRequestStateDraft)
+	f.linkOpened(id, 1)
 	links := f.get(id).Links
 	equal(t, len(links), 4)
 	for i, l := range links {
@@ -52,12 +52,6 @@ func TestLinksAfterReindex(t *testing.T) {
 	}
 	equal(t, links[3].RepoID, api.ID)
 	startsWith(t, *links[3].Branch, "calin/")
-	prs, err := f.m.store.RecordedPullRequests(f.ctx, api.ID)
-	check(t, err)
-	equal(t, len(prs), 1)
-	equal(t, prs[0].SessionID, id)
-	equal(t, prs[0].PullRequest.Number, uint32(1))
-	equal(t, prs[0].Branch, links[3].Branch)
 	for _, filter := range []store.LinkFilter{{RepoID: &web.ID}, {RepoID: &web.ID, Number: &issue.Number, Kind: &issue.Kind}} {
 		got, err := f.m.Links(f.ctx, filter)
 		check(t, err)
@@ -116,14 +110,13 @@ func TestLinkAndUnlink(t *testing.T) {
 
 func TestManualPullLink(t *testing.T) {
 	f, api, id := issueSession(t)
-	f.recordPull(id, 1, proto.PullRequestStateDraft)
+	f.linkOpened(id, 1)
 	five := itemRef(api, proto.WorkKindPullRequest, 5)
 	feed := f.upserts()
 	_, err := f.m.Link(f.ctx, id, five)
 	check(t, err)
 	row := nextUpdate(t, feed).Session
-	equal(t, row.LinkedPullRequests, []proto.WorkRef{five})
-	equal(t, len(row.PullRequests), 1)
+	equal(t, row.LinkedPullRequests, []proto.WorkRef{itemRef(api, proto.WorkKindPullRequest, 1), five})
 	equal(t, len(row.LinkedIssues), 0)
 	listed, err := f.m.List(f.ctx)
 	check(t, err)
@@ -135,7 +128,7 @@ func TestManualPullLink(t *testing.T) {
 	equal(t, pulls[1].Sessions[0].Origin, proto.LinkOriginUser)
 	check(t, f.m.Unlink(f.ctx, id, five))
 	equal(t, len(f.cards(id)), 1)
-	equal(t, len(f.get(id).Session.LinkedPullRequests), 0)
+	equal(t, len(f.get(id).Session.LinkedPullRequests), 1)
 }
 
 func TestAgentReviewLink(t *testing.T) {
@@ -168,7 +161,7 @@ func TestAgentReviewLink(t *testing.T) {
 	five := itemRef(web, proto.WorkKindPullRequest, 5)
 	d := f.get(id)
 	equal(t, d.Session.LinkedPullRequests, []proto.WorkRef{five})
-	equal(t, len(d.Session.PullRequests)+len(d.Repos), 0)
+	equal(t, len(d.Repos), 0)
 	equal(t, d.Links, []proto.WorkLink{link})
 	again, err := f.m.AgentLinkPullRequest(f.ctx, agent, ReviewTarget{Repo: "sample-org/web", Number: 5})
 	check(t, err)
