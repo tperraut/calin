@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is bumped when the tables change. A database with another version is dropped and
 // rebuilt from the logs.
-const schemaVersion = 25
+const schemaVersion = 26
 
 //go:embed schema.sql
 var schema string

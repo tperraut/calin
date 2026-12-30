@@ -32,7 +32,13 @@ import type { WorkRef } from "./WorkRef";
 import type { WorkflowGraph } from "./WorkflowGraph";
 import type { WorkflowStatus } from "./WorkflowStatus";
 
-export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, cache_read?: number, cache_write?: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
+export type EventBody = { "type": "session_status", status: SessionStatus, reason: string | null, 
+/**
+ * On a move to or from `done`: the linked pull requests that count as
+ * merged already (workspace spec, section 10). Absent on any other move and
+ * in older logs.
+ */
+merged?: Array<WorkRef>, } | { "type": "user_message", text: string, attachments?: Array<Attachment>, } | { "type": "agent_spawned", agent: Agent, } | { "type": "agent_status", status: AgentStatus, } | { "type": "agent_session", native_session_id: string, model: string | null, } | { "type": "item_started", item: Item, } | { "type": "item_delta", item_id: string, delta: ItemDelta, } | { "type": "item_completed", item: Item, } | { "type": "plan_updated", entries: Array<PlanEntry>, } | { "type": "usage", cost_usd: number, cache_read?: number, cache_write?: number, tokens_in: number, tokens_out: number, } | { "type": "context_usage", used_tokens: number, max_tokens: number, 
 /**
  * Empty when the runner reports only the two totals.
  */

@@ -43,7 +43,9 @@ type EventDraft struct {
 	AgentID *string
 	// ParentID is the event that caused this one, when it is known.
 	ParentID *string
-	Body     proto.EventBody
+	// TS is the moment it is about, in Unix milliseconds; 0 for now.
+	TS   int64
+	Body proto.EventBody
 }
 
 // Subscription is a session's events from a point on: Backlog holds every event after the

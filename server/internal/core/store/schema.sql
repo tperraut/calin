@@ -197,6 +197,8 @@ CREATE TABLE session_states (
     seq        INTEGER NOT NULL,
     ts         INTEGER NOT NULL,
     status     TEXT NOT NULL,
+    -- The pull requests a move to or from `done` counts as merged, as JSON.
+    merged     TEXT,
     PRIMARY KEY (session_id, seq)
 ) WITHOUT ROWID;
 

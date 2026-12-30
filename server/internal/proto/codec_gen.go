@@ -5539,13 +5539,17 @@ func (v EventSessionRenamed) MarshalJSONTo(enc *jsontext.Encoder) error { return
 
 func (*EventSessionStatus) isEventBody() {}
 
-var fieldsOfEventSessionStatus = []string{"status", "reason"}
+var fieldsOfEventSessionStatus = []string{"status", "reason", "merged"}
 
 func (v *EventSessionStatus) encode(e *encoder) {
 	e.raw(`{"type":"session_status","status":`)
 	v.Status.encode(e)
 	e.raw(`,"reason":`)
 	writeOption(&v.Reason, e, writeString)
+	if v.Merged != nil {
+		e.raw(`,"merged":`)
+		writeOption(&v.Merged, e, func(v *[]WorkRef, e *encoder) { writeList(v, e, (*WorkRef).encode) })
+	}
 	e.raw(`}`)
 }
 
@@ -5559,6 +5563,10 @@ func (v *EventSessionStatus) decodeMembers(d *decoder, seen uint64) {
 		case "reason":
 			if d.markSeen(&seen, 1<<1, "reason") {
 				readOption(&v.Reason, d, readString)
+			}
+		case "merged":
+			if d.markSeen(&seen, 1<<2, "merged") {
+				readOption(&v.Merged, d, func(v *[]WorkRef, d *decoder) { readList(v, d, (*WorkRef).decode) })
 			}
 		default:
 			d.tagOrUnknown(&seen, "type")
