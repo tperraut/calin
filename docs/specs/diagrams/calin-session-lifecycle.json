@@ -13,7 +13,6 @@
     "preparing",
     "running",
     "review",
-    "shipping",
     "done"
   ],
   "states": [
@@ -21,61 +20,62 @@
       "id": "queued",
       "type": "start",
       "label": "Queued",
-      "sublabel": "waiting for a slot",
-      "step": "01"
+      "sublabel": "shown: Working",
+      "step": "01",
+      "detail": "Every task starts here. It leaves when a slot is free; the oldest task goes first. A task also comes back here whenever it should prepare or run and no slot is free. If you take back the message that was waiting for a slot, it returns to the state it had before, unless another message waits."
     },
     {
       "id": "preparing",
       "type": "active",
       "label": "Preparing",
-      "sublabel": "worktree per repo",
-      "step": "02"
+      "sublabel": "shown: Working",
+      "step": "02",
+      "detail": "Calin makes a worktree for each repo chosen at creation and runs its setup command. A setup command that fails is reported but does not fail the task. Skipped when no repo was chosen."
     },
     {
       "id": "running",
       "type": "active",
       "label": "Running",
-      "sublabel": "agents at work",
-      "step": "03"
+      "sublabel": "shown: Working",
+      "step": "03",
+      "detail": "The lead agent has a turn, or a workflow node is at work. Holds a queue slot."
     },
     {
       "id": "review",
       "type": "decision",
       "label": "Review",
-      "sublabel": "you read the diff",
-      "step": "04"
-    },
-    {
-      "id": "shipping",
-      "type": "waiting",
-      "label": "Shipping",
-      "sublabel": "PRs open · CI watched",
-      "step": "05"
+      "sublabel": "shown: To review",
+      "step": "04",
+      "detail": "The agent has nothing left to do for now. The list still shows Working while a subagent or a background command of the task runs. A task rests here until you send a message, stop it, archive it, or its pull requests merge."
     },
     {
       "id": "done",
       "type": "success",
       "label": "Done",
-      "sublabel": "PRs settled",
-      "step": "06"
+      "sublabel": "shown: Done",
+      "detail": "Reached when you archive the task, or on its own once its pull requests are merged and no step is left. A message reopens it.",
+      "step": "05"
     },
     {
       "id": "waiting",
       "type": "waiting",
-      "label": "Waiting on you",
-      "sublabel": "question · approval · gate"
+      "label": "Waiting",
+      "sublabel": "Question, Permission or Error",
+      "detail": "Waits on an answer, a permission, a workflow gate or a usage limit. The list shows Question for a question or a gate, Permission for a permission, Error for a usage limit. Gives its queue slot back."
     },
     {
       "id": "failed",
       "type": "failure",
       "label": "Failed",
-      "sublabel": "crash, setup or budget"
+      "sublabel": "shown: Error",
+      "detail": "Not final: a message or a resume continues the task."
     },
     {
       "id": "cancelled",
       "type": "neutral",
       "label": "Cancelled",
-      "sublabel": "stopped or discarded"
+      "sublabel": "shown: Done",
+      "detail": "You stopped the task; the sessions it dispatched that are still at work are stopped first. Not final: a message or a resume continues it."
     }
   ],
   "transitions": [
@@ -83,109 +83,143 @@
       "id": "queued-preparing",
       "from": "queued",
       "to": "preparing",
-      "label": "start"
+      "label": "slot free"
+    },
+    {
+      "id": "queued-running",
+      "from": "queued",
+      "to": "running",
+      "label": "slot free, no repo",
+      "detail": "Also when all the task's repos are ready already."
     },
     {
       "id": "preparing-running",
       "from": "preparing",
       "to": "running",
-      "label": "ready"
+      "label": "repos ready"
     },
     {
       "id": "running-review",
       "from": "running",
       "to": "review",
-      "label": "finished"
-    },
-    {
-      "id": "review-shipping",
-      "from": "review",
-      "to": "shipping",
-      "label": "open PRs"
-    },
-    {
-      "id": "shipping-done",
-      "from": "shipping",
-      "to": "done",
-      "label": "merged"
-    },
-    {
-      "id": "running-waiting",
-      "from": "running",
-      "to": "waiting",
-      "label": "needs input",
-      "variant": "dashed"
-    },
-    {
-      "id": "waiting-running",
-      "from": "waiting",
-      "to": "running",
-      "label": "answered"
+      "label": "turn ends",
+      "detail": "Only when no question is open, no message waits and no workflow is running. A finished or interrupted turn both end here, and so does a workflow run, even a failed one."
     },
     {
       "id": "review-running",
       "from": "review",
       "to": "running",
-      "label": "send notes back"
+      "label": "message or report",
+      "detail": "Your message, a report or note from another session, or the last blocking to-do you check. Goes to Queued instead when no slot is free."
     },
     {
-      "id": "shipping-running",
-      "from": "shipping",
+      "id": "running-waiting",
+      "from": "running",
+      "to": "waiting",
+      "label": "needs you",
+      "variant": "dashed",
+      "detail": "The agent asks a question or a permission, a workflow reaches a gate, or the usage limit is reached and no fallback runner is free."
+    },
+    {
+      "id": "waiting-running",
+      "from": "waiting",
       "to": "running",
-      "label": "CI or review fails"
+      "label": "answered",
+      "detail": "Only once every open question and permission is answered. After a usage limit: Resume, a message, or the automatic timer. Goes to Queued instead when no slot is free."
+    },
+    {
+      "id": "review-waiting",
+      "from": "review",
+      "to": "waiting",
+      "label": "asks later",
+      "variant": "dashed",
+      "detail": "An agent that acts between turns, for example when its background work ends, can still ask a question. A permission asked at that moment is refused instead."
+    },
+    {
+      "id": "waiting-review",
+      "from": "waiting",
+      "to": "review",
+      "label": "run ends",
+      "detail": "A gate or question answer that ends the workflow run, or an interrupted turn with no free slot and no question left open."
+    },
+    {
+      "id": "done-review",
+      "from": "done",
+      "to": "review",
+      "label": "unarchived",
+      "detail": "Unarchiving always brings a task back to Review, whatever it was before it was archived."
     },
     {
       "id": "running-failed",
       "from": "running",
       "to": "failed",
       "label": "error",
-      "variant": "security"
+      "variant": "security",
+      "detail": "Drawn from Running, possible from every open state. An error is a repo that cannot be prepared or an agent that cannot start or dies. A server restart fails tasks that are Queued, Preparing, Running or Waiting, except those that wait on a usage limit."
     },
     {
       "id": "failed-running",
       "from": "failed",
       "to": "running",
-      "label": "continue"
+      "label": "continue",
+      "detail": "Goes through Preparing first when a repo was not ready yet, and through Queued when no slot is free."
     },
     {
       "id": "running-cancelled",
       "from": "running",
       "to": "cancelled",
-      "label": "stop"
+      "label": "stop",
+      "detail": "Drawn from Running, possible from every state except Done, Failed and Cancelled."
     },
     {
-      "id": "review-cancelled",
+      "id": "cancelled-running",
+      "from": "cancelled",
+      "to": "running",
+      "label": "continue",
+      "detail": "Goes through Preparing first when a repo was not ready yet, and through Queued when no slot is free."
+    },
+    {
+      "id": "review-done",
       "from": "review",
-      "to": "cancelled",
-      "label": "discard"
+      "to": "done",
+      "label": "merged or archived",
+      "detail": "Either you archive the task, or all of this is true: its linked pull requests and those of its agents include a merged one that was not merged when the task was last done, none is still open, every step and to-do is done, and nobody of the team works or waits for you."
+    },
+    {
+      "id": "done-running",
+      "from": "done",
+      "to": "running",
+      "label": "message",
+      "detail": "A message, or a note from another agent. An archived task must be unarchived first."
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Main path",
+      "title": "Rules not drawn",
       "items": [
-        "A session holds a queue slot only while it is Preparing or Running.",
-        "Review is always a human step: nothing opens a PR or merges on its own.",
-        "Shipping tracks one PR per changed repo and ends when all of them settle."
+        "No free slot: any move into Preparing or Running goes to Queued first.",
+        "Failed is possible from Queued, Preparing, Running, Waiting and Review.",
+        "Stop is possible from those same five states.",
+        "Archiving also moves a Failed or Cancelled task to Done."
       ]
     },
     {
       "dot": "amber",
-      "title": "Waiting",
+      "title": "What the task list shows",
       "items": [
-        "A question, a permission request or a workflow gate parks the session.",
-        "A parked session sends a push notification, keeps its worktrees and frees its queue slot.",
-        "Autonomous mode answers permissions itself, so it only waits on explicit gates."
+        "Agents of the team count: if one asks or works, the task shows it, even in Review.",
+        "Order: Question, Permission, usage limit, then Working. A failed lead is not hidden by Working.",
+        "Pinning moves the row, not the state."
       ]
     },
     {
-      "dot": "rose",
-      "title": "Ways back in",
+      "dot": "emerald",
+      "title": "When a task becomes Done by itself",
       "items": [
-        "Notes from Review, a red CI run and a failed run all return to Running.",
-        "Continue resumes the agent's own conversation in the same worktrees.",
-        "Cancelled keeps the branches, so nothing is lost by stopping."
+        "At least one pull request merged, and none still open.",
+        "Every step is done, with its to-dos checked, and no agent is at work.",
+        "A follow-up on a done task ends in Review, unless it merges a new pull request."
       ]
     }
   ]

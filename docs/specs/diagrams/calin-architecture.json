@@ -362,7 +362,7 @@
       "id": "ws-github",
       "from": "ws",
       "to": "github",
-      "label": "draft PRs"
+      "label": "PRs + checks"
     },
     {
       "id": "ws-trees",
