@@ -99,7 +99,7 @@ the update, with the reason and the commands to run instead of the button.
 
 ## 6. In the app
 
-An icon with a red dot in the status bar, after Google Cloud's, only while an update is available;
+An icon with a green dot in the status bar, after Google Cloud's, only while an update is available;
 on a phone, a filled icon in the top bar. Its dialog names both versions, draws the notes as the app draws a GitHub
 description (plain tags only: no script, no image from elsewhere) and scrolls them alone when they
 are long, warns about running tasks and asks to confirm. From then on a full-screen loader takes

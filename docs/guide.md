@@ -103,8 +103,8 @@ and never updates. Nor does a dry run.
 
 The same page says when the last check ran and why it failed, and **Check now** looks at once.
 
-When there is a new version, an icon with a red dot shows in the status bar, after **Google Cloud**;
-on a phone it is in the top bar of the main pages. It opens a dialog with the release notes.
+When there is a new version, an icon with a green dot shows in the status bar, after **Google
+Cloud**; on a phone it is in the top bar of the main pages. It opens a dialog with the release notes.
 Nothing installs by itself: you press **Update** there to confirm. Calin then
 
 1. downloads the new binary beside the one that runs, compares its size and SHA-256 with the
