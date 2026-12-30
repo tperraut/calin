@@ -370,6 +370,17 @@ test_draft_of_someone_else() {
   equal 'no tag' v0.1.0 "$(git -C origin tag)"
 }
 
+test_tag_of_another_run() {
+  local theirs
+  ready_to_publish their-tag
+  GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' commit 'chore(release): v0.1.1'
+  theirs="$(git -C work rev-parse HEAD)"
+  git -C work push -q origin "$theirs:refs/tags/v0.1.1"
+  git -C work reset -q --hard HEAD^
+  GH_DOWN='release create' publish_fails 0.1.1 'undoing v0.1.1'
+  equal 'their tag stays' "$theirs" "$(git -C origin rev-parse refs/tags/v0.1.1)"
+}
+
 test_killed() {
   local moment
   for moment in draft push; do

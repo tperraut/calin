@@ -47,16 +47,17 @@ is not at the commit that was built or when the tag exists.
 
 `main` moved since the run started: publish nothing; the run of the newer push releases both.
 
-Until it is public, the draft's notes start with an HTML comment that names the run and says the
-release is unfinished. Undoing works from that mark, by release id, since drafts can share a tag:
+Until it is public, the draft's notes start with an HTML comment that names the run and its
+changelog commit, and says the release is unfinished. Undoing works from that mark, by release id,
+since drafts can share a tag:
 
 - A failure in step 3 undoes what its own run made. Recover, and Publish before it starts, undo
   every marked draft; the lock means that no live run owns one.
 - Undone in this order: `main` goes back to before the changelog commit, by a push with a lease on
   that very commit, so that nobody's later work is lost; the tag; the draft. The draft goes last
   because it is what shows that something is left, should the undoing itself be killed.
-- `main` and the tag move only when the tag is on the bot's own `chore(release): <tag>` commit and
-  no public release has that tag. A public release and a draft without the mark are never touched.
+- `main` and the tag move only when the tag is on the very commit the mark names and no public
+  release has that tag. A public release and a draft without the mark are never touched.
 - When Recover is lost too, the next Publish undoes the leftover. If that changes the next version,
   it stops, and running the whole workflow again releases.
 
