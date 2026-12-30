@@ -1,6 +1,8 @@
 package store
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"calin/internal/proto"
@@ -86,4 +88,26 @@ func TestATaskTakesAsLongAsItsWorkNotUntilItIsDone(t *testing.T) {
 	m := currentUsage(open(t, s.home.Root()),
 		&UsageQuery{From: start, To: start + 100, By: proto.UsageBySession, Zone: testZone})
 	same(t, m.MedianDurationMS, new(6.0))
+}
+
+func TestALogWithAStatusThisBuildNoLongerKnowsIsReadAndWrittenOn(t *testing.T) {
+	s := open(t, t.TempDir())
+	id := create(s, "shipped").ID
+	add(s, id, "", status(proto.SessionStatusReview))
+	add(s, id, "", status(proto.SessionStatusQueued))
+	queued := add(s, id, "", &proto.EventInputQueued{InputID: "i1", Until: proto.InputWaitSlot})
+	add(s, id, "", status(proto.SessionStatusReview))
+	check(t, s.Close())
+	path := s.home.LogPath(id)
+	log := string(must(os.ReadFile(path)))
+	log = strings.Replace(log, `"status":"queued"`, `"status":"shipping"`, 1)
+	log = strings.Replace(log, `"until":"slot"`, `"until":"shipping"`, 1)
+	check(t, os.WriteFile(path, []byte(log), 0o666))
+	check(t, os.Remove(s.home.DBPath()))
+
+	s = open(t, s.home.Root())
+	same(t, []any{detailOf(s, id).Session.Status, detailOf(s, id).Session.HeadSeq}, []any{proto.SessionStatusReview, 4})
+	events := backlog(t, s, id, 0)
+	same(t, []any{events[1].Body, events[2].Body, events[2].ID}, []any{&proto.EventIgnored{}, &proto.EventIgnored{}, queued.ID})
+	same(t, add(s, id, "", status(proto.SessionStatusRunning)).Seq, 5)
 }

@@ -83,6 +83,36 @@ func TestAnEventOfATypeThisBuildDoesNotKnowParsesAsIgnored(t *testing.T) {
 	}
 }
 
+func TestAStoredEventWithAValueThisBuildDoesNotKnowReadsAsIgnored(t *testing.T) {
+	stored := func(body string) string {
+		return `{"id":"e4","session_id":"s1","seq":4,"ts":7,"agent_id":null,"parent_id":"e3","body":` + body + `}`
+	}
+	for _, body := range []string{
+		`{"type":"session_status","status":"shipping","reason":null}`,
+		`{"type":"input_queued","input_id":"i1","until":"shipping"}`,
+		`{"type":"item_started","item":{"id":"t1","status":"running","content":{"kind":"hologram","text":""}}}`,
+	} {
+		event, err := UnmarshalStored([]byte(stored(body)))
+		if err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		expectEqual(t, event, Event{ID: "e4", SessionID: "s1", Seq: 4, TS: 7, ParentID: new("e3"), Body: &EventIgnored{}})
+		if _, err := Unmarshal[Event]([]byte(stored(body))); err == nil {
+			t.Errorf("%s: anything but a stored log takes it too", body)
+		}
+	}
+	for _, broken := range []string{
+		stored(`{"type":"session_status","reason":null}`),
+		stored(`{"type":"session_status","status":7,"reason":null}`),
+		stored(`{"type":"session_status","status":"shipping","reason":null}`) + "}",
+		stored(`{"type":"session_status","status":"shipping","reason":`),
+	} {
+		if _, err := UnmarshalStored([]byte(broken)); err == nil {
+			t.Errorf("%s: read", broken)
+		}
+	}
+}
+
 func TestAToolOutputMeasureLeavesOutWhatItDoesNotKnow(t *testing.T) {
 	plain := &EventToolOutputMeasured{ItemID: "toolu_1", Tool: "Read", ModelBytes: 12, ReadsBack: new("toolu_0")}
 	expectEqual(t, encoded(t, plain),

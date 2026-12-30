@@ -22,6 +22,8 @@ type DecodeError struct {
 	Line, Column int
 	// Union is the offset of the tagged union the error is in, 0 for none or the whole input.
 	Union int
+	// unknownValue is true for a value outside a closed set.
+	unknownValue bool
 }
 
 func (e *DecodeError) Error() string {
@@ -319,7 +321,9 @@ func expectedOneOf(names []string) string {
 }
 
 func (d *decoder) unknownVariant(name []byte, variants []string) {
+	first := d.err == nil
 	d.refuse("unknown variant `" + string(name) + "`, " + expectedOneOf(variants))
+	d.err.unknownValue = d.err.unknownValue || first
 }
 
 func (d *decoder) openUnion(expected, tag string) (name []byte, seen uint64, ok bool) {

@@ -473,7 +473,8 @@ type EventError struct {
 // An event of a type this build does not know, such as `budget_set` of
 // the session budgets removed on 2026-11-30 (integrations spec, section
 // 1): a log is never rewritten, so old types still parse, and every
-// reader skips this one.
+// reader skips this one. In a stored log, an event with a value this build
+// no longer knows is one too.
 //
 //wire:variant EventBody ignored other
 type EventIgnored struct{}
