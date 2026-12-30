@@ -90,7 +90,7 @@ func TestSampleIssues(t *testing.T) {
 	refused(t, err, core.Missing, "unknown repo nope")
 	prs, err := f.m.openPullRequests(f.ctx, api.ID)
 	check(t, err)
-	equal(t, len(prs), 2)
+	equal(t, len(prs), 3)
 	item, err := f.m.pullRequestItem(f.ctx, api.ID, 6)
 	check(t, err)
 	equal(t, *item, prs[1])

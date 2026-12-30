@@ -2079,7 +2079,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   // The pull request preview marks a draft ready and merges it, through the same confirmed routes.
   const previewId = await startTask("Review from the preview", [alpha]);
   await settled(previewId, "review");
-  const previewPull = await linkPull(previewId, 6);
+  const previewPull = await linkPull(previewId, 8);
   const previewState = async () => (await api("GET", `/repos/${alpha.id}/pull-requests/${previewPull?.number}`)).body?.pull_request;
   const drafted = await previewState();
   await page.goto(`${base}/github/pulls?preview=${encodeURIComponent(`${drafted?.repository}/${previewPull?.number}`)}`);

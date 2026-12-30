@@ -68,8 +68,8 @@ func TestReviewLinks(t *testing.T) {
 func TestWorkLists(t *testing.T) {
 	m := manage(t, managedOptions{})
 	repo := m.repo("api").ID
-	equal(t, len(getOne[proto.WorkPullRequests](m, "/work/pull-requests?state=all").Items), 3)
-	equal(t, len(getOne[proto.WorkPullRequests](m, "/work/pull-requests?repo="+repo).Items), 2)
+	equal(t, len(getOne[proto.WorkPullRequests](m, "/work/pull-requests?state=all").Items), 4)
+	equal(t, len(getOne[proto.WorkPullRequests](m, "/work/pull-requests?repo="+repo).Items), 3)
 	equal(t, len(getOne[proto.WorkIssues](m, "/work/issues?state=closed").Items), 2)
 	all := getOne[proto.WorkIssues](m, "/work/issues")
 	mine := getOne[proto.WorkIssues](m, "/work/issues?assignee=me")

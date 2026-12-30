@@ -198,8 +198,8 @@ repo filter ("All repos" first) and three tabs.
   supplies a sample SVG offline.
 - Detail pages: `/work/<repo id>/pull/<number>` and `/work/<repo id>/issue/<number>`. The pull
   request popover of a session's repo strip and the link chips lead there.
-- Dry run: the sample issues, three sample pull requests (open with a failing check, draft with
-  a check in progress that closes issue #3, merged and approved), one run per sample and one on
+- Dry run: the sample issues, four sample pull requests (open with a failing check, draft with
+  a check in progress that closes issue #3, merged and approved, draft with its checks passed), one run per sample and one on
   `main`.
 
 ## 3. Actions
