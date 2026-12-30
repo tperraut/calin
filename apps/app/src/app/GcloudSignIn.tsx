@@ -1,5 +1,6 @@
 import { createSignal, Show, useContext } from "solid-js";
 import { Button } from "../ui/Button";
+import { IconBadge } from "../ui/IconBadge";
 import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
 import type { Placement } from "../ui/place";
@@ -90,11 +91,7 @@ export function GcloudButton(props: { placement: Placement }) {
           onClick={press}
         >
           <Show when={!signedIn()}>
-            <span
-              aria-hidden="true"
-              data-part="gcloud-warning"
-              class="absolute right-0.5 top-0.5 size-2 rounded-full bg-question"
-            />
+            <IconBadge tone="question" part="gcloud-warning" />
           </Show>
         </IconButton>
       </span>
