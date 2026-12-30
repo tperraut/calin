@@ -37,7 +37,8 @@ type Config struct {
 	// CommitTimeout is how long a commit Calin makes (at a workflow's `commit` node) may take before
 	// git and its hooks are killed.
 	CommitTimeout time.Duration
-	// PushTimeout is how long a push may take before git and what it started are killed.
+	// PushTimeout is how long fetching a branch of `origin`, or deleting one there, may take before git
+	// and what it started are killed.
 	PushTimeout time.Duration
 	// ClaudeDir is Claude Code's configuration folder, where its agents, skills and commands are
 	// read from (`GET /catalog`). Empty reads none: tests never look at the real one.

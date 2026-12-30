@@ -8,30 +8,6 @@ import (
 	"calin/internal/text"
 )
 
-// PushBranch pushes branch to the branch of the same name on remote and makes that its upstream.
-// Never forced: a remote branch with commits the local one lacks rejects the push, which is a
-// [CommandError] with git's message. Nothing is ever asked on a terminal, the push gets no
-// input, and it is killed with whatever it started (a hook, ssh) once it has run for limit: a
-// [CommandError] that says it timed out.
-//
-// Refused before anything runs, with a [ConflictError], when branch is the repo's default branch
-// ([DefaultBranch]): a session delivers through a pull request, never by pushing to the branch it
-// would be merged into. A [NotFoundError] when there is no such remote or no such branch.
-func PushBranch(ctx context.Context, worktree, remote, branch string, limit time.Duration) error {
-	op, err := begin(ctx)
-	if err != nil {
-		return err
-	}
-	dir, ref, err := sessionBranch(op, worktree, remote, branch, "is never pushed to")
-	if err != nil {
-		return err
-	}
-	if _, err := requireCommit(op, dir, ref); err != nil {
-		return err
-	}
-	return overNetwork(op, limit, dir, "push", "--set-upstream", remote, ref+":"+ref)
-}
-
 // FetchBranch makes the local branch what remote has under that name, when there is no local
 // branch of that name yet: a session started from a pull request works on the pull request's own
 // branch. Never forced, and an existing local branch is left as it is. Killed after limit. A
@@ -41,7 +17,7 @@ func FetchBranch(ctx context.Context, clone, remote, branch string, limit time.D
 	if err != nil {
 		return err
 	}
-	dir, ref, err := sessionBranch(op, clone, remote, branch, "")
+	dir, ref, err := sessionBranch(op, clone, remote, branch)
 	if err != nil {
 		return err
 	}
@@ -51,7 +27,7 @@ func FetchBranch(ctx context.Context, clone, remote, branch string, limit time.D
 	return overNetwork(op, limit, dir, "fetch", "--no-tags", remote, ref+":"+ref)
 }
 
-func sessionBranch(ctx context.Context, dir, remote, branch, never string) (string, string, error) {
+func sessionBranch(ctx context.Context, dir, remote, branch string) (string, string, error) {
 	dir, err := workDir(dir)
 	if err != nil {
 		return "", "", err
@@ -72,10 +48,7 @@ func sessionBranch(ctx context.Context, dir, remote, branch, never string) (stri
 		return "", "", err
 	}
 	if defaultBranch == branch {
-		if never == "" {
-			return "", "", conflict("%s is the default branch of this repository: a session never works on it", branch)
-		}
-		return "", "", conflict("%s is the default branch of this repository and %s", branch, never)
+		return "", "", conflict("%s is the default branch of this repository: a session never works on it", branch)
 	}
 	return dir, ref, nil
 }
@@ -138,26 +111,6 @@ func CommitsAhead(ctx context.Context, dir, base, branch string) (uint32, error)
 		return 0, err
 	}
 	return countCommits(ctx, dir, base+".."+tip)
-}
-
-// HasUnpushedCommits is true when branch has commits that the branch of the same name on remote
-// did not have when it was last pushed to or fetched; also when that branch is not known to exist
-// there at all.
-func HasUnpushedCommits(ctx context.Context, dir, remote, branch string) (bool, error) {
-	dir, err := workDir(dir)
-	if err != nil {
-		return false, err
-	}
-	tip, err := requireBranch(ctx, dir, branch)
-	if err != nil {
-		return false, err
-	}
-	pushed, err := resolveCommit(ctx, dir, trackingRef(remote, branch))
-	if err != nil || pushed == "" {
-		return err == nil, err
-	}
-	ahead, err := countCommits(ctx, dir, pushed+".."+tip)
-	return ahead > 0, err
 }
 
 func requireBranch(ctx context.Context, dir, branch string) (string, error) {

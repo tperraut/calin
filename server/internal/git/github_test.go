@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,25 +107,9 @@ func without(base object, field string) object {
 	return base
 }
 
-func aPullRequest(overrides object) object {
-	return with(object{
-		"number":            12,
-		"url":               "https://github.com/acme/api/pull/12",
-		"title":             "Add the thing",
-		"state":             "OPEN",
-		"isDraft":           true,
-		"statusCheckRollup": []any{},
-		"reviewDecision":    "",
-		"body":              "What it does.",
-		"headRefName":       "calin/add-the-thing-abc123",
-		"isCrossRepository": false,
-		"somethingNew":      object{"ignored": true},
-	}, overrides)
-}
-
-func infoOf(t *testing.T, raw object) PullRequestInfo {
+func listed(t *testing.T, raw object) proto.WorkPullRequest {
 	t.Helper()
-	return must(decodeAnswer[rawPullRequest](toJSON(t, raw)))(t).info()
+	return must(must(decodeAnswer[rawWorkPullRequest](toJSON(t, raw)))(t).work("pr list"))(t)
 }
 
 func TestAttachmentRejectsAnOversizedDownloadWithoutTruncatingIt(t *testing.T) {
@@ -199,140 +182,60 @@ func TestOldGhWithoutTheActiveFlagIsAskedAgainWithoutIt(t *testing.T) {
 	equal(t, NewGitHub(bin).Status(t.Context()), "")
 }
 
-func TestTheOpenPullRequestOfABranchIsFoundAmongWhatGhLists(t *testing.T) {
-	t.Parallel()
-	f := newFakeGitHub(t)
-	const branch = "calin/add-the-thing-abc123"
-	f.answer("pr-list", []any{
-		aPullRequest(object{"number": 7, "isCrossRepository": true}),
-		aPullRequest(object{"number": 8, "headRefName": branch + "-2"}),
-		aPullRequest(object{"reviewDecision": "APPROVED", "isDraft": false}),
-	})
-	equal(t, must(f.FindOpenPullRequest(t.Context(), f.work, branch))(t), &PullRequestInfo{
-		Number: 12,
-		URL:    "https://github.com/acme/api/pull/12",
-		Title:  "Add the thing",
-		State:  proto.PullRequestStateOpen,
-		Checks: proto.CheckStateNone,
-		Review: proto.ReviewStateApproved,
-		Body:   "What it does.",
-	})
-	equal(t, f.args("pr-list"), []string{
-		"pr", "list", "--head=calin/add-the-thing-abc123", "--state=open", "--limit=20", "--json=" + pullRequestFields,
-	})
-	equal(t, f.read("env-pr-list"), "1|1|"+f.work+"\n")
-
-	f.set("out-pr-list", "[]")
-	equal(t, must(f.FindOpenPullRequest(t.Context(), f.work, branch))(t), nil)
-}
-
-func TestPullRequestIsCreatedWithItsBodyOnStdinAndThenLookedUp(t *testing.T) {
-	t.Parallel()
-	f := newFakeGitHub(t)
-	const url = "https://github.com/acme/api/pull/12"
-	f.set("out-pr-create", "Creating pull request...\n"+url+"\n")
-	f.answer("pr-view", aPullRequest(nil))
-	const body = "First line.\n\n- \"quoted\" and `code`\n"
-	wanted := NewPullRequest{Base: "main", Head: "calin/x", Title: "--fix: the thing", Body: body, Draft: true}
-	created := must(f.CreatePullRequest(t.Context(), f.work, wanted))(t)
-	equal(t, created.Number, 12)
-	equal(t, created.State, proto.PullRequestStateDraft)
-	equal(t, f.args("pr-create"), []string{
-		"pr", "create", "--base=main", "--head=calin/x", "--title=--fix: the thing", "--body-file=-", "--draft",
-	})
-	equal(t, f.read("stdin-pr-create"), body)
-	equal(t, f.args("pr-view"), []string{"pr", "view", url, "--json=" + pullRequestFields})
-	equal(t, f.log(), []string{"pr-create", "pr-view"})
-
-	f.forget("pr-create")
-	wanted.Draft = false
-	must(f.CreatePullRequest(t.Context(), f.work, wanted))(t)
-	isTrue(t, !slices.Contains(f.args("pr-create"), "--draft"))
-
-	f.set("out-pr-create", "done\n")
-	err := fails[*CommandError](t, second(f.CreatePullRequest(t.Context(), f.work, wanted)))
-	equal(t, *err, CommandError{"gh pr create", `expected the pull request's URL, got "done\n"`})
-}
-
-func TestDescriptionIsReplacedAndAPullRequestViewedByNumber(t *testing.T) {
-	t.Parallel()
-	f := newFakeGitHub(t)
-	check(t, f.EditBody(t.Context(), f.work, 12, "new\nbody"))
-	equal(t, f.args("pr-edit"), []string{"pr", "edit", "12", "--body-file=-"})
-	equal(t, f.read("stdin-pr-edit"), "new\nbody")
-
-	f.answer("pr-view", aPullRequest(object{"state": "MERGED", "isDraft": false, "body": nil}))
-	viewed := must(f.View(t.Context(), f.work, 12))(t)
-	equal(t, viewed.State, proto.PullRequestStateMerged)
-	equal(t, viewed.Body, "")
-	equal(t, f.args("pr-view"), []string{"pr", "view", "12", "--json=" + pullRequestFields})
-}
-
 func TestFailingGhIsAnErrorWithWhatItSaid(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	f := newFakeGitHub(t)
-	f.failWith("pr-view", "GraphQL: Could not resolve to a PullRequest\n")
-	equal(t, *fails[*CommandError](t, second(f.View(ctx, f.work, 99))),
-		CommandError{f.bin + "/gh pr view", "GraphQL: Could not resolve to a PullRequest"})
+	f := newFakeClone(t)
+	f.failWith("pr-view", "HTTP 502: Bad Gateway\n")
+	equal(t, *fails[*CommandError](t, second(f.PullRequestDetail(ctx, f.work, 99))),
+		CommandError{f.bin + "/gh pr view", "HTTP 502: Bad Gateway"})
+	f.set("code-pr-list", "4")
+	equal(t, fails[*CommandError](t, second(f.ListPullRequests(ctx, f.work, OpenPullRequests, 30))).Stderr, "exit status: 4")
 
-	f.set("code-pr-edit", "4")
-	equal(t, fails[*CommandError](t, f.EditBody(ctx, f.work, 1, "b")).Stderr, "exit status: 4")
-	f.set("code-pr-list", "1")
-	fails[*CommandError](t, second(f.FindOpenPullRequest(ctx, f.work, "b")))
-	f.failWith("pr-create", "pull request create failed: No commits between main and x")
-	views := func() int {
-		return len(slices.DeleteFunc(f.log(), func(key string) bool { return key != "pr-view" }))
-	}
-	before := views()
-	err := second(f.CreatePullRequest(ctx, f.work, NewPullRequest{Base: "main", Head: "x", Title: "t", Body: "b"}))
-	contains(t, fails[*CommandError](t, err).Error(), "No commits between")
-	equal(t, views(), before)
-
-	fails[*IOError](t, second(NewGitHub(f.sandbox.path("nope/gh")).View(ctx, f.work, 1)))
-	fails[*NotFoundError](t, second(f.View(ctx, f.work+"/gone", 1)))
+	fails[*IOError](t, second(NewGitHub(f.sandbox.path("nope/gh")).PullRequestDetail(ctx, f.work, 1)))
+	fails[*NotFoundError](t, second(f.PullRequestDetail(ctx, f.work+"/gone", 1)))
 }
 
 func TestOutputThatIsNotTheJSONAskedForIsAnError(t *testing.T) {
 	t.Parallel()
-	f := newFakeGitHub(t)
-	outputs := []string{"", "not json", `{"number": 12`, "[]", "null", toJSON(t, aPullRequest(nil)) + "x"}
+	f := newFakeClone(t)
+	outputs := []string{"", "not json", `{"number": 12`, "[]", "null", toJSON(t, rawPull(nil)) + "x"}
 	for _, wrong := range []object{
-		without(aPullRequest(nil), "state"),
-		without(aPullRequest(nil), "isDraft"),
-		aPullRequest(object{"title": nil}),
-		aPullRequest(object{"state": "LOCKED"}),
-		aPullRequest(object{"number": "12"}),
-		aPullRequest(object{"number": -1}),
-		aPullRequest(object{"isDraft": "no"}),
-		aPullRequest(object{"statusCheckRollup": object{"state": "SUCCESS"}}),
-		aPullRequest(object{"statusCheckRollup": []any{nil}}),
+		without(rawPull(nil), "state"),
+		without(rawPull(nil), "isDraft"),
+		rawPull(object{"title": nil}),
+		rawPull(object{"state": "LOCKED"}),
+		rawPull(object{"number": "12"}),
+		rawPull(object{"number": -1}),
+		rawPull(object{"isDraft": "no"}),
+		rawPull(object{"statusCheckRollup": object{"state": "SUCCESS"}}),
+		rawPull(object{"statusCheckRollup": []any{nil}}),
 	} {
 		outputs = append(outputs, toJSON(t, wrong))
 	}
 	for _, output := range outputs {
 		f.set("out-pr-view", output)
-		err := fails[*CommandError](t, second(f.View(t.Context(), f.work, 12)), output)
+		err := fails[*CommandError](t, second(f.PullRequestDetail(t.Context(), f.work, 12)), output)
 		isTrue(t, strings.HasPrefix(err.Error(), "`gh pr view` failed: its output is not what was asked for: "), err)
 	}
-	f.answer("pr-list", aPullRequest(nil))
-	fails[*CommandError](t, second(f.FindOpenPullRequest(t.Context(), f.work, "b")))
+	f.answer("pr-list", rawPull(nil))
+	fails[*CommandError](t, second(f.ListPullRequests(t.Context(), f.work, OpenPullRequests, 30)))
 }
 
 func TestGhThatHangsIsKilledAtTheLimit(t *testing.T) {
 	t.Parallel()
-	f := newFakeGitHub(t)
+	f := newFakeClone(t)
 	f.set("sleep-pr-view", "30")
 	started := time.Now()
-	err := second(f.WithTimeout(200*time.Millisecond).View(t.Context(), f.work, 12))
+	err := second(f.WithTimeout(200*time.Millisecond).PullRequestDetail(t.Context(), f.work, 12))
 	equal(t, *fails[*CommandError](t, err), CommandError{f.bin + "/gh pr view", "no answer within 0 seconds"})
 	isTrue(t, time.Since(started) < 10*time.Second)
 }
 
 func TestGhIsNotRunForACancelledCaller(t *testing.T) {
 	t.Parallel()
-	f := newFakeGitHub(t)
-	fails[*IOError](t, second(f.View(cancelled(t), f.work, 12)))
+	f := newFakeClone(t)
+	fails[*IOError](t, second(f.PullRequestDetail(cancelled(t), f.work, 12)))
 	equal(t, len(f.log()), 0)
 }
 
@@ -349,7 +252,7 @@ func TestStateComesFromTheStateAndTheDraftFlag(t *testing.T) {
 		{"CLOSED", false, proto.PullRequestStateClosed},
 		{"CLOSED", true, proto.PullRequestStateClosed},
 	} {
-		equal(t, infoOf(t, aPullRequest(object{"state": c.state, "isDraft": c.draft})).State, c.want, c)
+		equal(t, listed(t, rawPull(object{"state": c.state, "isDraft": c.draft})).State, c.want, c)
 	}
 }
 
@@ -361,9 +264,9 @@ func TestReviewComesFromTheReviewDecision(t *testing.T) {
 		"":                  proto.ReviewStateNone,
 		nil:                 proto.ReviewStateNone,
 	} {
-		equal(t, infoOf(t, aPullRequest(object{"reviewDecision": decision})).Review, want, decision)
+		equal(t, listed(t, rawPull(object{"reviewDecision": decision})).Review, want, decision)
 	}
-	equal(t, infoOf(t, without(aPullRequest(nil), "reviewDecision")).Review, proto.ReviewStateNone)
+	equal(t, listed(t, without(rawPull(nil), "reviewDecision")).Review, proto.ReviewStateNone)
 }
 
 func TestChecksComeFromTheStatusCheckRollup(t *testing.T) {
@@ -375,13 +278,13 @@ func TestChecksComeFromTheStatusCheckRollup(t *testing.T) {
 	}
 	expect := func(want proto.CheckState, rollup ...any) {
 		t.Helper()
-		equal(t, infoOf(t, aPullRequest(object{"statusCheckRollup": rollup})).Checks, want, rollup)
+		equal(t, listed(t, rawPull(object{"statusCheckRollup": rollup})).Checks, want, rollup)
 	}
 	passed := run("COMPLETED", "SUCCESS")
 
 	expect(proto.CheckStateNone, []any{}...)
-	equal(t, infoOf(t, aPullRequest(object{"statusCheckRollup": nil})).Checks, proto.CheckStateNone)
-	equal(t, infoOf(t, without(aPullRequest(nil), "statusCheckRollup")).Checks, proto.CheckStateNone)
+	equal(t, listed(t, rawPull(object{"statusCheckRollup": nil})).Checks, proto.CheckStateNone)
+	equal(t, listed(t, without(rawPull(nil), "statusCheckRollup")).Checks, proto.CheckStateNone)
 
 	for _, conclusion := range []string{"SUCCESS", "NEUTRAL", "SKIPPED"} {
 		expect(proto.CheckStatePassing, run("COMPLETED", conclusion), passed)
