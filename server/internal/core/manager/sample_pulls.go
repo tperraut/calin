@@ -17,6 +17,9 @@ func (s samplePull) summary(repo proto.Repo) proto.WorkPullRequest {
 	at := sampleTime + int64(s.number)*dayMS
 	p := proto.WorkPullRequest{RepoID: repo.ID, Number: s.number, Title: s.title, State: s.state, Author: new(sampleAuthor),
 		CreatedAt: new(at - dayMS), UpdatedAt: at, Assignees: &[]string{sampleAuthor}, Labels: &[]string{label}, URL: fmt.Sprintf("%s%s/pull/%d", sampleRoot, repo.Name, s.number), Branch: &s.branch, Base: new("main"), HeadSHA: new(sampleHead(s.number)), Checks: s.checks, Review: s.review, Repository: new(sampleRepository(repo)), Additions: &s.file.Additions, Deletions: &s.file.Deletions}
+	if s.state == proto.PullRequestStateMerged {
+		p.MergedAt = &at
+	}
 	if issues := git.IssueReferences(*p.Repository, s.number, nil, s.title, s.body); len(issues) > 0 {
 		p.Issues = &issues
 	}

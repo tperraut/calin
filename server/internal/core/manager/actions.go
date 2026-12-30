@@ -166,7 +166,7 @@ func (m *Manager) Merge(ctx context.Context, id string, n uint32, request proto.
 				head = state.LocalTip
 			}
 		}
-		m.overlay.change(proto.WorkRef{RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: n}, func(c *sampleChange) { c.state, c.head, c.updatedAt = proto.PullRequestStateMerged, head, nowMS() })
+		m.overlay.change(proto.WorkRef{RepoID: repo.ID, Kind: proto.WorkKindPullRequest, Number: n}, func(c *sampleChange) { c.state, c.head, c.mergedAt = proto.PullRequestStateMerged, head, new(nowMS()) })
 		m.store.WorkChanged(repo.ID)
 	} else if err := m.onGitHub(ctx, repo, func(ctx context.Context, dir string) error { return m.github.Merge(ctx, dir, n, request.Method, sha) }); err != nil {
 		return err

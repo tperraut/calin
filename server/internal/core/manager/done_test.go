@@ -27,12 +27,14 @@ type deliverer struct {
 	repo proto.Repo
 	id   string
 	lead *puppetAgent
+	// merged is when each pull request was: a later read tells the same.
+	merged map[uint32]*int64
 }
 
 func newDeliverer(t *testing.T) *deliverer {
 	t.Helper()
 	f := newFixture(t)
-	d := &deliverer{fixture: f, repo: f.register(t.TempDir(), "api")}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f, repo: f.register(t.TempDir(), "api")}
 	d.id, d.lead = f.puppet("Fix the parser")
 	d.lead.emit(t, agents.NativeSession{ID: "talk"}, agents.TurnEnded{})
 	f.until(d.id, 0, proto.SessionStatusReview)
@@ -52,6 +54,13 @@ func (d *deliverer) github(number uint32, state proto.PullRequestState) {
 	d.t.Helper()
 	pull := listedPull(number, state)
 	pull.UpdatedAt = nowMS()
+	if state == pullMerged {
+		pull.MergedAt = &pull.UpdatedAt
+		if merged := d.merged[number]; merged != nil {
+			pull.MergedAt = merged
+		}
+		d.merged[number] = pull.MergedAt
+	}
 	_, err := d.m.receivePulls(d.ctx, d.repo.ID, []proto.WorkPullRequest{pull}, nil)
 	check(d.t, err)
 }
@@ -258,7 +267,7 @@ func TestATaskIsNotDoneWhileItsBackgroundWorkRuns(t *testing.T) {
 
 func TestTheSessionsBelowATaskCountAndHoldItBack(t *testing.T) {
 	f := newTree(t)
-	d := &deliverer{fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
 	child := f.dispatch("Fix the parser")
 	d.link(child.id, 1, proto.LinkOriginOpened)
 	f.root.endLastTurn()
@@ -275,7 +284,7 @@ func TestTheSessionsBelowATaskCountAndHoldItBack(t *testing.T) {
 
 func TestAReportOnItsWayUpTheTeamHoldsTheTaskBack(t *testing.T) {
 	f := newTree(t)
-	d := &deliverer{fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
 	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
 	coder := f.dispatchIn(planner.ref, "Code", "coder")
 	d.link(coder.id, 1, proto.LinkOriginOpened)
@@ -357,20 +366,7 @@ func TestArchivingMakesASessionDoneFromEveryStatusItIsArchivedIn(t *testing.T) {
 	equal(t, orEmpty(d.lead.params.Resume), "talk")
 }
 
-func TestArchivingKeepsTheBackgroundWorkOfASession(t *testing.T) {
-	d := newDeliverer(t)
-	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"})
-	check(t, d.m.SetArchived(d.ctx, d.id, true))
-	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
-	d.lead.wantNoInput(t)
-	d.saysAtRest(d.id, d.lead, agents.SubagentEnded{Key: "s1", OK: true})
-	d.lead.emit(t, exitedWith("gone"))
-	eventually(t, "the driver ended", func() bool { return !d.m.hasDriver(d.id) })
-	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
-}
-
 func TestAnUnarchivedTaskIsNotThrownBackToDone(t *testing.T) {
-	const afterRestart = "merged while archived, unread since a restart"
 	for name, act := range map[string]func(*deliverer){
 		"merged before": func(d *deliverer) {
 			d.steps(proto.Step{Title: "Fix", State: proto.StepStateRunning})
@@ -383,7 +379,7 @@ func TestAnUnarchivedTaskIsNotThrownBackToDone(t *testing.T) {
 			d.archive(true)
 			d.github(1, pullMerged)
 		},
-		afterRestart: func(d *deliverer) {
+		"merged while archived, unread since a restart": func(d *deliverer) {
 			d.github(1, pullOpen)
 			d.archive(true)
 			d.reload()
@@ -393,18 +389,16 @@ func TestAnUnarchivedTaskIsNotThrownBackToDone(t *testing.T) {
 			d := newDeliverer(t)
 			d.link(d.id, 1, proto.LinkOriginOpened)
 			act(d)
-			merged := listedPull(1, pullMerged)
-			merged.UpdatedAt = nowMS()
+			if d.merged[1] == nil {
+				d.merged[1] = new(nowMS())
+			}
+			tick()
 			d.archive(false)
-			_, err := d.m.receivePulls(d.ctx, d.repo.ID, []proto.WorkPullRequest{merged}, nil)
-			check(t, err)
+			// Its first read since, or one after somebody edited it.
+			tick()
+			d.github(1, pullMerged)
 			d.steps()
 			d.wantReview()
-			if name != afterRestart {
-				tick()
-				d.github(1, pullMerged) // Somebody commented on it since.
-				d.wantReview()
-			}
 		})
 	}
 }
@@ -422,7 +416,7 @@ func TestAnUnarchivedTaskIsDoneOnceItsOpenPullRequestIsMerged(t *testing.T) {
 
 func TestAFollowUpAfterALongRestStartsAfreshOnADoneTaskToo(t *testing.T) {
 	f := start(t, t.TempDir(), handingOffAtOnce())
-	d := &deliverer{fixture: f, repo: f.register(t.TempDir(), "api")}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f, repo: f.register(t.TempDir(), "api")}
 	d.id, d.lead = f.rested()
 	d.link(d.id, 1, proto.LinkOriginOpened)
 	d.github(1, pullMerged)
@@ -458,7 +452,7 @@ func TestInDryRunASamplePullRequestThatIsMergedMakesItsTaskDone(t *testing.T) {
 	f, api, id := issueSession(t)
 	_, err := f.m.Link(f.ctx, id, itemRef(api, proto.WorkKindPullRequest, 5))
 	check(t, err)
-	d := &deliverer{fixture: f, repo: api, id: id}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f, repo: api, id: id}
 	d.wantReview()
 	check(t, f.m.Merge(f.ctx, api.ID, 5, proto.MergeRequest{Method: proto.MergeMethodMerge, Confirm: 5, HeadSHA: new(sampleHead(5))}))
 	f.until(id, 0, proto.SessionStatusDone)
@@ -468,7 +462,7 @@ func TestInDryRunASamplePullRequestThatIsMergedMakesItsTaskDone(t *testing.T) {
 	equal(t, next.get(id).Session.Status, proto.SessionStatusDone)
 	merged := next.session("Fix the typo", "")
 	next.until(merged, 0, proto.SessionStatusReview)
-	d = &deliverer{fixture: next, repo: api, id: merged}
+	d = &deliverer{merged: map[uint32]*int64{}, fixture: next, repo: api, id: merged}
 	d.link(merged, 7, proto.LinkOriginOpened)
 	next.until(merged, 0, proto.SessionStatusDone)
 }
@@ -646,7 +640,7 @@ func TestABrokenArchivedSessionDoesNotStopTheStart(t *testing.T) {
 
 func TestCommandsThatRaceWithTheMergeLeaveTheTaskInOneStatus(t *testing.T) {
 	f := dryFixture(t)
-	d := &deliverer{fixture: f, repo: f.register(t.TempDir(), "api"), id: f.session("first", "")}
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f, repo: f.register(t.TempDir(), "api"), id: f.session("first", "")}
 	f.until(d.id, 0, proto.SessionStatusReview)
 	d.link(d.id, 7, proto.LinkOriginOpened)
 	for round := range 15 {
@@ -700,4 +694,16 @@ func TestARepoBeingAttachedHoldsTheTaskBackUntilItIsReady(t *testing.T) {
 	writeFile(t, filepath.Dir(gate), "gate", "")
 	check(t, finish(t, attaching))
 	d.done()
+}
+
+func TestArchivingKeepsTheBackgroundWorkOfASession(t *testing.T) {
+	d := newDeliverer(t)
+	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"})
+	check(t, d.m.SetArchived(d.ctx, d.id, true))
+	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
+	d.lead.wantNoInput(t)
+	d.saysAtRest(d.id, d.lead, agents.SubagentEnded{Key: "s1", OK: true})
+	d.lead.emit(t, exitedWith("gone"))
+	eventually(t, "the driver ended", func() bool { return !d.m.hasDriver(d.id) })
+	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
 }

@@ -112,7 +112,10 @@ type WorkPullRequest struct {
 	// Label names; absent when GitHub did not say.
 	Labels    *[]string `json:"labels" ts:"optional"`
 	UpdatedAt int64     `json:"updated_at"`
-	URL       string    `json:"url"`
+
+	// Unix milliseconds; absent unless it is merged.
+	MergedAt *int64 `json:"merged_at,omitzero" ts:"optional"`
+	URL      string `json:"url"`
 
 	// The head branch, when it is the repo's own (not a fork's).
 	Branch *string `json:"branch"`

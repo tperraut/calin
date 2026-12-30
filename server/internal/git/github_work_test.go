@@ -53,7 +53,7 @@ func TestPullRequestsAreListedWithTheirChecksReviewAndBranch(t *testing.T) {
 			"statusCheckRollup": nil, "reviewDecision": "", "author": nil}),
 		rawPull(nil),
 		rawPull(object{"number": 4, "isCrossRepository": true, "state": "MERGED",
-			"updatedAt": "2026-11-21T08:00:00Z", "reviewDecision": "APPROVED", "headRefOid": head}),
+			"updatedAt": "2026-11-21T08:00:00Z", "mergedAt": "2026-11-21T07:00:00Z", "reviewDecision": "APPROVED", "headRefOid": head}),
 	)
 	first := proto.WorkPullRequest{
 		Number:     12,
@@ -77,6 +77,7 @@ func TestPullRequestsAreListedWithTheirChecksReviewAndBranch(t *testing.T) {
 	merged := first
 	merged.Number, merged.State, merged.Review = 4, proto.PullRequestStateMerged, proto.ReviewStateApproved
 	merged.Branch, merged.HeadSHA, merged.UpdatedAt = nil, &head, 1_795_248_000_000
+	merged.MergedAt = new(int64(1_795_244_400_000))
 	draft := first
 	draft.Number, draft.State, draft.Checks = 3, proto.PullRequestStateDraft, proto.CheckStateNone
 	draft.Author, draft.UpdatedAt = nil, 1_795_161_600_000
@@ -85,7 +86,7 @@ func TestPullRequestsAreListedWithTheirChecksReviewAndBranch(t *testing.T) {
 		"pr", "list", "--state=all", "--limit=30",
 		"--json=number,title,state,isDraft,author,updatedAt,url,headRefName,baseRefName," +
 			"isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels," +
-			"body,closingIssuesReferences,headRefOid",
+			"body,closingIssuesReferences,headRefOid,mergedAt",
 	})
 }
 

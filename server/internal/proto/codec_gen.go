@@ -15041,7 +15041,7 @@ func (v *WorkLink) decode(d *decoder) {
 func (v WorkLink) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *WorkLink) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfWorkPullRequest = []string{"repo_id", "number", "title", "state", "author", "created_at", "assignees", "labels", "updated_at", "url", "branch", "base", "head_sha", "checks", "review", "sessions", "repository", "additions", "deletions", "issues", "unread"}
+var fieldsOfWorkPullRequest = []string{"repo_id", "number", "title", "state", "author", "created_at", "assignees", "labels", "updated_at", "merged_at", "url", "branch", "base", "head_sha", "checks", "review", "sessions", "repository", "additions", "deletions", "issues", "unread"}
 
 func (v *WorkPullRequest) encode(e *encoder) {
 	e.raw(`{"repo_id":`)
@@ -15062,6 +15062,10 @@ func (v *WorkPullRequest) encode(e *encoder) {
 	writeOption(&v.Labels, e, func(v *[]string, e *encoder) { writeList(v, e, writeString) })
 	e.raw(`,"updated_at":`)
 	writeInt64(&v.UpdatedAt, e)
+	if v.MergedAt != nil {
+		e.raw(`,"merged_at":`)
+		writeOption(&v.MergedAt, e, writeInt64)
+	}
 	e.raw(`,"url":`)
 	writeString(&v.URL, e)
 	e.raw(`,"branch":`)
@@ -15134,59 +15138,63 @@ func (v *WorkPullRequest) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<8, "updated_at") {
 				readInt64(&v.UpdatedAt, d)
 			}
+		case "merged_at":
+			if d.markSeen(&seen, 1<<9, "merged_at") {
+				readOption(&v.MergedAt, d, readInt64)
+			}
 		case "url":
-			if d.markSeen(&seen, 1<<9, "url") {
+			if d.markSeen(&seen, 1<<10, "url") {
 				readString(&v.URL, d)
 			}
 		case "branch":
-			if d.markSeen(&seen, 1<<10, "branch") {
+			if d.markSeen(&seen, 1<<11, "branch") {
 				readOption(&v.Branch, d, readString)
 			}
 		case "base":
-			if d.markSeen(&seen, 1<<11, "base") {
+			if d.markSeen(&seen, 1<<12, "base") {
 				readOption(&v.Base, d, readString)
 			}
 		case "head_sha":
-			if d.markSeen(&seen, 1<<12, "head_sha") {
+			if d.markSeen(&seen, 1<<13, "head_sha") {
 				readOption(&v.HeadSHA, d, readString)
 			}
 		case "checks":
-			if d.markSeen(&seen, 1<<13, "checks") {
+			if d.markSeen(&seen, 1<<14, "checks") {
 				v.Checks.decode(d)
 			}
 		case "review":
-			if d.markSeen(&seen, 1<<14, "review") {
+			if d.markSeen(&seen, 1<<15, "review") {
 				v.Review.decode(d)
 			}
 		case "sessions":
-			if d.markSeen(&seen, 1<<15, "sessions") {
+			if d.markSeen(&seen, 1<<16, "sessions") {
 				readList(&v.Sessions, d, (*LinkedSession).decode)
 			}
 		case "repository":
-			if d.markSeen(&seen, 1<<16, "repository") {
+			if d.markSeen(&seen, 1<<17, "repository") {
 				readOption(&v.Repository, d, readString)
 			}
 		case "additions":
-			if d.markSeen(&seen, 1<<17, "additions") {
+			if d.markSeen(&seen, 1<<18, "additions") {
 				readOption(&v.Additions, d, readUint32)
 			}
 		case "deletions":
-			if d.markSeen(&seen, 1<<18, "deletions") {
+			if d.markSeen(&seen, 1<<19, "deletions") {
 				readOption(&v.Deletions, d, readUint32)
 			}
 		case "issues":
-			if d.markSeen(&seen, 1<<19, "issues") {
+			if d.markSeen(&seen, 1<<20, "issues") {
 				readOption(&v.Issues, d, func(v *[]IssueReference, d *decoder) { readList(v, d, (*IssueReference).decode) })
 			}
 		case "unread":
-			if d.markSeen(&seen, 1<<20, "unread") {
+			if d.markSeen(&seen, 1<<21, "unread") {
 				readOption(&v.Unread, d, readBool)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
 	}
-	d.require(seen, 0xe30f, fieldsOfWorkPullRequest)
+	d.require(seen, 0x1c50f, fieldsOfWorkPullRequest)
 	d.closeObject()
 }
 

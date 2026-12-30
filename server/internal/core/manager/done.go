@@ -26,12 +26,13 @@ func (p *taskPull) isMerged() bool {
 func (p *taskPull) mayBeOpen() bool { return p.seen == nil || p.seen.State.IsOpen() }
 
 // mergedBefore is true when the pull request was merged when its task was last `done`: it is on
-// record, or nothing happened to it since.
+// record, or GitHub says so.
 func (p *taskPull) mergedBefore(last *store.LastDone) bool {
 	if last == nil {
 		return false
 	}
-	return last.Merged != nil && slices.Contains(*last.Merged, p.item) || p.isMerged() && p.seen.UpdatedAt <= last.At
+	return last.Merged != nil && slices.Contains(*last.Merged, p.item) ||
+		p.isMerged() && p.seen.MergedAt != nil && *p.seen.MergedAt <= last.At
 }
 
 func (m *Manager) taskPulls(links *pullLinks, sessionID string) []taskPull {
