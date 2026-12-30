@@ -1,5 +1,6 @@
 import type { AnswerQuestionRequest } from "../gen/AnswerQuestionRequest";
 import type { ApiError } from "../gen/ApiError";
+import type { ApplyUpdateRequest } from "../gen/ApplyUpdateRequest";
 import type { Artifact } from "../gen/Artifact";
 import type { AttachRepoRequest } from "../gen/AttachRepoRequest";
 import type { Attachment } from "../gen/Attachment";
@@ -73,6 +74,7 @@ import type { Settings } from "../gen/Settings";
 import type { TeamMember } from "../gen/TeamMember";
 import type { Timeline } from "../gen/Timeline";
 import type { TreeEntry } from "../gen/TreeEntry";
+import type { UpdateStatus } from "../gen/UpdateStatus";
 import type { Usage } from "../gen/Usage";
 import type { UsageBy } from "../gen/UsageBy";
 import type { UsageSession } from "../gen/UsageSession";
@@ -275,6 +277,12 @@ export interface Api {
   getUsageLimits(options?: { fresh?: boolean }): Promise<RunnerLimits[]>;
   /** The memory the server process uses, and the processes it started; the server reuses a read for 5 s. */
   getSystemMemory(): Promise<SystemMemory>;
+  /** The version that runs, the one it can be updated to, and where an update stands. */
+  getUpdate(): Promise<UpdateStatus>;
+  /** Looks for a new version now: `check_error` says why it could not. 409 for a build that never looks. */
+  checkForUpdate(): Promise<UpdateStatus>;
+  /** Replaces the running Calin by `version`, the one on offer: a confirmed action. Answers as it starts. */
+  applyUpdate(version: string): Promise<void>;
   /** Whether `gcloud` is installed and signed in on the server, and the sign-in in progress; the server asks `gcloud` at most once a minute. */
   getGcloud(): Promise<GcloudStatus>;
   /** Starts `gcloud auth login` (`remote`: the browser is not on the server's machine); 409 when `gcloud` is not installed. A sign-in already waiting is kept. */
@@ -809,6 +817,12 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
         `/usage/limits${queryString({ fresh: options?.fresh === true ? true : undefined })}`,
       ),
     getSystemMemory: () => json<SystemMemory>("GET", "/system/memory"),
+    getUpdate: () => json<UpdateStatus>("GET", "/update"),
+    checkForUpdate: () => json<UpdateStatus>("POST", "/update/check"),
+    applyUpdate: (version) =>
+      confirmed({ action: "update", version }, "POST", "/update", {
+        version,
+      } satisfies ApplyUpdateRequest),
     getGcloud: () => json<GcloudStatus>("GET", "/gcloud"),
     startGcloudLogin: (body) => json<GcloudStatus>("POST", "/gcloud/login", body),
     sendGcloudLoginCode: (body) => json<GcloudStatus>("POST", "/gcloud/login/code", body),
