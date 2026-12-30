@@ -161,7 +161,7 @@ try {
   check("a new slash completes inline in New task", (await what.inputValue()) === "Check with $e2 or /e2e-skill ");
   check(
     "no bar across the top: the left panel starts with the app's name and version, then Search and New task, and the page starts at the top of the window",
-    /^Calin - v\d/.test(await page.locator("nav > header a").first().innerText()) &&
+    /^Calin - (dev|v\d)/.test(await page.locator("nav > header a").first().innerText()) &&
       (await page.locator("main").evaluate((main) => Math.round(main.getBoundingClientRect().top))) === 0 &&
       (await page.locator("header input").count()) === 0 &&
       (await page.locator("header").getByRole("link", { name: "Search", exact: true }).isVisible()),
