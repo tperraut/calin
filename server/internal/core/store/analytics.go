@@ -202,7 +202,7 @@ func (u *usageReader) analyse(p *period) (proto.TaskMetrics, []proto.TaskUsage, 
 	roots := make(map[string]root)
 	err = u.db.query(`SELECT root.id, root.title, (SELECT CASE WHEN s.status IN ('review','failed','cancelled') 
          AND s.ts >= root.created_at THEN s.ts - root.created_at END 
-         FROM session_states s WHERE s.session_id = root.id AND s.ts < ?1 AND `+lastWorked+`) 
+         FROM session_states s WHERE s.session_id = root.id AND s.ts < ?1 AND `+lastWorked("l.ts < ?1")+`) 
          FROM sessions root WHERE root.id = root.root_session_id`, func(r *row) bool {
 		roots[r.text(0)] = root{r.text(1), r.optionalDouble(2)}
 		return true

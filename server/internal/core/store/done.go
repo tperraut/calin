@@ -46,15 +46,18 @@ func mergedColumn(merged *[]proto.WorkRef) (value, error) {
 
 // lastWorked selects, of the session session_states `s` belongs to, the newest status that work
 // brought it to. That is not `done`, nor a return to the status it was at rest in: the `review` that
-// unarchiving makes of it, and what follows a message that was taken back from the queue.
-const lastWorked = `s.status <> 'done' 
+// unarchiving makes of it, and what follows a message that was taken back from the queue. Only the
+// statuses `l` that known holds for are looked at.
+func lastWorked(known string) string {
+	return `s.status <> 'done' 
          AND NOT (s.status = 'queued' AND EXISTS (SELECT 1 FROM session_states l 
-             WHERE l.session_id = s.session_id AND l.seq > s.seq)) 
+             WHERE l.session_id = s.session_id AND l.seq > s.seq AND ` + known + `)) 
          AND COALESCE((SELECT p.status NOT IN ('review', 'done', 'failed', 'cancelled') 
                  OR s.status NOT IN ('review', p.status) FROM session_states p 
              WHERE p.session_id = s.session_id AND p.seq < s.seq AND p.status <> 'queued' 
              ORDER BY p.seq DESC LIMIT 1), 1) 
          ORDER BY s.seq DESC LIMIT 1`
+}
 
 // RunOutcomes is how the work of each session an automation started stands or ended, whether or not
 // the session is `done` since.
@@ -62,7 +65,7 @@ func (s *Store) RunOutcomes(ctx context.Context) (map[string]proto.SessionStatus
 	return call(ctx, s, func() (map[string]proto.SessionStatus, error) {
 		outcomes := make(map[string]proto.SessionStatus)
 		err := s.db.query(`SELECT id, (SELECT s.status FROM session_states s WHERE s.session_id = sessions.id AND `+
-			lastWorked+`) FROM sessions WHERE automation_id IS NOT NULL`, func(r *row) bool {
+			lastWorked("TRUE")+`) FROM sessions WHERE automation_id IS NOT NULL`, func(r *row) bool {
 			if status := r.optionalText(1); status != nil {
 				outcomes[r.text(0)] = proto.SessionStatus(*status)
 			}

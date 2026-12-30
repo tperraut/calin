@@ -123,6 +123,18 @@ func TestAReturnFromTheQueueIsNoWork(t *testing.T) {
 	}
 }
 
+func TestALaterTurnDoesNotChangeTheDurationOfAnEarlierPeriod(t *testing.T) {
+	s := open(t, t.TempDir())
+	task := create(s, "task")
+	add(s, task.ID, "", spawnedOn("a", task.ID, "claude", nil))
+	add(s, task.ID, "a", reported(0.25, 30, 2))
+	for i, state := range []proto.SessionStatus{proto.SessionStatusRunning, proto.SessionStatusReview, proto.SessionStatusQueued, proto.SessionStatusRunning} {
+		must(s.Append(ctx, task.ID, EventDraft{Body: status(state), TS: task.CreatedAt + int64(i+1)*100}))
+	}
+	m := currentUsage(s, &UsageQuery{From: task.CreatedAt, To: task.CreatedAt + 350, By: proto.UsageBySession, Zone: testZone})
+	same(t, m.MedianDurationMS, nil)
+}
+
 func TestAnEventIsRefusedOnceTheTeamItWasDecidedOnMoved(t *testing.T) {
 	s := open(t, t.TempDir())
 	root := create(s, "task")
