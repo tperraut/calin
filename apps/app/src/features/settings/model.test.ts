@@ -77,7 +77,6 @@ describe("worktreeState", () => {
 
   it("reports idle sessions independently of uncommitted files, unpushed commits and open pull requests", () => {
     expect(worktreeState(worktree({ session_status: "review", uncommitted: 1 }))).toBe("idle");
-    expect(worktreeState(worktree({ session_status: "shipping", unpushed: 1 }))).toBe("idle");
     expect(worktreeState(worktree({ session_status: "failed" }))).toBe("idle");
     expect(worktreeState(worktree({ session_status: "cancelled" }))).toBe("idle");
     expect(

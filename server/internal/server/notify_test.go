@@ -29,21 +29,19 @@ func TestOneLine(t *testing.T) {
 }
 
 func TestPushKind(t *testing.T) {
-	const running, shipping = proto.SessionStatusRunning, proto.SessionStatusShipping
 	for _, change := range []struct {
-		from, to    proto.SessionStatus
+		to          proto.SessionStatus
 		root, child proto.PushKind
 	}{
-		{running, proto.SessionStatusWaiting, proto.PushKindWaiting, proto.PushKindWaiting},
-		{running, proto.SessionStatusReview, proto.PushKindReview, ""},
-		{running, proto.SessionStatusFailed, proto.PushKindFailed, ""},
-		{shipping, proto.SessionStatusDone, proto.PushKindMerged, ""},
-		{running, proto.SessionStatusDone, "", ""},
-		{running, proto.SessionStatusCancelled, "", ""},
-		{proto.SessionStatusReview, running, "", ""},
+		{proto.SessionStatusWaiting, proto.PushKindWaiting, proto.PushKindWaiting},
+		{proto.SessionStatusReview, proto.PushKindReview, ""},
+		{proto.SessionStatusFailed, proto.PushKindFailed, ""},
+		{proto.SessionStatusDone, "", ""},
+		{proto.SessionStatusCancelled, "", ""},
+		{proto.SessionStatusRunning, "", ""},
 	} {
-		equal(t, pushKind(change.from, &proto.Session{Status: change.to}), change.root)
-		equal(t, pushKind(change.from, &proto.Session{Status: change.to, ParentSessionID: new("p")}), change.child)
+		equal(t, pushKind(&proto.Session{Status: change.to}), change.root)
+		equal(t, pushKind(&proto.Session{Status: change.to, ParentSessionID: new("p")}), change.child)
 	}
 }
 
@@ -279,16 +277,6 @@ func (n *notified) answer(id, text string) {
 	n.reaches(id, proto.SessionStatusRunning)
 }
 
-func (n *notified) merges(id string) {
-	n.t.Helper()
-	check(n.t, n.manager.Ship(n.t.Context(), id, proto.ShipRequest{Title: new("Add the note")}))
-	n.reaches(id, proto.SessionStatusShipping)
-	shipped := n.get(id).PullRequests
-	equal(n.t, len(shipped), 1)
-	shipped[0].State = proto.PullRequestStateMerged
-	n.record(id, &proto.EventPullRequestUpdated{PullRequest: shipped[0]}, turned(proto.SessionStatusDone, nil))
-}
-
 func (n *notified) record(id string, bodies ...proto.EventBody) {
 	n.t.Helper()
 	for _, body := range bodies {
@@ -297,7 +285,7 @@ func (n *notified) record(id string, bodies ...proto.EventBody) {
 	}
 }
 
-func TestNotifiesWaitingThenReviewThenMerged(t *testing.T) {
+func TestNotifiesWaitingThenReview(t *testing.T) {
 	n := watched(t, managedOptions{}, false)
 	const title = "Fix the login bug"
 	id := n.create(title, title, proto.PermissionModeAsk, n.inRepo)
@@ -311,11 +299,7 @@ func TestNotifiesWaitingThenReviewThenMerged(t *testing.T) {
 	n.allow(id)
 	n.forAlice(id, proto.PushKindReview, pushSent)
 	n.wantPayload(1, proto.PushKindReview, title, "Finished. 1 file changed in 1 repo.", id)
-	n.clock.Advance(push.SessionThrottle)
-	n.merges(id)
-	n.forAlice(id, proto.PushKindMerged, pushSent)
-	n.wantPayload(2, proto.PushKindMerged, title, "All pull requests merged.", id)
-	equal(t, len(n.seen), 4)
+	equal(t, len(n.seen), 3)
 }
 
 func TestNotifiesFailure(t *testing.T) {
@@ -351,8 +335,6 @@ func TestPushKindsSwitchedOff(t *testing.T) {
 	n.forAlice(id, proto.PushKindWaiting, pushDisabled)
 	n.allow(id)
 	n.forAlice(id, proto.PushKindReview, pushDisabled)
-	n.merges(id)
-	n.forAlice(id, proto.PushKindMerged, pushDisabled)
 	other := n.create("Other", "Other", proto.PermissionModeAutonomous, nil)
 	n.forAlice(other, proto.PushKindReview, pushDisabled)
 	failed := turned(proto.SessionStatusFailed, new("the disk is full"))

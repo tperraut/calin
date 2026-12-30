@@ -313,16 +313,6 @@ func (c committed) result(node string) *nodeDone {
 	}
 }
 
-// firstLine is the first line that says something, or what a pull request is called without one.
-func firstLine(title string) string {
-	for line := range strings.Lines(title) {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return "Calin session"
-}
-
 // beginQuestion is a `gate` or an `ask` node: a question of the workflow's own, through what an
 // agent's question goes through. The session waits.
 func (d *driver) beginQuestion(node string, question proto.Question) error {

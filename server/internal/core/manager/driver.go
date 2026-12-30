@@ -82,7 +82,6 @@ type driver struct {
 	// one over lets the agent's tool call run.
 	held []heldDecision
 
-	shipping shippingState
 	workflow workflowState
 }
 
@@ -222,8 +221,6 @@ func (d *driver) release() {
 		d.preparation = nil
 	}
 	d.abortAttaching()
-	d.shipping.abort()
-	d.shipping.endPolling(noLongerActive())
 	d.workflow.abort()
 	d.leaveQueue()
 	// Last of all that goes by the session's id: the next driver may run from here on.
@@ -260,7 +257,7 @@ func (d *driver) drive() {
 // exist in this goroutine.
 func (d *driver) idle() bool {
 	return d.agent.handle == nil && d.preparation == nil && d.attach.current == nil &&
-		d.parked == nil && d.shipping.idle() && d.workflow.idle()
+		d.parked == nil && d.workflow.idle()
 }
 
 // step waits for whatever comes first and handles it. A source that is not there never yields.
@@ -282,10 +279,6 @@ func (d *driver) step() bool {
 		return d.goesOn(d.onGranted(), "could not start the session from the queue")
 	case <-d.unheededInterrupt():
 		return d.goesOn(d.restartUnheeding(), "could not restart an agent that ignored an interrupt")
-	case step := <-d.shipping.ship.out():
-		return d.goesOn(d.onShipped(step), "could not record a step of the ship")
-	case observed := <-d.shipping.poll.out():
-		return d.goesOn(d.onPolled(observed), "could not record the pull requests")
 	case step := <-d.workflow.out():
 		return d.goesOn(d.onWorked(step), "could not record a step of the workflow")
 	}

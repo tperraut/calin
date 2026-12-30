@@ -21,7 +21,7 @@ const (
 	// The session was started from it.
 	LinkOriginStartedFrom LinkOrigin = "started_from"
 
-	// The session opened it when it shipped.
+	// An agent of the session opened it.
 	LinkOriginOpened LinkOrigin = "opened"
 
 	// Its head branch is the session's branch in that repo.

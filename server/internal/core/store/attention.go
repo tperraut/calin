@@ -36,8 +36,6 @@ func ownAttention(status proto.SessionStatus, waitReason string, open openWork) 
 			return proto.AttentionWorking
 		}
 		return proto.AttentionReview
-	case proto.SessionStatusShipping:
-		return proto.AttentionReview
 	case proto.SessionStatusDone:
 		return proto.AttentionDone
 	case proto.SessionStatusFailed:

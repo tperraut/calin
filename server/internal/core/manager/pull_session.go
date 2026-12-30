@@ -84,7 +84,7 @@ func presetPrompt(detail proto.PullRequestDetail, preset proto.PullRequestPreset
 	if slices.ContainsFunc(detail.Reviews, func(r proto.WorkReview) bool { return r.State == proto.WorkReviewStateChangesRequested }) {
 		head += " A reviewer asked for changes; their reviews are on the pull request."
 	}
-	return "Fix this pull request. " + head + " Make its checks pass and answer what was asked, on this branch: shipping the session updates this same pull request."
+	return "Fix this pull request. " + head + " Make its checks pass and answer what was asked, on this branch: pushing it updates this same pull request."
 }
 
 func (m *Manager) SendFailingCI(ctx context.Context, id string, n uint32, target *string) (proto.SentCi, error) {

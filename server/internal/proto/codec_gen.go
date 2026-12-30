@@ -7579,11 +7579,11 @@ func (v *ImpactRequest) decode(d *decoder) {
 func (v ImpactRequest) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *ImpactRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var variantsOfInputWait = []string{"preparing", "shipping", "slot", "turn_end", "next_step", "workflow"}
+var variantsOfInputWait = []string{"preparing", "slot", "turn_end", "next_step", "workflow"}
 
 func (v InputWait) valid() bool {
 	switch v {
-	case InputWaitPreparing, InputWaitShipping, InputWaitSlot, InputWaitTurnEnd, InputWaitNextStep, InputWaitWorkflow:
+	case InputWaitPreparing, InputWaitSlot, InputWaitTurnEnd, InputWaitNextStep, InputWaitWorkflow:
 		return true
 	}
 	return false
@@ -7596,8 +7596,6 @@ func (v *InputWait) decode(d *decoder) {
 	switch string(name) {
 	case "preparing":
 		*v = InputWaitPreparing
-	case "shipping":
-		*v = InputWaitShipping
 	case "slot":
 		*v = InputWaitSlot
 	case "turn_end":
@@ -12296,11 +12294,11 @@ func (v *SessionRepoSummary) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalFrom(dec, v)
 }
 
-var variantsOfSessionStatus = []string{"queued", "preparing", "running", "waiting", "review", "shipping", "done", "failed", "cancelled"}
+var variantsOfSessionStatus = []string{"queued", "preparing", "running", "waiting", "review", "done", "failed", "cancelled"}
 
 func (v SessionStatus) valid() bool {
 	switch v {
-	case SessionStatusQueued, SessionStatusPreparing, SessionStatusRunning, SessionStatusWaiting, SessionStatusReview, SessionStatusShipping, SessionStatusDone, SessionStatusFailed, SessionStatusCancelled:
+	case SessionStatusQueued, SessionStatusPreparing, SessionStatusRunning, SessionStatusWaiting, SessionStatusReview, SessionStatusDone, SessionStatusFailed, SessionStatusCancelled:
 		return true
 	}
 	return false
@@ -12321,8 +12319,6 @@ func (v *SessionStatus) decode(d *decoder) {
 		*v = SessionStatusWaiting
 	case "review":
 		*v = SessionStatusReview
-	case "shipping":
-		*v = SessionStatusShipping
 	case "done":
 		*v = SessionStatusDone
 	case "failed":
@@ -12656,47 +12652,6 @@ func (v *Settings) decode(d *decoder) {
 
 func (v Settings) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *Settings) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
-
-var fieldsOfShipRequest = []string{"title", "body", "draft"}
-
-func (v *ShipRequest) encode(e *encoder) {
-	e.raw(`{"title":`)
-	writeOption(&v.Title, e, writeString)
-	e.raw(`,"body":`)
-	writeOption(&v.Body, e, writeString)
-	e.raw(`,"draft":`)
-	writeOption(&v.Draft, e, writeBool)
-	e.raw(`}`)
-}
-
-func (v *ShipRequest) decode(d *decoder) {
-	if !d.openObject("struct ShipRequest") {
-		return
-	}
-	var seen uint64
-	for d.nextKey() {
-		switch string(d.key) {
-		case "title":
-			if d.markSeen(&seen, 1<<0, "title") {
-				readOption(&v.Title, d, readString)
-			}
-		case "body":
-			if d.markSeen(&seen, 1<<1, "body") {
-				readOption(&v.Body, d, readString)
-			}
-		case "draft":
-			if d.markSeen(&seen, 1<<2, "draft") {
-				readOption(&v.Draft, d, readBool)
-			}
-		default:
-			d.tagOrUnknown(&seen, "")
-		}
-	}
-	d.closeObject()
-}
-
-func (v ShipRequest) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
-func (v *ShipRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
 var variantsOfSizeUnit = []string{"bytes", "chars", "tokens"}
 

@@ -54,19 +54,6 @@ type PullRequestBrief struct {
 	Review ReviewState      `json:"review"`
 }
 
-// Opens, or updates, the session's pull requests.
-type ShipRequest struct {
-	// Title of each pull request and of the commit Calin makes for
-	// uncommitted work. The session's title when absent.
-	Title *string `json:"title" ts:"optional"`
-
-	// Markdown placed at the top of each pull request's description.
-	Body *string `json:"body" ts:"optional"`
-
-	// Open as drafts. True when absent.
-	Draft *bool `json:"draft" ts:"optional"`
-}
-
 // IsOpen is true for a draft or an open pull request: not merged or closed.
 func (s PullRequestState) IsOpen() bool {
 	return s == PullRequestStateDraft || s == PullRequestStateOpen

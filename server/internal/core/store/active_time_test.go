@@ -34,7 +34,7 @@ func TestReplayCountsOverlappingWorkOncePerTaskAndSeparatelyPerMember(t *testing
 		at(100, proto.SessionStatusRunning), at(115, proto.SessionStatusReview))
 	writeLog(t, s, first.ID, at(20, proto.SessionStatusRunning), at(40, proto.SessionStatusFailed),
 		at(90, proto.SessionStatusRunning), at(110, proto.SessionStatusDone))
-	writeLog(t, s, sibling.ID, at(23, proto.SessionStatusRunning), at(25, proto.SessionStatusShipping),
+	writeLog(t, s, sibling.ID, at(23, proto.SessionStatusRunning), at(25, proto.SessionStatusReview),
 		at(80, proto.SessionStatusRunning), at(90, proto.SessionStatusDone))
 	writeLog(t, s, nested.ID, at(35, proto.SessionStatusRunning), at(48, proto.SessionStatusWaiting),
 		at(105, proto.SessionStatusPreparing))

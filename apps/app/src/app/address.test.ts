@@ -106,7 +106,6 @@ describe("addresses", () => {
   it.each([
     "/tasks",
     "/tasks/s1/nope",
-    "/tasks/s1/ship",
     "/tasks/s1/artifacts/view",
     "/tasks/s1/artifacts/view?open=",
     "/tasks/s1/artifacts/view/extra?open=x",

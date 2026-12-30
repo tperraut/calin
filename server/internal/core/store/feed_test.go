@@ -127,10 +127,6 @@ func TestASessionInReviewWorksWhileBackgroundWorkRuns(t *testing.T) {
 		if got := *nextSession(t, updates).Attention; got != proto.AttentionReview {
 			t.Errorf("announced as %s", got)
 		}
-		// Shipping is unchanged by running work.
-		add(s, id, "", spawned(subagent("sub2", id)))
-		add(s, id, "", status(proto.SessionStatusShipping))
-		want(proto.AttentionReview)
 	})
 }
 

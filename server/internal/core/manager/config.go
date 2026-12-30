@@ -18,13 +18,13 @@ type Config struct {
 	// CleanLimit is how long a repo's clean command may run when its task is archived before it is
 	// killed with what it started.
 	CleanLimit time.Duration
-	// GHBin is the GitHub CLI that opens and reads pull requests: a name looked up on PATH, or a
+	// GHBin is the GitHub CLI that reads and changes pull requests: a name looked up on PATH, or a
 	// path. Never run in dry run.
 	GHBin string
 	// GHTimeout is how long one invocation of it may take before it is killed.
 	GHTimeout time.Duration
-	// PullRequestPoll is how often GitHub is looked at: the pull requests of `shipping` sessions,
-	// then the rest; 0 never does.
+	// PullRequestPoll is how often GitHub is looked at: what could not be read when a turn ended, then
+	// the rest of its state; 0 never does.
 	PullRequestPoll time.Duration
 	// Clock tells the time for usage ranges, limits and automations.
 	Clock core.Clock
@@ -34,8 +34,8 @@ type Config struct {
 	TriggerPoll time.Duration
 	// Automations runs automations in the background.
 	Automations bool
-	// CommitTimeout is how long a commit Calin makes (when shipping, or at a workflow's `commit`
-	// node) may take before git and its hooks are killed.
+	// CommitTimeout is how long a commit Calin makes (at a workflow's `commit` node) may take before
+	// git and its hooks are killed.
 	CommitTimeout time.Duration
 	// PushTimeout is how long a push may take before git and what it started are killed.
 	PushTimeout time.Duration

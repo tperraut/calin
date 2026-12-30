@@ -11,11 +11,6 @@ fi
 remote=$(git config --get remote.origin.url) || { echo "no git remotes found" >&2; exit 1; }
 repo=$(basename "$remote" .git)
 printf '%s\t%s\n' "$repo" "$*" >> "$root/log"
-while [ -f "$root/hold" ]; do sleep 0.05; done
-if [ -f "$root/fail-$2-$repo" ]; then
-  echo "HTTP 502: Bad Gateway" >&2
-  exit 1
-fi
 prs="$root/prs/$repo"
 mkdir -p "$prs"
 esc() {
@@ -29,13 +24,10 @@ show() {
 }
 case "$1 $2" in
 "pr list")
-  head=
-  for arg in "$@"; do case "$arg" in --head=*) head=${arg#--head=} ;; esac; done
   printf '['
   sep=
   for dir in "$prs"/*/; do
     [ -d "$dir" ] || continue
-    [ "$(cat "$dir/head")" = "$head" ] || continue
     [ "$(cat "$dir/state")" = OPEN ] || continue
     printf '%s' "$sep"
     show "$dir"
@@ -43,37 +35,10 @@ case "$1 $2" in
   done
   printf ']\n'
   ;;
-"pr create")
-  number=$(($(ls "$prs" | wc -l) + 1))
-  dir="$prs/$number"
-  mkdir "$dir"
-  draft=false
-  for arg in "$@"; do
-    case "$arg" in
-      --base=*) printf '%s' "${arg#--base=}" > "$dir/base" ;;
-      --head=*) printf '%s' "${arg#--head=}" > "$dir/head" ;;
-      --title=*) printf '%s' "${arg#--title=}" > "$dir/title" ;;
-      --draft) draft=true ;;
-    esac
-  done
-  cat > "$dir/body"
-  echo "$number" > "$dir/number"
-  echo "https://github.invalid/acme/$repo/pull/$number" > "$dir/url"
-  echo OPEN > "$dir/state"
-  echo "$draft" > "$dir/draft"
-  echo '[]' > "$dir/checks"
-  : > "$dir/review"
-  cat "$dir/url"
-  ;;
 "pr view")
   dir="$prs/${3##*/}"
   if [ ! -d "$dir" ]; then echo "GraphQL: Could not resolve to a PullRequest." >&2; exit 1; fi
   show "$dir"
-  ;;
-"pr edit")
-  dir="$prs/$3"
-  if [ ! -d "$dir" ]; then echo "GraphQL: Could not resolve to a PullRequest." >&2; exit 1; fi
-  cat > "$dir/body"
   ;;
 "api graphql")
   case "$*" in *MyPulls*) echo '{"data":{"viewer":{"pullRequests":{"nodes":[]}}}}'; exit 0 ;; esac

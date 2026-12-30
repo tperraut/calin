@@ -152,7 +152,7 @@ func TestCleanupContinueUsesDefault(t *testing.T) {
 }
 
 func TestCleanupDryRunKeepsOrigin(t *testing.T) {
-	f := shippingWith(t, true, 0, nil)
+	f := githubScript(t, true)
 	detail := f.reviewed("api")
 	id, repo := detail.Session.ID, detail.Repos[0]
 	commitAll(t, repo.Path, "fix")

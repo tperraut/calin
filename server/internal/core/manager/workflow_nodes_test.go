@@ -112,14 +112,6 @@ func TestACommitUnderWayWhenTheSessionStopsIsMadeAndSaysNothing(t *testing.T) {
 	equal(t, f.head(id), lastSeq(events))
 }
 
-func TestAPullRequestIsNamedAfterTheFirstLineThatSaysSomething(t *testing.T) {
-	for title, want := range map[string]string{
-		"Ship it": "Ship it", "\n  \n  Ship it  \nand more": "Ship it", " \n ": "Calin session", "": "Calin session",
-	} {
-		equal(t, firstLine(title), want)
-	}
-}
-
 func TestACheckHasATimeLimitACappedOutputAndARepoToRunIn(t *testing.T) {
 	f := newFlow(t, map[string]string{"checks": `
 version: 1

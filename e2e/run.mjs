@@ -2044,17 +2044,14 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
 
   // ---- A task's pull request: opened at full size over the task; the preview marks it ready and
   // merges it. Nothing merges without a click. A task has no tool of its own for pull requests.
+  const linkPull = async (session, number) => {
+    const linked = await api("POST", `/sessions/${session}/links`, { repo_id: alpha.id, kind: "pull_request", number });
+    check(`pull request #${number} is linked to its task`, linked.status === 201, String(linked.status));
+    return (await api("GET", `/sessions/${session}/pull-requests`)).body?.[0];
+  };
   const notesId = await startTask("Write the release notes", [alpha]);
   await settled(notesId, "review");
-  // The route is the workflows' own; the web app has no button for it.
-  const requested = await api("POST", `/sessions/${notesId}/ship`, {});
-  check("a task's changes can be opened as a pull request", [200, 202, 204].includes(requested.status), String(requested.status));
-  let notesPulls = [];
-  for (let i = 0; i < 40 && notesPulls.length === 0; i++) {
-    notesPulls = (await api("GET", `/sessions/${notesId}/pull-requests`)).body ?? [];
-    if (notesPulls.length === 0) await new Promise((r) => setTimeout(r, 250));
-  }
-  const notesPull = notesPulls[0];
+  const notesPull = await linkPull(notesId, 5);
   page = (current = await open(DESKTOP, "pull-requests")).page;
   const prView = current;
   await page.goto(`${base}/tasks/${notesId}`);
@@ -2082,13 +2079,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   // The pull request preview marks a draft ready and merges it, through the same confirmed routes.
   const previewId = await startTask("Review from the preview", [alpha]);
   await settled(previewId, "review");
-  await api("POST", `/sessions/${previewId}/ship`, {});
-  let previewPulls = [];
-  for (let i = 0; i < 40 && previewPulls.length === 0; i++) {
-    previewPulls = (await api("GET", `/sessions/${previewId}/pull-requests`)).body ?? [];
-    if (previewPulls.length === 0) await new Promise((r) => setTimeout(r, 250));
-  }
-  const previewPull = previewPulls[0];
+  const previewPull = await linkPull(previewId, 6);
   const previewState = async () => (await api("GET", `/repos/${alpha.id}/pull-requests/${previewPull?.number}`)).body?.pull_request;
   const drafted = await previewState();
   await page.goto(`${base}/github/pulls?preview=${encodeURIComponent(`${drafted?.repository}/${previewPull?.number}`)}`);
@@ -2167,9 +2158,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   }
   check("Unarchive on the archived page brings it back", restored);
 
-  // ---- Archiving a task whose pull request is merged offers to clean it up (workspace spec,
-  // section 2, "Cleaning up merged work"). The merge took the branch's tip: every commit of it is
-  // in the pull request, so nothing is unsaved.
+  // ---- Archiving a task whose branch is merged offers to clean it up (workspace spec, section 2,
+  // "Cleaning up merged work"). Every commit of the branch is in main, so nothing is unsaved.
   const branchExists = (path, branch) => {
     try {
       execFileSync("git", ["-C", path, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { stdio: "ignore" });
@@ -2179,6 +2169,12 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     }
   };
   const previewRepo = (await api("GET", `/sessions/${previewId}`)).body.repos.find((r) => r.name === "alpha-svc");
+  runGit(previewRepo.path, "add", "--all");
+  runGit(previewRepo.path, "commit", "--quiet", "--message", "Review from the preview");
+  runGit(alpha.path, "merge", "--quiet", previewRepo.branch);
+  runGit(alpha.path, "remote", "add", "origin", "https://example.invalid/alpha-svc.git");
+  runGit(alpha.path, "update-ref", "refs/remotes/origin/main", "main");
+  runGit(alpha.path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
   await page.goto(`${base}/`);
   await tasks.getByRole("link", { name: "Review from the preview" }).waitFor({ timeout: 15000 });
   await rowOf("Review from the preview").getByRole("button", { name: "Archive" }).click();
@@ -2187,7 +2183,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const offerText = await offer.innerText();
   check(
     "archiving a merged task offers the clean-up, naming the branch, where it goes and why",
-    offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (pull request #${previewPull?.number} is merged)`) &&
+    offerText.includes(`Deletes the branch ${previewRepo.branch} on this machine (merged into main)`) &&
       (await offer.getByRole("checkbox").count()) === 0,
     offerText.slice(0, 400),
   );
@@ -2224,10 +2220,11 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       previewChanges[0]?.branch_deleted === true,
     JSON.stringify({ archived: previewAfter.session.archived, changes: previewChanges[0]?.branch_deleted }),
   );
+  runGit(alpha.path, "remote", "remove", "origin");
   await page.goto(`${base}/archived`);
   const archivedPull = archivedTable.getByRole("row").filter({ hasText: "Review from the preview" });
   await archivedPull.waitFor({ timeout: 15000 });
-  check("the archived task still shows the merged pull request", (await archivedPull.innerText()).includes(`alpha-svc #${previewPull.number} · Merged`), await archivedPull.innerText());
+  check("the archived task still shows the pull request linked to it", (await archivedPull.innerText()).includes(`alpha-svc #${previewPull.number} · linked`), await archivedPull.innerText());
   await page.goto(`${base}/tasks/${previewId}/changes`);
   await page.getByText("deleted: its changes are no longer on this machine").first().waitFor({ timeout: 15000 });
   check("the archived task's changes say its branch was deleted", true);

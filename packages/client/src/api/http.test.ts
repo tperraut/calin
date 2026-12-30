@@ -112,21 +112,6 @@ describe("http api", () => {
     ]);
   });
 
-  it("asks for a session's pull requests to be looked at, answered with no body", async () => {
-    const { api, fetchFn } = setup(() => Promise.resolve(new Response(null, { status: 202 })));
-
-    await expect(api.refreshPullRequests("s 1")).resolves.toBeUndefined();
-
-    const calls = fetchFn.mock.calls.map(([input, init]) => [init?.method, input, init?.body]);
-    expect(calls).toEqual([["POST", "/api/v1/sessions/s%201/pull-requests/refresh", undefined]]);
-  });
-
-  it("gives the server's reason when a refresh is refused", async () => {
-    const { api } = setup(() => Promise.resolve(json({ error: "session not found" }, 404)));
-    const missing = await failureOf(api.refreshPullRequests("nope"));
-    expect([missing.status, missing.message]).toEqual([404, "session not found"]);
-  });
-
   it("surfaces the server's own message from an ApiError", async () => {
     const { api } = setup(() => Promise.resolve(json({ error: "prompt must not be blank" }, 400)));
     const error = await failureOf(api.createSession({ prompt: " ", repos: [] }));

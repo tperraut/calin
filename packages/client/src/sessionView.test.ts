@@ -855,7 +855,7 @@ describe("permissions", () => {
     expect(after.seq).toBe(2);
   });
 
-  it.each(["review", "shipping", "failed", "cancelled", "done"] as const)(
+  it.each(["review", "failed", "cancelled", "done"] as const)(
     "lets unanswered requests lapse when the session goes to %s",
     (ended) => {
       const view = fold(
@@ -1486,7 +1486,6 @@ describe("pull requests", () => {
         status("review"),
         opened("api", 12, { state: "draft" }),
         opened("web", 7, { state: "draft" }),
-        status("shipping"),
         updated("api", 12, { state: "draft", checks: "pending" }),
         updated("api", 12, { state: "open", checks: "failing" }),
         updated("api", 12, { state: "open", checks: "passing", review: "approved" }),
@@ -1513,11 +1512,10 @@ describe("pull requests", () => {
     });
   });
 
-  it("does not say it twice when shipping again announces the same pull request, or an update repeats", () => {
+  it("does not say it twice when the same pull request is announced again, or an update repeats", () => {
     const first = log(
       opened("api", 12),
       updated("api", 12, { checks: "pending" }),
-      // Shipping again: the open pull request of the branch is found, and announced.
       opened("api", 12, { checks: "pending" }),
       updated("api", 12, { state: "merged" }),
       updated("api", 12, { state: "merged", review: "approved" }),

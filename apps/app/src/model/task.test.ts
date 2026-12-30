@@ -63,7 +63,6 @@ describe("the statuses the server takes an action in", () => {
     "running",
     "waiting",
     "review",
-    "shipping",
     "done",
     "failed",
     "cancelled",
@@ -72,14 +71,7 @@ describe("the statuses the server takes an action in", () => {
     expect(ALL.filter(canInterrupt)).toEqual(["queued", "running", "waiting"]);
   });
   it("stops anything that is not over", () => {
-    expect(ALL.filter(canStop)).toEqual([
-      "queued",
-      "preparing",
-      "running",
-      "waiting",
-      "review",
-      "shipping",
-    ]);
+    expect(ALL.filter(canStop)).toEqual(["queued", "preparing", "running", "waiting", "review"]);
   });
 });
 

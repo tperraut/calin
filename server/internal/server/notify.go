@@ -110,7 +110,7 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	if !known || previous == session.Status || session.UpdatedAt < w.started {
 		return
 	}
-	kind := pushKind(previous, session)
+	kind := pushKind(session)
 	if kind == "" {
 		if slices.Contains(notifying, session.Status) {
 			w.onDecision(decision{session: session.ID, status: session.Status, outcome: notNotified})
@@ -134,7 +134,7 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 
 var notifying = []proto.SessionStatus{proto.SessionStatusWaiting, proto.SessionStatusReview, proto.SessionStatusFailed, proto.SessionStatusDone}
 
-func pushKind(previous proto.SessionStatus, session *proto.Session) proto.PushKind {
+func pushKind(session *proto.Session) proto.PushKind {
 	if session.Status == proto.SessionStatusWaiting {
 		return proto.PushKindWaiting
 	}
@@ -146,8 +146,6 @@ func pushKind(previous proto.SessionStatus, session *proto.Session) proto.PushKi
 		return proto.PushKindReview
 	case session.Status == proto.SessionStatusFailed:
 		return proto.PushKindFailed
-	case session.Status == proto.SessionStatusDone && previous == proto.SessionStatusShipping:
-		return proto.PushKindMerged
 	}
 	return ""
 }

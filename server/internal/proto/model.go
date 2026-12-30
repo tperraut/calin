@@ -14,8 +14,7 @@ const (
 	// The agent finished; the user reads the changes.
 	SessionStatusReview SessionStatus = "review"
 
-	// Pull requests are open and being watched.
-	SessionStatusShipping  SessionStatus = "shipping"
+	// A placeholder: nothing sets it any more, and a session that has it is over.
 	SessionStatusDone      SessionStatus = "done"
 	SessionStatusFailed    SessionStatus = "failed"
 	SessionStatusCancelled SessionStatus = "cancelled"
@@ -41,14 +40,13 @@ const (
 	// The session failed.
 	AttentionError Attention = "error"
 
-	// The agents are done; the user reads the result (`review`), or its
-	// pull requests are open (`shipping`).
+	// The agents are done; the user reads the result (`review`).
 	AttentionReview Attention = "review"
 
 	// Queued, preparing or running.
 	AttentionWorking Attention = "working"
 
-	// Every pull request merged or closed.
+	// The session is `done`.
 	AttentionDone Attention = "done"
 
 	// Stopped by the user (`cancelled`).
@@ -253,7 +251,7 @@ func (s SessionStatus) IsActive() bool {
 // IsSettled is true once no agent will run again unless the user continues the session.
 func (s SessionStatus) IsSettled() bool {
 	switch s {
-	case SessionStatusReview, SessionStatusShipping, SessionStatusDone, SessionStatusFailed, SessionStatusCancelled:
+	case SessionStatusReview, SessionStatusDone, SessionStatusFailed, SessionStatusCancelled:
 		return true
 	case SessionStatusQueued, SessionStatusPreparing, SessionStatusRunning, SessionStatusWaiting:
 		return false

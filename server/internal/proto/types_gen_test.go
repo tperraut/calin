@@ -211,7 +211,6 @@ var readByName = map[string]func([]byte) (Message, error){
 	"SetModelRequest":           readType[SetModelRequest],
 	"SetTodoRequest":            readType[SetTodoRequest],
 	"Settings":                  readType[Settings],
-	"ShipRequest":               readType[ShipRequest],
 	"SizeUnit":                  readType[SizeUnit],
 	"SpanKind":                  readType[SpanKind],
 	"StartGcloudLoginRequest":   readType[StartGcloudLoginRequest],

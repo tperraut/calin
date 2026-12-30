@@ -76,13 +76,13 @@ func exists(path string) bool {
 
 func hasWorktree(repo *proto.SessionRepo) bool { return exists(filepath.Join(repo.Path, ".git")) }
 
-// refuseIfBusy refuses while an agent may be in the worktrees: by its status, or by a ship, a turn
-// or a preparation at work in them whatever the status says.
+// refuseIfBusy refuses while an agent may be in the worktrees: by its status, or by a turn or a
+// preparation at work in them whatever the status says.
 func (d *driver) refuseIfBusy() error {
 	if d.status.IsActive() || d.status == proto.SessionStatusQueued || d.status == proto.SessionStatusWaiting {
 		return conflict("the session is %s: stop it or let it finish first", d.status)
 	}
-	if d.turn.running || d.shipping.isShipping() || d.preparation != nil {
+	if d.turn.running || d.preparation != nil {
 		return conflict("the session is working in its worktrees: wait until it is done")
 	}
 	return nil

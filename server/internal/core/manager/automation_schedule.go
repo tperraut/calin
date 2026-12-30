@@ -131,7 +131,7 @@ func (m *Manager) watchAutomated(ctx context.Context) {
 		case proto.SessionStatusReview, proto.SessionStatusDone:
 			m.archiveFinished(ctx, *session.AutomationID, session.ID)
 		case proto.SessionStatusQueued, proto.SessionStatusPreparing, proto.SessionStatusRunning,
-			proto.SessionStatusWaiting, proto.SessionStatusShipping, proto.SessionStatusCancelled:
+			proto.SessionStatusWaiting, proto.SessionStatusCancelled:
 		}
 	}
 }
