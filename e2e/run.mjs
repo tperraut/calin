@@ -399,6 +399,21 @@ try {
     await two.shot("status-bar");
   }
   const GB = 1024 ** 3;
+  const growing = await open({ width: 1600, height: 800 }, "tooltip-grows", { paired: false });
+  current = growing;
+  let disk = { disk_free_bytes: null, disk_total_bytes: null };
+  await growing.page.route("**/system/memory", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ server_bytes: GB, children_bytes: GB, children_count: 2, machine_used_bytes: 10 * GB, machine_total_bytes: 40 * GB, cpu_percent: 20, ...disk }) }));
+  await growing.page.goto(`${base}/new`);
+  await growing.page.locator("footer [data-memory]").focus();
+  await growing.page.keyboard.press("Shift+Tab");
+  await growing.page.keyboard.press("Tab");
+  await growing.page.locator("[role=tooltip] [data-reading=memory]").waitFor({ timeout: 5000 });
+  disk = { disk_free_bytes: 800 * GB, disk_total_bytes: 900 * GB };
+  await growing.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await growing.page.locator("[role=tooltip] [data-reading=disk]").waitFor({ timeout: 5000 });
+  await growing.page.waitForTimeout(100);
+  const bottoms = await growing.page.evaluate(() => [document.querySelector("[role=tooltip]").getBoundingClientRect().bottom, document.querySelector("footer [data-memory]").getBoundingClientRect().top]);
+  check("the machine's tooltip opens from the keyboard and stays above the bar when a refresh adds a block", bottoms[0] <= bottoms[1], JSON.stringify(bottoms));
   const longest = JSON.stringify({ server_bytes: GB, children_bytes: GB, children_count: 100, machine_used_bytes: 99.9 * GB, machine_total_bytes: 99.9 * GB, cpu_percent: 100, disk_free_bytes: 1800 * GB, disk_total_bytes: 9999 * GB });
   for (const providers of [1, 2]) {
     const sweep = await open({ width: 1024, height: 800 }, `sweep-${providers}`, { paired: false });
