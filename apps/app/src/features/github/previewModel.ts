@@ -128,14 +128,13 @@ export function createPreviewModel(props: {
     try {
       if (list === "pulls") {
         const changed = sessions.trackWorkChanges();
-        const detail = await api.getPullRequest(repo, named.number);
+        const detail = await props.work.readPull(repo, named.number);
         if (mine !== generation) return undefined;
         const own = detail.pull_request.repo_id;
         if (repo !== own && changed(own) && detail.pull_request.state !== "merged")
           return load({ ...asked, repo: own });
         props.work.keepPull(key, detail);
         setPull(detail);
-        props.work.followCopilotWait(detail);
         read = detail;
         // The checks changed since Re-run CI was asked: the wait is over.
         const wait = props.work.rerunAskedAt(own, named.number);
@@ -193,20 +192,24 @@ export function createPreviewModel(props: {
     }),
   );
   // While a re-run or a Copilot review is awaited, read the pull request again until it ends.
-  createEffect(
-    () => {
+  const awaited = createMemo(
+    (): { key: string; every: number } | undefined => {
       const repo = pull()?.pull_request.repo_id ?? repoId();
       const number = ref()?.number;
       if (props.list !== "pulls" || repo === undefined || number === undefined) return undefined;
-      if (props.work.rerunAskedAt(repo, number) !== undefined) return RERUN_POLL_MS;
-      return props.work.copilotReviewing({ repo_id: repo, number }) ? COPILOT_POLL_MS : undefined;
+      const key = address();
+      if (props.work.rerunAskedAt(repo, number) !== undefined) return { key, every: RERUN_POLL_MS };
+      return props.work.copilotReviewing({ repo_id: repo, number })
+        ? { key, every: COPILOT_POLL_MS }
+        : undefined;
     },
-    (every) => {
-      if (every === undefined) return;
-      const timer = setInterval(() => void load(), every);
-      return () => clearInterval(timer);
-    },
+    { equals: (a, b) => a?.key === b?.key && a?.every === b?.every },
   );
+  createEffect(awaited, (now) => {
+    if (now === undefined) return;
+    const timer = setInterval(() => void load(), now.every);
+    return () => clearInterval(timer);
+  });
 
   // The "Files changed" tab of a pull request. Its diff is read when the tab is opened, not
   // before: a pull request can be large and most previews never look at it.

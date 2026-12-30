@@ -52,11 +52,8 @@ export function PullRequestActions(props: {
   const state = () => props.detail.pull_request.state;
   const readyWhy = (): Blocker | undefined => readyBlock([one()], repoName);
   const copilotWhy = (): Blocker | undefined => copilotBlock(one(), repoName);
-  const reviewing = () => props.work.copilotReviewing(props.detail.pull_request);
-  const askCopilot = () => {
-    const shown = props.detail;
-    void actions.askCopilot(shown.pull_request, () => props.work.startCopilotWait(shown));
-  };
+  const reviewing = () =>
+    copilotWhy() === undefined && props.work.copilotReviewing(props.detail.pull_request);
   const mergeWhy = (): Blocker | undefined =>
     changesBlock([one()], repoName) ?? mergeBlock([one()], repoName);
   const allowed = createMemo(() => allowedMethods([one()]));
@@ -114,7 +111,7 @@ export function PullRequestActions(props: {
           <Button
             look="github"
             disabled={actions.busy() || copilotWhy() !== undefined || reviewing()}
-            onClick={askCopilot}
+            onClick={() => void actions.askCopilot(props.detail.pull_request, props.work)}
           >
             <Show when={reviewing()} fallback="Copilot review">
               <Icon name="refreshUsage" class="animate-spin motion-reduce:animate-none" />

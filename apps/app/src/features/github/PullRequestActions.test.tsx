@@ -3,7 +3,7 @@ import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import type { WorkReview } from "@calin/client/gen/WorkReview";
-import { makeRepo } from "@calin/client/testing/fixtures";
+import { deferred, makeRepo } from "@calin/client/testing/fixtures";
 import { makeCiCheck, makeCiRun, makePullDetail, makeWorkPull } from "@calin/client/testing/work";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -11,6 +11,7 @@ import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle } from "../../test/render";
 import { COPILOT_POLL_MS, RERUN_POLL_MS } from "./previewModel";
+import { workStoreOf } from "./work";
 
 beforeEach(() =>
   localStorage.setItem(UI_KEY, JSON.stringify({ lists: { pulls: { mine: false, picked: true } } })),
@@ -343,6 +344,120 @@ describe("the preview's Copilot review", () => {
     await says(host, ASK);
   });
 
+  it("keeps the wait through a failed read of the bots, until a review newer than the last listing", async () => {
+    const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+    const { host, readAgain } = await open(one, REVIEWING);
+    const problem = { review_threads_problem: "The line comments could not be read." };
+    one.github.detail = { review_requests: [COPILOT], reviews: [copilotReview("PRR_1")] };
+    await readAgain();
+    one.github.detail = { ...problem, reviews: [copilotReview("PRR_1")] };
+    await readAgain();
+    expect(copilot(host)?.textContent).toBe(REVIEWING);
+    one.github.detail = {
+      ...problem,
+      reviews: [copilotReview("PRR_1"), copilotReview("PRR_2")],
+    };
+    await readAgain();
+    await says(host, ASK);
+  });
+
+  it("ignores a read of the panel that began before the dialog's newer one", async () => {
+    const one = copilotServer({ state: "open" });
+    const { host, readAgain } = await open(one);
+    const stale = deferred<PullRequestDetail>();
+    one.getPullRequest.mockReturnValueOnce(stale.promise);
+    await readAgain();
+    find<HTMLElement>(preview(host), 'a[aria-label="Open at full size"]').click();
+    const dialog = () => find(document.body, '[role="dialog"]');
+    await until(() => button(dialog(), ASK) !== undefined);
+    one.requestReview.mockImplementationOnce(() => {
+      one.github.detail = { review_requests: [COPILOT] };
+      return Promise.resolve();
+    });
+    button(dialog(), ASK)?.click();
+    await until(
+      () => button(dialog(), REVIEWING) !== undefined && text(dialog()).includes("Asked: Copilot"),
+    );
+    stale.resolve(makePullDetail(one.github.pull));
+    await settle();
+    await settle();
+    expect(button(dialog(), REVIEWING)).toBeDefined();
+  });
+
+  it("does not take a review finished before the click for the new one, asked from a kept detail", async () => {
+    const one = copilotServer({ state: "open" });
+    const { host, readAgain } = await open(one);
+    find<HTMLElement>(preview(host), 'a[aria-label="Close"]').click();
+    await until(() => host.querySelector('aside[aria-label="Preview"]') === null);
+    one.github.detail = { reviews: [copilotReview("PRR_1")] };
+    one.getPullRequest.mockReturnValueOnce(new Promise(() => undefined));
+    find<HTMLElement>(host, 'a[href*="preview=acme%2Fweb%2F77"]').click();
+    await says(host, ASK);
+    copilot(host)?.click();
+    await until(() => one.requestReview.mock.calls.length === 1);
+    await readAgain();
+    await says(host, REVIEWING);
+    one.github.detail = { reviews: [copilotReview("PRR_1"), copilotReview("PRR_2")] };
+    await readAgain();
+    await says(host, ASK);
+  });
+
+  describe("while GitHub has not answered the click", () => {
+    const pending = async () => {
+      const one = copilotServer({ state: "open" });
+      const app = await open(one);
+      const answer = deferred<void>();
+      one.requestReview.mockReturnValueOnce(answer.promise);
+      copilot(app.host)?.click();
+      await until(() => one.requestReview.mock.calls.length === 1);
+      return { ...app, one, answer };
+    };
+
+    it("counts a review that becomes visible as an older one", async () => {
+      const { host, one, answer, readAgain } = await pending();
+      one.github.detail = { reviews: [copilotReview("PRR_1")] };
+      await readAgain();
+      answer.resolve();
+      await until(() => copilot(host)?.disabled === false || copilot(host)?.textContent !== ASK);
+      await readAgain();
+      expect(copilot(host)?.textContent).toBe(REVIEWING);
+    });
+
+    it("starts no wait when the pull request is merged meanwhile", async () => {
+      const { host, one, answer, readAgain } = await pending();
+      one.github.pull = { ...one.github.pull, state: "merged" };
+      await readAgain();
+      await until(() => text(preview(host)).includes("is merged"));
+      one.getPullRequest.mockReturnValue(new Promise(() => undefined));
+      answer.resolve();
+      await settle();
+      await settle();
+      expect(copilot(host)?.textContent).toBe(ASK);
+    });
+  });
+
+  it("does not ask when the pull request cannot be read again, and says why", async () => {
+    const one = copilotServer({ state: "open" });
+    const { host } = await open(one);
+    one.getPullRequest.mockRejectedValueOnce(new Error("GitHub is away"));
+    copilot(host)?.click();
+    await until(() => text(preview(host)).includes("web #77: GitHub is away"));
+    expect(one.requestReview).not.toHaveBeenCalled();
+    await says(host, ASK);
+  });
+
+  it("does not ask when the pull request was merged since it was shown, and says why", async () => {
+    const one = copilotServer({ state: "open" });
+    const { host } = await open(one);
+    one.github.pull = { ...one.github.pull, state: "merged" };
+    copilot(host)?.click();
+    await until(() => host.querySelector('aside [role="alert"]') !== null);
+    expect(text(find(host, 'aside [role="alert"]'))).toBe(
+      "web #77 is merged: Copilot reviews open pull requests only.",
+    );
+    expect(one.requestReview).not.toHaveBeenCalled();
+  });
+
   it("still says so when the preview is closed and opened again", async () => {
     const one = copilotServer({ state: "open", checks: "passing" });
     const { host } = await open(one);
@@ -404,6 +519,32 @@ describe("the preview's Copilot review", () => {
       await says(host, ASK);
       await pass(3 * COPILOT_POLL_MS);
       expect(one.getPullRequest).toHaveBeenCalledTimes(reads + 2);
+    });
+
+    it("keeps its pace when a read lands late and when another pull request is awaited", async () => {
+      const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+      const { api } = await open(one, REVIEWING);
+      const reads = () => one.getPullRequest.mock.calls.filter((call) => call[1] === 77).length;
+      const before = reads();
+      const late = deferred<PullRequestDetail>();
+      one.getPullRequest.mockReturnValueOnce(late.promise);
+      await pass(COPILOT_POLL_MS);
+      expect(reads()).toBe(before + 1);
+      await pass(8_000);
+      late.resolve(
+        makePullDetail(one.github.pull, { review_requests: [COPILOT], body: "Landed late." }),
+      );
+      await settle();
+      await pass(COPILOT_POLL_MS - 8_000);
+      expect(reads()).toBe(before + 2);
+      await pass(10_000);
+      one.getPullRequest.mockResolvedValueOnce(
+        makePullDetail(makeWorkPull("api", 9), { review_requests: [COPILOT] }),
+      );
+      await workStoreOf(api).readPull("api", 9);
+      await settle();
+      await pass(COPILOT_POLL_MS - 10_000);
+      expect(reads()).toBe(before + 3);
     });
 
     it("stops when the preview closes", async () => {

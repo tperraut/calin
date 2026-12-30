@@ -77,6 +77,9 @@ export function createWork(api: WorkApi) {
   const [rerunAsked, setRerunAsked] = createSignal<ReadonlyMap<string, string>>(new Map());
   // The Copilot reviews that are running, by pull request.
   const [copilotWaits, setCopilotWaits] = createSignal<ReadonlyMap<string, CopilotWait>>(new Map());
+  // The newest thing known of each pull request, by when it began: reads can land out of order.
+  const latest = new Map<string, { began: number; detail: PullRequestDetail }>();
+  let clock = 0;
   const asked = new Set<string>();
   const pullDetails = new Map<string, PullRequestDetail>();
   const issueDetails = new Map<string, IssueDetail>();
@@ -262,18 +265,27 @@ export function createWork(api: WorkApi) {
     /** Whether Copilot reviews this pull request now, as far as the clicks and the reads say. */
     copilotReviewing: (pull: PullRef): boolean =>
       copilotWaits().has(itemKey(pull.repo_id, pull.number)),
-    /** Notes that GitHub took the request for a Copilot review of the pull request shown. */
-    startCopilotWait(shown: PullRequestDetail): void {
-      const { repo_id, number } = shown.pull_request;
-      setCopilotWaits((known) =>
-        withEntry(known, itemKey(repo_id, number), copilotWaitFrom(shown)),
-      );
+    /**
+     * Notes that GitHub took the request for a Copilot review of a pull request that was read:
+     * what began to be read before this says nothing about that review.
+     */
+    startCopilotWait(pull: PullRef): void {
+      const key = itemKey(pull.repo_id, pull.number);
+      const last = latest.get(key);
+      if (last === undefined) return;
+      latest.set(key, { ...last, began: ++clock });
+      setCopilotWaits((known) => withEntry(known, key, copilotWaitFrom(last.detail)));
     },
-    /** Follows what a read of the pull request says about its Copilot review. */
-    followCopilotWait(read: PullRequestDetail): void {
-      const { repo_id, number } = read.pull_request;
-      const key = itemKey(repo_id, number);
-      setCopilotWaits((known) => withEntry(known, key, copilotWaitAfter(known.get(key), read)));
+    /** Reads a pull request in full, and follows what it says about its Copilot review. */
+    async readPull(repo: string, number: number): Promise<PullRequestDetail> {
+      const began = ++clock;
+      const detail = await api.getPullRequest(repo, number);
+      const key = itemKey(detail.pull_request.repo_id, number);
+      if (began > (latest.get(key)?.began ?? 0)) {
+        latest.set(key, { began, detail });
+        setCopilotWaits((known) => withEntry(known, key, copilotWaitAfter(known.get(key), detail)));
+      }
+      return detail;
     },
     /**
      * The last detail read of a pull request or an issue, by `?preview=` address (`repoKey#number`):
