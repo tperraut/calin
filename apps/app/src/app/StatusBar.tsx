@@ -1,5 +1,6 @@
 import { onSettled, Show, useContext } from "solid-js";
 import { doctorOf } from "../features/settings/doctor";
+import { UpdateIcon } from "../features/update";
 import { IconButton } from "../ui/IconButton";
 import { TaskCounts, TodayCost, UsageArea } from "./Counts";
 import { href } from "./address";
@@ -9,7 +10,7 @@ import { keysFor } from "./keys";
 import { MemoryUse } from "./MemoryUse";
 
 /**
- * The desk's status bar: panel toggles, running / need you / to review, the plan's use per
+ * The desk's status bar: panel toggles, running / need you / to review, Google Cloud and an update of Calin, the plan's use per
  * provider in the middle (each window with its time left), then the day's cost, the home
  * terminal, scheduled tasks, Doctor and Settings.
  */
@@ -42,6 +43,7 @@ export function StatusBar() {
         />
         <TaskCounts />
         <GcloudButton placement="above" />
+        <UpdateIcon placement="above" />
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />

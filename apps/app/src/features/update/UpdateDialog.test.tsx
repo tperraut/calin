@@ -9,7 +9,8 @@ import { find, settle } from "../../test/render";
 
 const available: AvailableUpdate = {
   version: "1.1.0",
-  notes: "## Features\n\n- A <b>new</b> thing ![x](https://example.com/x.png)\n",
+  notes:
+    '## Features\n\n- A <b>new</b> thing ![x](https://example.com/x.png)\n- <em>old</em> &lt;b> <a href="javascript:bad()">no</a> <script>bad()</script>\n',
   url: "https://github.com/tperraut/calin/releases/tag/v1.1.0",
   manual: null,
 };
@@ -26,7 +27,7 @@ const press = async (button: HTMLButtonElement | undefined) => {
   flush();
   await settle();
 };
-const opener = '[aria-label="Update Calin to 1.1.0"]';
+const opener = '[aria-label="New calin version 1.1.0 available !"]';
 const dialog = () => find(document, '[role="dialog"]');
 async function open(api: Partial<Api>, width?: number) {
   const app = await mountApp("/settings", { api, width });
@@ -35,13 +36,18 @@ async function open(api: Partial<Api>, width?: number) {
 }
 
 describe("the Update button", () => {
-  it("stands beside the version only when there is an update", async () => {
-    const { host } = await mountApp("/settings", { api: offering() });
-    const head = find(host, "nav > header");
-    expect(find(head, "a").textContent).toBe("Calin - v1.0.0");
-    expect(find(head, "a").nextElementSibling?.getAttribute("aria-label")).toBe(
-      "Update Calin to 1.1.0",
+  it.each([true, false])("follows Google Cloud in the status bar (%s)", async (installed) => {
+    const getGcloud = () =>
+      Promise.resolve({ installed, signed_in: false, account: null, login: null });
+    const { host } = await mountApp("/settings", { api: offering({}, { getGcloud }) });
+    expect(find(host, "nav > header").textContent).toBe("Calin - v1.0.0");
+    const shown = [...find(host, "footer > div").querySelectorAll("button")];
+    const names = shown.map((one) => one.getAttribute("aria-label"));
+    const last = "New calin version 1.1.0 available !";
+    expect(names.slice(installed ? -2 : -1)).toEqual(
+      installed ? ["Sign in to Google Cloud", last] : [last],
     );
+    expect(names.includes("Sign in to Google Cloud")).toBe(installed);
   });
 
   it("is not there without one, and a build that is no release says dev", async () => {
@@ -59,15 +65,17 @@ describe("the Update button", () => {
 });
 
 describe("the update's dialog", () => {
-  it("names both versions and shows the notes without HTML or images", async () => {
+  it("names both versions and shows the notes with their HTML, and nothing unsafe", async () => {
     await open(offering());
     const text = dialog().textContent;
     expect(text).toContain("Update Calin to 1.1.0");
     expect(text).toContain("Version 1.0.0 runs now.");
     const notes = find(dialog(), '[aria-label="Release notes"]');
     expect(find(notes, "h3").textContent).toBe("Features");
-    expect(notes.textContent).toContain("<b>new</b>");
-    expect(notes.querySelector("img, b")).toBeNull();
+    expect(find(notes, "b").textContent).toBe("new");
+    expect(find(notes, "em").textContent).toBe("old");
+    expect(notes.textContent).toContain("old <b> no");
+    expect(notes.querySelector('img, script, a[href^="javascript:"]')).toBeNull();
     expect(text).not.toContain("running.");
   });
 

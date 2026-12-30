@@ -1,5 +1,11 @@
-import { matchesOutsideCode, parseInline, parseMarkdown, type Block } from "@calin/client/markdown";
-import type { JSX } from "@solidjs/web";
+import {
+  matchesOutsideCode,
+  parseInline,
+  parseMarkdown,
+  safeHref,
+  type Block,
+} from "@calin/client/markdown";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { createMemo, For } from "solid-js";
 import { blockElement, inlines, MarkupContext } from "../flow/Markdown";
 import { attribute } from "./model";
@@ -86,10 +92,12 @@ function parts(blocks: Block[]): Part[] {
 const inline = new RegExp(
   [
     /<details\b(?<attrs>[^<>]*)>\s*<summary\b[^<>]*>(?<summary>[^<\n]{0,2048})<\/summary>(?<content>[^<\n]{0,2048})<\/details>/,
-    /<(?<name>b|sub|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
+    /<(?<name>b|strong|i|em|u|ins|s|del|mark|sub|sup|kbd|code)\b[^<>]*>(?<body>[^<]*)<\/\k<name>>/,
+    /<a\b(?<anchor>[^<>]*)>(?<label>[^<]+)<\/a>/,
     /<br\s*\/?>/,
     /(?:<a\b[^<>]*>\s*)?(?:<picture>\s*(?:<source\b[^<>]*>\s*)*)?<img\b[^<>]*>(?:\s*<\/picture>)?(?:\s*<\/a>)?/,
     /\[!\[(?<badge>[^\][\n]*)\]\((?<image>[^\s)[]{1,2048})\)\]\((?<link>[^\s)[]{1,2048})\)/,
+    /<\/?(?<layout>b|strong|i|em|u|ins|s|del|mark|sub|sup|kbd|code|pre|p|div|span|center|font|small|big|h[1-6]|ul|ol|li|dl|dt|dd|hr|blockquote|table|thead|tbody|tr|th|td)\b[^<>]*>/,
     /!\[(?<alt>[^\][\n]*)\]\((?<src>[^\s)[]{1,2048})(?:\s+"[^"]*")?\)/,
   ]
     .map((pattern) => pattern.source)
@@ -127,18 +135,45 @@ function picture(tag: string) {
 }
 
 function markup(match: RegExpExecArray): JSX.Element {
-  const { name, body, alt, src, badge, image, link } = match.groups ?? {};
+  const { name, body, anchor, label, layout, alt, src, badge, image, link } = match.groups ?? {};
   if (match.groups?.summary !== undefined) {
     const { attrs, summary, content } = match.groups;
     return partElement(fold(attrs, summary, parseMarkdown(content, 0, reader)));
   }
-  switch (name?.toLowerCase()) {
+  if (label !== undefined) {
+    const href = safeHref(decode(attribute(anchor, "href") ?? ""));
+    const children = parseInline(label, 0, true);
+    return inlines(href === undefined ? children : [{ kind: "link", href, children }]);
+  }
+  // A tag that only lays out, or one left without its pair: its text stays.
+  if (layout !== undefined) return /^<li\b/i.test(match[0]) ? "• " : "";
+  const tag = name?.toLowerCase();
+  switch (tag) {
     case "code":
       return inlines([{ kind: "code", text: decode(body) }]);
     case "b":
-      return <b class="font-semibold">{inlines(parseInline(body))}</b>;
+    case "strong":
+      return (
+        <Dynamic component={tag} class="font-semibold">
+          {inlines(parseInline(body))}
+        </Dynamic>
+      );
+    case "kbd":
+      return (
+        <kbd class="rounded-small border border-line px-1 font-code text-mono">
+          {inlines(parseInline(body))}
+        </kbd>
+      );
+    case "i":
+    case "em":
+    case "u":
+    case "ins":
+    case "s":
+    case "del":
+    case "mark":
     case "sub":
-      return <sub>{inlines(parseInline(body))}</sub>;
+    case "sup":
+      return <Dynamic component={tag}>{inlines(parseInline(body))}</Dynamic>;
     default:
       if (image) return <PullImage src={image} alt={badge} link={link} />;
       if (src) return <PullImage src={src} alt={alt} />;

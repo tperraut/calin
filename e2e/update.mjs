@@ -21,7 +21,9 @@ const NOTES = [
   "",
   "### Fixes",
   "",
-  "- a <b>tag</b> stays text, and so does ![an image](https://example.com/x.png)",
+  "- a <b>tag</b> is drawn, and ![an image](https://example.com/x.png) is a link",
+  ...Array.from({ length: 80 }, (_, i) => `- **store:** fix number ${i + 1} of a long list, with its [commit](https://github.com/tperraut/calin/commit/${"0".repeat(40)})`),
+  `- ${"unbroken".repeat(40)}`,
 ].join("\n");
 
 let github;
@@ -54,7 +56,7 @@ try {
 }
 
 const loader = (page) => page.getByRole("dialog", { name: /^Updating Calin/ });
-const updateButton = (page) => page.locator("header").getByRole("button", { name: /^Update Calin to / });
+const updateButton = (page) => page.getByRole("button", { name: /^New calin version .* available !$/ });
 const updateDialog = (page) => page.getByRole("dialog", { name: /^Update Calin to / });
 const shownVersion = async (page) => (await page.locator("nav > header a").first().innerText()).trim();
 /** A mark a page loses when it loads again. */
@@ -86,9 +88,11 @@ try {
   await second.goto(`${base}/settings/behaviour`);
   await phone.page.goto(`${base}/settings`);
   await Promise.all(tabs.map((tab) => updateButton(tab).waitFor({ timeout: 15000 })));
-  check("an Update button stands beside the version, and in the phone's top bar", (await shownVersion(page)) === "Calin - v1.0.0" && (await phone.page.locator("header").getByRole("button", { name: "Update Calin to 1.1.0" }).isVisible()));
-
-  check("the button does not cut the version", await page.locator("nav > header a").first().evaluate((link) => link.scrollWidth <= link.clientWidth));
+  check("an icon tells of the update in the status bar, and in the phone's top bar", (await shownVersion(page)) === "Calin - v1.0.0" && (await updateButton(page.locator("footer")).isVisible()) && (await updateButton(phone.page.locator("header")).isVisible()));
+  await updateButton(page).hover();
+  await page.getByRole("tooltip").filter({ hasText: /^New calin version 1\.1\.0 available !$/ }).waitFor({ timeout: 3000 });
+  check("its tooltip names the new version", true);
+  await desk.shot("button");
 
   // ---- The dialog.
   await updateButton(page).click();
@@ -99,11 +103,22 @@ try {
   const said = await updateDialog(page).innerText();
   check("a task started meanwhile is counted in the open dialog, which names both versions", said.includes("Update Calin to 1.1.0") && said.includes("Version 1.0.0 runs now"));
   const notes = updateDialog(page).getByRole("region", { name: "Release notes" });
-  check("the notes keep HTML as text and load no image", (await notes.innerText()).includes("<b>tag</b>") && (await notes.locator("img, b").count()) === 0);
+  check("the notes draw their HTML and load no image", (await notes.locator("b").first().innerText()) === "tag" && (await notes.locator("img").count()) === 0);
   await desk.shot("dialog");
   await updateButton(phone.page).click();
   await updateDialog(phone.page).getByText("1 task is still running.").waitFor();
-  check("the dialog fits a phone", await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  for (const [name, tab] of [["desk", page], ["phone", phone.page]]) {
+    const fit = await updateDialog(tab).evaluate((card) => {
+      const region = card.querySelector('[aria-label="Release notes"]');
+      const inside = (one) => one.getBoundingClientRect().top >= 0 && one.getBoundingClientRect().bottom <= window.innerHeight;
+      return {
+        whole: inside(card) && [...card.querySelectorAll("h2, button")].every(inside) && card.scrollHeight <= card.clientHeight,
+        scrolls: region.scrollHeight > region.clientHeight && region.clientHeight >= 96,
+        narrow: region.scrollWidth <= region.clientWidth && document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    check(`with a long changelog the ${name}'s dialog fits, and only the notes scroll`, Object.values(fit).every(Boolean), JSON.stringify(fit));
+  }
   await phone.shot("dialog");
   await updateDialog(phone.page).getByRole("button", { name: "Cancel" }).click();
 
@@ -155,9 +170,8 @@ try {
   await second.mouse.move(DESKTOP.width / 2, 0);
   await second.getByRole("group", { name: "Look for a new version" }).scrollIntoViewIfNeeded();
   await second.screenshot({ path: join(shots, "desk-setting.png") });
-  await page.getByRole("button", { name: "Update Calin to 1.2.0" }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "New calin version 1.2.0 available !" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Dismiss notification" }).click();
-  await desk.shot("button");
   await startTask("Write the changelog");
   // The old app's worker, which a browser may still have: the reload must not come from it.
   await second.evaluate(() => navigator.serviceWorker.register("/sw.js").then(() => undefined));

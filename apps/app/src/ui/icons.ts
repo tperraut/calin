@@ -46,6 +46,7 @@ import remove from "@material-symbols/svg-400/outlined/remove.svg?raw";
 import rightPanelClose from "@material-symbols/svg-400/outlined/right_panel_close.svg?raw";
 import schedule from "@material-symbols/svg-400/outlined/schedule.svg?raw";
 import search from "@material-symbols/svg-400/outlined/search.svg?raw";
+import systemUpdate from "@material-symbols/svg-400/outlined/system_update_alt.svg?raw";
 import settings from "@material-symbols/svg-400/outlined/settings.svg?raw";
 import stop from "@material-symbols/svg-400/outlined/stop.svg?raw";
 import stopCircle from "@material-symbols/svg-400/outlined/stop_circle.svg?raw";
@@ -90,6 +91,7 @@ const MATERIAL = {
   memory: ["memory_alt", memoryAlt],
   googleCloud: ["cloud", cloud],
   refreshUsage: ["refresh", refresh],
+  updateCalin: ["system_update_alt", systemUpdate],
   back: ["arrow_back", arrowBack],
 
   // Task rows and sections

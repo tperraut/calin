@@ -99,9 +99,11 @@ the update, with the reason and the commands to run instead of the button.
 
 ## 6. In the app
 
-An Update button next to the version. Its dialog names both versions, shows the notes as text the
-app does not trust, warns about running tasks and asks to confirm. From then on a full-screen loader
-takes every click and key, in every open tab, until the server answers again; then the page reloads.
-When the update failed or went back, the page opens again and says why. After 7 minutes (5 for the
+A filled icon in the status bar, after Google Cloud's, only while an update is available; on a
+phone, in the top bar. Its dialog names both versions, draws the notes as the app draws a GitHub
+description (plain tags only: no script, no image from elsewhere) and scrolls them alone when they
+are long, warns about running tasks and asks to confirm. From then on a full-screen loader takes
+every click and key, in every open tab, until the server answers again; then the page reloads. When
+the update failed or went back, the page opens again and says why. After 7 minutes (5 for the
 download, the rest for the trial and the restart) the loader offers to reload, so that no tab stays
 locked. A tab that was away during the update reloads when it finds another version than its own.
