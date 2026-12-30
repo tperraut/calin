@@ -1000,7 +1000,9 @@ merged. Calin never merges or closes anything to get there.
   `merged`: the linked pull requests that count as merged from then on. When archiving, one whose
   state is not known counts. A pull request that GitHub says was merged before the last such move
   (`merged_at`) counts too, on record or not.
-- **When it is decided.** The session's driver decides. It is asked each time the task or a session
+- **When it is decided.** The session's driver decides, and `done` is written only if no session of
+  the task has a newer event than those it decided on: a link or a child's turn that comes in
+  between has it decide again. It is asked each time the task or a session
   below it changes (a turn, a step, a to-do, a link, background work), each time the pull requests
   of a repo change (a read of GitHub, a merge from Calin's dialog), and when the server starts.
 - **Afterwards.** The idle agent's process ends; background work of a session that is archived goes

@@ -127,7 +127,7 @@ func (d *driver) setArchived(archived bool) error {
 		if d.status == proto.SessionStatusDone {
 			return nil
 		}
-		return d.becomeDone(true)
+		return d.moveDone(&proto.EventSessionStatus{Status: proto.SessionStatusDone}, true, nil)
 	}
 	if d.status != proto.SessionStatusReview {
 		if err := d.moveDone(&proto.EventSessionStatus{Status: proto.SessionStatusReview}, false, nil); err != nil {

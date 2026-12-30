@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -694,6 +695,50 @@ func TestARepoBeingAttachedHoldsTheTaskBackUntilItIsReady(t *testing.T) {
 	writeFile(t, filepath.Dir(gate), "gate", "")
 	check(t, finish(t, attaching))
 	d.done()
+}
+
+func TestATaskIsNeverDoneOverAnOpenPullRequestLinkedMeanwhile(t *testing.T) {
+	d := newDeliverer(t)
+	d.lead.emit(t, agents.Exited{})
+	d.github(1, pullMerged)
+	d.github(2, pullOpen)
+	for round := range 150 {
+		id := d.session("Fix the parser", "mock")
+		d.until(id, 0, proto.SessionStatusReview)
+		var racing sync.WaitGroup
+		racing.Go(func() { d.link(id, 1, proto.LinkOriginOpened) })
+		racing.Go(func() {
+			time.Sleep(time.Duration(round%30) * 20 * time.Microsecond)
+			d.link(id, 2, proto.LinkOriginOpened)
+		})
+		racing.Wait()
+		d.settled(id)
+		open := false
+		for _, event := range d.log(id) {
+			if linked, ok := event.Body.(*proto.EventWorkLinked); ok && linked.Link.Number == 2 {
+				open = true
+			}
+			if open && isStatus(proto.SessionStatusDone)(event) {
+				t.Fatalf("round %d: done after an open pull request was linked", round)
+			}
+		}
+	}
+}
+
+func TestADecisionTheTeamOvertookIsTakenAgain(t *testing.T) {
+	d := newDeliverer(t)
+	d.link(d.id, 1, proto.LinkOriginOpened)
+	d.github(2, pullOpen)
+	check(t, d.m.tell(d.ctx, d.id, func(driver *driver) error {
+		judged, err := d.m.readPullLinks(d.ctx)
+		check(t, err)
+		d.link(d.id, 2, proto.LinkOriginUser)
+		if err := driver.recordDone(judged, &proto.EventSessionStatus{Status: proto.SessionStatusDone}, false, store.EventDraft{Team: judged.team(d.id)}); !errors.Is(err, store.ErrTeamMoved) {
+			t.Errorf("decided on links that are gone: %v", err)
+		}
+		return nil
+	}))
+	d.wantReview()
 }
 
 func TestArchivingKeepsTheBackgroundWorkOfASession(t *testing.T) {

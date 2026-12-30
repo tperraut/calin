@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"os"
 	"time"
@@ -46,7 +47,12 @@ type EventDraft struct {
 	// TS is the moment it is about, in Unix milliseconds; 0 for now.
 	TS   int64
 	Body proto.EventBody
+	// Team, when set, is the last event of each session of the task the event was decided on: once
+	// one of them went on, or a session joined, the append is refused with [ErrTeamMoved].
+	Team map[string]uint64
 }
+
+var ErrTeamMoved = errors.New("the team moved since this was decided")
 
 // Subscription is a session's events from a point on: Backlog holds every event after the
 // requested sequence number up to HeadSeq, Live yields every later one. Together they contain each

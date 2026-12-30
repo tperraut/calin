@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"time"
 
@@ -127,6 +128,13 @@ func (s *Store) append(sessionID string, draft EventDraft) (*proto.Event, error)
 	}
 	if err := s.writable(sessionID); err != nil {
 		return nil, err
+	}
+	if draft.Team != nil {
+		if team, err := teamHeads(s.db, sessionID); err != nil {
+			return nil, err
+		} else if !maps.Equal(team, draft.Team) {
+			return nil, ErrTeamMoved
+		}
 	}
 	event := &proto.Event{
 		ID:        s.ids.Next(),
