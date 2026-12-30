@@ -266,7 +266,7 @@ func TestPageReviewThreads(t *testing.T) {
  {"isResolved":false,"isOutdated":false,"path":"src/a.rs","line":3,
  "comments":{"nodes":[{"author":{"login":"copilot-pull-request-reviewer"},"body":"Why?",
  "createdAt":"2026-12-15T14:43:25Z","url":null,"pullRequestReview":{"id":"PRR_1"}}]}}
- ]}}}}}`)
+ ]},"reviewRequests":{"nodes":[]}}}}}`)
 	page, err = f.m.PullRequestPage(f.ctx, api.ID, 7)
 	check(t, err)
 	equal(t, page.ReviewThreadsProblem == nil, true)
@@ -276,6 +276,24 @@ func TestPageReviewThreads(t *testing.T) {
 	equal(t, f.calls("api\tapi graphql"), 2)
 	_, err = f.m.PullRequestDetail(f.ctx, api.ID, 7)
 	check(t, err)
+	equal(t, f.calls("api\tapi graphql"), 2)
+}
+
+func TestPageNamesTheBotsAskedToReview(t *testing.T) {
+	f := githubScript(t, false)
+	api := f.githubRepo("api")
+	f.byHand("api", 7, "topic", "OPEN")
+	asked := func() []string {
+		t.Helper()
+		page, err := f.m.PullRequestPage(f.ctx, api.ID, 7)
+		check(t, err)
+		return page.ReviewRequests
+	}
+	equal(t, asked(), []string{})
+	const bot = `{"requestedReviewer":{"__typename":"Bot","login":"copilot-pull-request-reviewer"}}`
+	writeFile(t, f.gh, "threads/api", `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]},
+ "reviewRequests":{"nodes":[`+bot+`,`+bot+`]}}}}}`)
+	equal(t, asked(), []string{"copilot-pull-request-reviewer"})
 	equal(t, f.calls("api\tapi graphql"), 2)
 }
 

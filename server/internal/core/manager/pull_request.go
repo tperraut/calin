@@ -69,17 +69,27 @@ func (m *Manager) PullRequestPage(ctx context.Context, id string, n uint32) (pro
 	defer cancel()
 	defer context.AfterFunc(m.background.ctx, cancel)()
 	methods := pageRead(m.background, func() ([]proto.MergeMethod, error) { return m.mergeMethods(ctx, a) })
-	threads := pageRead(m.background, func() ([]proto.ReviewThread, error) { return m.github.ReviewThreads(ctx, a.dir, n) })
+	activity := pageRead(m.background, func() (git.ReviewActivity, error) { return m.github.ReviewActivity(ctx, a.dir, n) })
 	detail, err := m.PullRequestDetail(ctx, id, n)
 	if allowed, ok := <-methods; ok {
 		detail.AllowedMergeMethods = allowed
 	}
-	if reviews, ok := <-threads; ok {
-		detail.ReviewThreads = reviews
+	if read, ok := <-activity; ok {
+		detail.ReviewThreads = read.Threads
+		detail.ReviewRequests = withMissing(detail.ReviewRequests, read.AskedBots)
 	} else {
 		detail.ReviewThreadsProblem = new("The line comments could not be read.")
 	}
 	return detail, err
+}
+
+func withMissing(names, more []string) []string {
+	for _, name := range more {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func pageRead[T any](tasks *background, read func() (T, error)) <-chan T {
