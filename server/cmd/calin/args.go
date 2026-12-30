@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"calin/internal/text"
+	"calin/internal/update"
 )
 
 type kind int
@@ -33,6 +34,7 @@ type spec struct {
 type invocation struct {
 	command *spec
 	values  map[string][]string
+	arrival *update.Arrival
 }
 
 func (i invocation) lookup(name string) (string, bool) {
@@ -241,7 +243,7 @@ func (p *parser) end() (invocation, *stop) {
 		return invocation{}, p.fail("the following required arguments were not provided:\n"+strings.Join(missing, "\n"),
 			"", p.command.usage(p.path, used))
 	}
-	return invocation{p.command, p.values}, nil
+	return invocation{command: p.command, values: p.values}, nil
 }
 
 // helpFor answers "help", followed by the names of a command.
