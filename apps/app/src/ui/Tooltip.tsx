@@ -10,7 +10,8 @@ export const LONG_PRESS_SHOWN_MS = 1500;
 const MOVE_TOLERANCE = 8;
 
 export type TooltipProps = {
-  text: string;
+  /** What it says; an element for a text that needs a layout. */
+  text: JSX.Element;
   placement?: "below" | "above";
   /** One element: the control the tooltip names. */
   children: JSX.Element;

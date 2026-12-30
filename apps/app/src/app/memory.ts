@@ -2,6 +2,7 @@ import type { Api } from "@calin/client/api/http";
 import type { SystemMemory } from "@calin/client/gen/SystemMemory";
 import { sizeParts, sizeWords } from "@calin/client/sizes";
 import { createSignal } from "solid-js";
+import type { IconName } from "../ui/icons";
 
 /** How often the use is read while the tab is visible. */
 export const MEMORY_REFRESH_MS = 10_000;
@@ -44,21 +45,27 @@ export function createMemory(api: Pick<Api, "getSystemMemory">) {
   };
 }
 
-/** The server and everything it started. */
-const calinBytes = (use: SystemMemory) => use.server_bytes + (use.children_bytes ?? 0);
+/** Two sizes of one resource, the second its total, and the percentage of it in use. */
+type Space = { bytes: number; total: number; percent: number };
 
-/** The whole machine's memory; `undefined` where the server could not read it. */
-function machineOf(use: SystemMemory) {
-  // An older server leaves the machine's fields out.
-  const used = use.machine_used_bytes ?? undefined;
-  const total = use.machine_total_bytes ?? undefined;
-  if (used === undefined || total === undefined || total === 0) return undefined;
-  return { used, total, percent: `${Math.round((used / total) * 100)}%` };
+/** The machine's memory in use and all it has; `undefined` where the server could not read it. */
+export function memorySpace(use: SystemMemory): Space | undefined {
+  return spaceOf(use.machine_used_bytes, use.machine_total_bytes, (used, total) => used / total);
 }
 
-/** The share of the machine's memory in use, `21%`; `undefined` where it is not known. */
-export function memoryPercent(use: SystemMemory): string | undefined {
-  return machineOf(use)?.percent;
+/** The space left on Calin's disk and its size; `undefined` where the server could not read it. */
+export function diskSpace(use: SystemMemory): Space | undefined {
+  return spaceOf(use.disk_free_bytes, use.disk_total_bytes, (free, total) => 1 - free / total);
+}
+
+// An older server leaves fields out, which its type cannot say.
+function spaceOf(
+  bytes: number | null | undefined,
+  total: number | null | undefined,
+  share: (bytes: number, total: number) => number,
+): Space | undefined {
+  if (bytes == null || total == null || total === 0) return undefined;
+  return { bytes, total, percent: Math.round(share(bytes, total) * 100) };
 }
 
 /** `23%`; `undefined` where the server could not read it. */
@@ -67,39 +74,83 @@ export function cpuText(use: SystemMemory): string | undefined {
   return percent === undefined ? undefined : `${percent}%`;
 }
 
-/**
- * Calin's memory, the machine's memory in use and all it has, then the share in use:
- * `6.7 GB / 10.0 GB / 46.8 GB (21%)`. `short` drops a unit that the next
- * size repeats: `6.7 / 10.0 / 46.8 GB (21%)`. Calin's alone where the machine's is not known.
- */
-export function memoryText(use: SystemMemory, short: boolean): string {
-  const machine = machineOf(use);
-  if (machine === undefined) return sizeWords(calinBytes(use), true);
-  const sizes = [calinBytes(use), machine.used, machine.total].map((bytes) =>
-    sizeParts(bytes, true),
-  );
-  const text = sizes
-    .map((size, at) =>
-      short && size.unit === sizes[at + 1]?.unit ? size.value : `${size.value} ${size.unit}`,
-    )
-    .join(" / ");
-  return `${text} (${machine.percent})`;
+/** `10.0 GB / 46.8 GB (21%)`; `short` drops a unit that repeats: `10.0 / 46.8 GB (21%)`. */
+export function spaceText(space: Space, short: boolean): string {
+  const bytes = sizeParts(space.bytes, true);
+  const total = sizeParts(space.total, true);
+  const first = short && bytes.unit === total.unit ? bytes.value : `${bytes.value} ${bytes.unit}`;
+  return `${first} / ${total.value} ${total.unit} (${space.percent}%)`;
 }
 
-/** Every number in full words, for the tooltip and Doctor. */
-export function memoryTip(use: SystemMemory): string {
-  const { children_bytes: bytes, children_count: count } = use;
-  const cpu = cpuText(use);
-  const machine = machineOf(use);
-  const lines = [
-    cpu === undefined ? undefined : `Processor of this machine, all cores together: ${cpu} in use.`,
-    `Memory used by Calin and everything it started: ${sizeWords(calinBytes(use), true)}.`,
-    bytes === null || count === null
-      ? undefined
-      : `Of it, the server: ${sizeWords(use.server_bytes, true)}; agents, terminals and git: ${sizeWords(bytes, true)}, ${count} ${count === 1 ? "process" : "processes"}.`,
-    machine === undefined
-      ? undefined
-      : `Memory in use on this machine, by Calin and everything else: ${sizeWords(machine.used, true)} of ${sizeWords(machine.total, true)} (${machine.percent}).`,
+const size = (bytes: number) => sizeWords(bytes, true);
+
+/** One resource of the machine, as the tooltip and Doctor list it. */
+export type Reading = {
+  icon: IconName;
+  title: string;
+  /** The share in use, from 0 to 100; `undefined` where it is not known. */
+  percent: number | undefined;
+  summary: string | undefined;
+  details: { label: string; value: string; part?: boolean }[];
+};
+
+/** The memory Calin uses, then its server's and its processes' parts where both are known. */
+function calinDetails(use: SystemMemory): Reading["details"] {
+  const { children_bytes: children, children_count: count } = use;
+  const total = { label: "Used by Calin", value: size(use.server_bytes + (children ?? 0)) };
+  if (children === null || count === null) return [total];
+  const processes = `${count} ${count === 1 ? "process" : "processes"}`;
+  return [
+    total,
+    { label: "Server", value: size(use.server_bytes), part: true },
+    { label: `Agents, terminals, git (${processes})`, value: size(children), part: true },
   ];
-  return lines.filter((line) => line !== undefined).join(" ");
+}
+
+/** Every number the server could read, by resource. */
+export function readingsOf(use: SystemMemory): Reading[] {
+  const cpu = use.cpu_percent ?? undefined;
+  const memory = memorySpace(use);
+  const disk = diskSpace(use);
+  const readings: Reading[] = [];
+  if (cpu !== undefined) {
+    readings.push({
+      icon: "cpu",
+      title: "Processor",
+      percent: cpu,
+      summary: "All cores together",
+      details: [],
+    });
+  }
+  readings.push({
+    icon: "memory",
+    title: "Memory",
+    percent: memory?.percent,
+    summary: memory && `${size(memory.bytes)} used of ${size(memory.total)}`,
+    details: calinDetails(use),
+  });
+  if (disk !== undefined) {
+    readings.push({
+      icon: "disk",
+      title: "Disk",
+      percent: disk.percent,
+      summary: `${size(disk.bytes)} free of ${size(disk.total)}`,
+      details: [],
+    });
+  }
+  return readings;
+}
+
+/** The readings as sentences, for a screen reader. */
+export function readingsText(readings: Reading[]): string {
+  return readings
+    .map(({ title, percent, summary, details }) => {
+      const facts = [
+        percent === undefined ? undefined : `${percent}% in use`,
+        summary,
+        ...details.map(({ label, value }) => `${label}: ${value}`),
+      ];
+      return `${title}: ${facts.filter((fact) => fact !== undefined).join(", ")}.`;
+    })
+    .join(" ");
 }

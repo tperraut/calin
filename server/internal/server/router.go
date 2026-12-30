@@ -428,7 +428,11 @@ func (r *request) health() response {
 }
 
 func (r *request) memory() response {
-	m, err := r.app.memory.read(r.Context())
+	var home string
+	if m := r.app.manager; m != nil {
+		home = m.Store().Home().Root()
+	}
+	m, err := r.app.memory.read(r.Context(), home)
 	if err != nil {
 		return failure(503, "the memory use cannot be read on this system")
 	}

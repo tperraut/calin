@@ -12989,7 +12989,7 @@ func (v *StepTodoManual) decodeMembers(d *decoder, seen uint64) {
 
 func (v StepTodoManual) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count", "machine_used_bytes", "machine_total_bytes", "cpu_percent"}
+var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count", "machine_used_bytes", "machine_total_bytes", "cpu_percent", "disk_free_bytes", "disk_total_bytes"}
 
 func (v *SystemMemory) encode(e *encoder) {
 	e.raw(`{"server_bytes":`)
@@ -13004,6 +13004,10 @@ func (v *SystemMemory) encode(e *encoder) {
 	writeOption(&v.MachineTotalBytes, e, writeUint64)
 	e.raw(`,"cpu_percent":`)
 	writeOption(&v.CPUPercent, e, writeUint8)
+	e.raw(`,"disk_free_bytes":`)
+	writeOption(&v.DiskFreeBytes, e, writeUint64)
+	e.raw(`,"disk_total_bytes":`)
+	writeOption(&v.DiskTotalBytes, e, writeUint64)
 	e.raw(`}`)
 }
 
@@ -13037,6 +13041,14 @@ func (v *SystemMemory) decode(d *decoder) {
 		case "cpu_percent":
 			if d.markSeen(&seen, 1<<5, "cpu_percent") {
 				readOption(&v.CPUPercent, d, readUint8)
+			}
+		case "disk_free_bytes":
+			if d.markSeen(&seen, 1<<6, "disk_free_bytes") {
+				readOption(&v.DiskFreeBytes, d, readUint64)
+			}
+		case "disk_total_bytes":
+			if d.markSeen(&seen, 1<<7, "disk_total_bytes") {
+				readOption(&v.DiskTotalBytes, d, readUint64)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")

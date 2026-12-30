@@ -12,6 +12,8 @@ describe("http api: system", () => {
       machine_used_bytes: 3000,
       machine_total_bytes: 9000,
       cpu_percent: 23,
+      disk_free_bytes: 5000,
+      disk_total_bytes: 8000,
     };
     const fetchFn = vi.fn<FetchLike>(() =>
       Promise.resolve(
