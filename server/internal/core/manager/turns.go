@@ -253,11 +253,7 @@ func (d *driver) rest() error {
 	if d.status == proto.SessionStatusReview {
 		return nil
 	}
-	owesReport := !d.status.IsSettled()
-	if err := d.setStatus(proto.SessionStatusReview, nil); err != nil || !owesReport {
-		return err
-	}
-	return d.sendReport(ending{how: endedRested})
+	return d.settle(proto.SessionStatusReview, nil, !d.status.IsSettled(), ending{how: endedRested})
 }
 
 // waitsOnUser is true while the user owes the session an answer.

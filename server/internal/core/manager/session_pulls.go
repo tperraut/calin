@@ -9,32 +9,80 @@ import (
 	"calin/internal/proto"
 )
 
-func (m *Manager) SessionPullRequests(ctx context.Context, id string) ([]proto.WorkPullRequest, error) {
-	root, err := m.Get(ctx, id)
+// pullLinks are every session and every link to a pull request, read once.
+type pullLinks struct {
+	// sessions are newest first.
+	sessions  []proto.Session
+	bySession map[string][]proto.WorkLink
+}
+
+type linkedPull struct {
+	session *proto.Session
+	link    proto.WorkLink
+}
+
+func (m *Manager) readPullLinks(ctx context.Context) (*pullLinks, error) {
+	sessions, err := m.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	children, err := m.descendants(ctx, id)
+	links, err := m.Links(ctx, store.LinkFilter{Kind: new(proto.WorkKindPullRequest)})
 	if err != nil {
 		return nil, err
 	}
-	tree := append([]proto.Session{root.Session}, children...)
+	read := &pullLinks{sessions: sessions, bySession: map[string][]proto.WorkLink{}}
+	for _, link := range links {
+		read.bySession[link.SessionID] = append(read.bySession[link.SessionID], link)
+	}
+	return read, nil
+}
+
+func (l *pullLinks) session(id string) *proto.Session {
+	at := slices.IndexFunc(l.sessions, func(s proto.Session) bool { return s.ID == id })
+	if at < 0 {
+		return nil
+	}
+	return &l.sessions[at]
+}
+
+// of are the links of the session, then those of the sessions below it.
+func (l *pullLinks) of(sessionID string) []linkedPull {
+	root := l.session(sessionID)
+	if root == nil {
+		return nil
+	}
+	var linked []linkedPull
+	for _, s := range append([]proto.Session{*root}, sessionsBelow(l.sessions, sessionID)...) {
+		for _, link := range l.bySession[s.ID] {
+			linked = append(linked, linkedPull{&s, link})
+		}
+	}
+	return linked
+}
+
+// seenPullsByRepo is seenPulls that looks at each repo once.
+func (m *Manager) seenPullsByRepo() func(repoID string) []proto.WorkPullRequest {
 	lists := map[string][]proto.WorkPullRequest{}
-	listed := func(repoID string) []proto.WorkPullRequest {
+	return func(repoID string) []proto.WorkPullRequest {
 		if _, ok := lists[repoID]; !ok {
 			lists[repoID] = m.seenPulls(repoID)
 		}
 		return lists[repoID]
 	}
+}
+
+func (m *Manager) SessionPullRequests(ctx context.Context, id string) ([]proto.WorkPullRequest, error) {
+	if _, err := m.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	links, err := m.readPullLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := m.seenPullsByRepo()
 	var cards []proto.WorkPullRequest
-	for _, s := range tree {
-		links, err := m.Links(ctx, store.LinkFilter{SessionID: &s.ID, Kind: new(proto.WorkKindPullRequest)})
-		if err != nil {
-			return nil, err
-		}
-		for _, link := range links {
-			addCard(&cards, linkedEntry(link, listed(link.RepoID)), linkedSession(&s, link.Origin))
-		}
+	for _, one := range links.of(id) {
+		addCard(&cards, linkedEntry(one.link, seen(one.link.RepoID)), linkedSession(one.session, one.link.Origin))
 	}
 	return cards, nil
 }
