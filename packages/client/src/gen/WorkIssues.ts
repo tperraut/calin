@@ -25,4 +25,8 @@ project_fields?: boolean,
  * Why the project's columns are missing, when the settings name a project
  * that could not be read. Set once for the listing, never per repo.
  */
-project_problem?: ProjectProblem, updated_at: number, };
+project_problem?: ProjectProblem, updated_at: number, 
+/**
+ * When the oldest read is due again, in Unix milliseconds; absent in dry run.
+ */
+next_read_at?: number, };

@@ -305,6 +305,73 @@ func TestWorkFailures(t *testing.T) {
 	equal(t, strings.Contains(err.Error(), "Too many open files") && !strings.Contains(err.Error(), "GitHub could not be asked"), true)
 }
 
+func TestAFailedReadKeepsTheRows(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api", "web")
+	gh.set("prs.json", "["+ghPull(7, "OPEN")+"]")
+	gh.set("issues-web.json", "["+ghIssue("web", 1)+"]")
+	issues, pulls := f.openIssues(false, false), f.pulls(git.OpenPullRequests, false)
+	equal(t, len(pulls.Items), 2)
+	equal(t, len(pulls.Problems), 0)
+	f.ageWork(time.Hour)
+
+	gh.set("fail-web", "HTTP 502: Bad Gateway")
+	failed := f.openIssues(false, false)
+	equal(t, failed.Items, issues.Items)
+	equal(t, len(failed.Problems), 1)
+	equal(t, *failed.Problems[0].KeptAt, failed.UpdatedAt)
+	equal(t, nowMS()-failed.UpdatedAt >= time.Hour.Milliseconds(), true)
+	equal(t, *failed.NextReadAt >= failed.UpdatedAt+time.Hour.Milliseconds(), true)
+
+	gh.set("unsigned", "")
+	f.m.githubStatus.mu.Lock()
+	f.m.githubStatus.readAt = time.Time{}
+	f.m.githubStatus.mu.Unlock()
+	refusedPulls := f.pulls(git.OpenPullRequests, true)
+	equal(t, len(refusedPulls.Items), 2)
+	equal(t, len(refusedPulls.Problems), 2)
+	contains(t, refusedPulls.Problems[0].Problem, "GitHub cannot be asked: ")
+}
+
+func TestAFailedSearchKeepsMyIssuesAndTheirFields(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	f.configure(proto.Settings{GithubProject: new("acme/3")})
+	gh.mine(false, "acme/api")
+	before := f.openIssues(true, false)
+	equal(t, before.Items[0].Sprint.Title, "Sprint 25")
+	gh.clear("mine.json")
+	after := f.openIssues(true, true)
+	equal(t, after.Items, before.Items)
+	equal(t, *after.ProjectFields, true)
+	equal(t, len(after.Problems), 1)
+	equal(t, *after.Problems[0].KeptAt, after.UpdatedAt)
+}
+
+func TestEveryOpenItemIsAskedFor(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	f.openIssues(false, false)
+	f.pulls(git.OpenPullRequests, false)
+	f.pulls(git.AllPullRequests, false)
+	equal(t, strings.Contains(gh.calls("issue list")[0], "--limit=1000"), true)
+	equal(t, strings.Contains(gh.calls("pr list")[0], "--limit=1000"), true)
+	equal(t, strings.Contains(gh.calls("pr list")[1], "--limit=50"), true)
+}
+
+func TestNextRead(t *testing.T) {
+	gh := newWorkGH(t)
+	f := gh.page("api")
+	now := nowMS()
+	minute := time.Minute.Milliseconds()
+	next := func(at int64, limit *proto.GithubLimit) int64 { return (*f.m.nextRead(at, limit) - now) / 1000 }
+	equal(t, next(now, nil), int64(300))
+	equal(t, next(now, &proto.GithubLimit{Reached: true, ResumesAt: now + 30*minute}), int64(1800))
+	equal(t, next(now, &proto.GithubLimit{ResumesAt: now + 30*minute}), int64(900))
+	equal(t, next(now, &proto.GithubLimit{ResumesAt: now + 4*minute}), int64(300))
+	equal(t, next(now-60*minute, nil), int64(0))
+}
+
 func TestWorkParallel(t *testing.T) {
 	gh := newWorkGH(t)
 	var names []string

@@ -214,12 +214,13 @@ func TestWatcherBesideOpened(t *testing.T) {
 
 func TestRefreshAfterActionWaitsForPriorList(t *testing.T) {
 	f := newFixture(t)
+	api := askedRepo{repo: proto.Repo{ID: "api"}}
 	r := f.m.board.repo("api")
 	completedEarlierRead := func(time.Duration) (fetched[proto.PullRequestState], bool) {
 		return fetched[proto.PullRequestState]{time.Now(), proto.PullRequestStateDraft}, true
 	}
 	read := func() (proto.PullRequestState, error) { return proto.PullRequestStateOpen, nil }
-	list, err := workRead(f.m, r, &r.pullRead, true, completedEarlierRead, read)
+	list, err := workRead(f.m, api, &r.pullRead, true, completedEarlierRead, read)
 	check(t, err)
 	equal(t, list.items, proto.PullRequestStateOpen)
 }

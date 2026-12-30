@@ -16,6 +16,9 @@ import (
 type askedRepo struct {
 	repo            proto.Repo
 	dir, repository string
+
+	// refused is why GitHub cannot be asked now; what was kept answers.
+	refused string
 }
 
 func (m *Manager) askedOne(ctx context.Context, id string) (askedRepo, error) {
@@ -55,29 +58,27 @@ func (m *Manager) githubRepos(ctx context.Context) []askedRepo {
 	return asked
 }
 
-func unansweredRepos(asked []askedRepo, reason string) []proto.RepoProblem {
-	var problems []proto.RepoProblem
-	for _, a := range asked {
-		problems = append(problems, proto.RepoProblem{RepoID: a.repo.ID, Name: a.repo.Name, Problem: "GitHub cannot be asked: " + reason})
+func refuse(asked []askedRepo, reason string) {
+	for i := range asked {
+		asked[i].refused = "GitHub cannot be asked: " + reason
 	}
-	return problems
 }
 
-func (m *Manager) asked(ctx context.Context, id *string) ([]askedRepo, []proto.RepoProblem, error) {
+func (m *Manager) asked(ctx context.Context, id *string) ([]askedRepo, error) {
 	if id != nil {
 		one, err := m.askedOne(ctx, *id)
-		return []askedRepo{one}, nil, err
+		return []askedRepo{one}, err
 	}
 	asked := m.githubRepos(ctx)
 	if err := ctx.Err(); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if !m.registry.DryRun() && len(asked) > 0 {
 		if reason := m.githubProblem(ctx, true); reason != "" {
-			return nil, unansweredRepos(asked, reason), nil
+			refuse(asked, reason)
 		}
 	}
-	return asked, nil, nil
+	return asked, nil
 }
 
 func (m *Manager) githubViewer(ctx context.Context) *string {
@@ -143,13 +144,19 @@ type workList[T any] struct {
 	problems []proto.RepoProblem
 }
 
-func gather[T any](asked []askedRepo, answers []repoResult[fetched[[]T]], problems []proto.RepoProblem) workList[T] {
-	out := workList[T]{at: nowMS(), problems: problems}
+func gather[T any](asked []askedRepo, answers []repoResult[fetched[[]T]]) workList[T] {
+	out := workList[T]{at: nowMS()}
 	for i, answer := range answers {
 		if answer.err != nil {
 			repo := asked[i].repo
-			out.problems = append(out.problems, proto.RepoProblem{RepoID: repo.ID, Name: repo.Name, Problem: strings.TrimPrefix(answer.err.Error(), repo.Name+": ")})
-			continue
+			problem := proto.RepoProblem{RepoID: repo.ID, Name: repo.Name, Problem: strings.TrimPrefix(answer.err.Error(), repo.Name+": ")}
+			if answer.value.wasRead() {
+				problem.KeptAt = new(answer.value.at.UnixMilli())
+			}
+			out.problems = append(out.problems, problem)
+			if !answer.value.wasRead() {
+				continue
+			}
 		}
 		out.at = min(out.at, answer.value.at.UnixMilli())
 		out.items = append(out.items, answer.value.items...)
@@ -175,13 +182,32 @@ func (m *Manager) refreshInterval() time.Duration {
 }
 
 func (m *Manager) keepFor() time.Duration {
-	return max(2*time.Minute, m.refreshInterval(), m.budget.stretched())
+	return max(m.shortestKeep(), m.budget.stretched())
+}
+
+func (m *Manager) shortestKeep() time.Duration { return max(2*time.Minute, m.refreshInterval()) }
+
+// nextRead is when a list read at readAt is due again, nil in dry run, which never asks GitHub.
+func (m *Manager) nextRead(readAt int64, limit *proto.GithubLimit) *int64 {
+	if m.registry.DryRun() {
+		return nil
+	}
+	next := readAt + m.shortestKeep().Milliseconds()
+	if limit != nil && limit.Reached {
+		next = limit.ResumesAt
+	} else if limit != nil {
+		// The keeping time is what is left of the window: a list is due once it is as old as that.
+		next = max(next, readAt+(limit.ResumesAt-readAt)/2)
+	}
+	return new(max(next, nowMS()))
 }
 
 // keptForever asks for whatever was read last, while GitHub cannot be asked.
 const keptForever time.Duration = math.MaxInt64
 
-func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cache func(time.Duration) (fetched[T], bool), read func() (T, error)) (fetched[T], error) {
+// workRead answers from the kept list or asks GitHub. When GitHub cannot answer, the error comes with
+// the kept list of any age, when there is one.
+func workRead[T any](m *Manager, a askedRepo, lock *sync.Mutex, fresh bool, cache func(time.Duration) (fetched[T], bool), read func() (T, error)) (fetched[T], error) {
 	lock.Lock()
 	defer lock.Unlock()
 	keep := m.keepFor()
@@ -194,6 +220,10 @@ func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cach
 	if m.budget.paused() {
 		return paused()
 	}
+	if a.refused != "" {
+		saved, _ := cache(keptForever)
+		return saved, conflict("%s", a.refused)
+	}
 	if !fresh {
 		if saved, ok := cache(keep); ok {
 			return saved, nil
@@ -202,13 +232,15 @@ func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cach
 	m.budget.reads.Add(1)
 	items, err := read()
 	if err != nil {
-		r.failed(keep)
+		m.board.repo(a.repo.ID).failed(keep)
 		m.budget.failed(err.Error())
 		if m.budget.paused() {
 			return paused()
 		}
+		saved, _ := cache(keptForever)
+		return saved, err
 	}
-	return fetched[T]{time.Now(), items}, err
+	return fetched[T]{time.Now(), items}, nil
 }
 
 type workItem struct {

@@ -142,7 +142,16 @@ repo filter ("All repos" first) and three tabs.
   In a list of every repo, a repo that fails is a `RepoProblem` and the others still answer.
 - Pull requests include those Calin did not open. Listing a repo's pull requests links each
   session whose branch is a pull request's head branch (section 1).
-- At most 50 pull requests and issues and 30 runs per repo; the newest first across repos.
+- Every open pull request and issue of a repo (up to 1,000, GitHub's search limit), at most 50 of a
+  list that also has closed ones, and 30 runs; the newest first across repos.
+- **Nothing leaves the page because a read failed.** A repo that GitHub, or `gh`, could not answer
+  for keeps the rows it had, of any age, and its `RepoProblem` carries `kept_at`, when they were
+  read. A project that could not be read for a passing reason counts as such a failure, so the
+  issues keep their fields. What was kept lives in memory: a restart starts empty.
+- **How old it is.** Both lists carry `updated_at`, their oldest read, and `next_read_at`, when that
+  one is due again (the end of the keeping time, or of the rate limit's window). The page says both
+  above the list on screen, and asks the server every 30 seconds, so a read that is due starts
+  within that time.
 - A run belongs to the pull request of its head branch (the open one, else the newest).
 - Issues and pull requests also carry `created_at`, `assignees` and, for pull requests, `labels`
   (all optional: a stand-in or an older `gh` may leave them out), and both lists carry `viewer`,
@@ -315,7 +324,7 @@ Pull request and CI state is read again by the manager's one watcher, repo by re
   answers alone only when it holds fewer than 50, so every pull request of the repo. Else the open
   list is read again. While GitHub cannot be asked, whatever is kept answers.
 - **Reads per repo**: `gh run list --limit=30`, and the pull requests in one of two lists kept
-  apart on a board: `gh pr list --state=open --limit=50` and `gh pr list --state=all --limit=50`.
+  apart on a board: `gh pr list --state=open --limit=1000` and `gh pr list --state=all --limit=50`.
   Showing open pull requests reads the open list (or cuts it from a fresh and whole list of every state);
   only the "All" filter, the CI tab (a run's pull request may be merged) and a repo with linked
   sessions (a merge must be seen) read every state. The Work page answers from the board while a

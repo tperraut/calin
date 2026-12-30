@@ -225,6 +225,9 @@ type RepoProblem struct {
 	RepoID  string `json:"repo_id"`
 	Name    string `json:"name"`
 	Problem string `json:"problem"`
+
+	// When the rows still listed for the repo were read, in Unix milliseconds; absent with no rows.
+	KeptAt *int64 `json:"kept_at" ts:"optional"`
 }
 
 // GitHub's hourly request budget, when it keeps Calin from asking (GitHub work spec, section 4).
@@ -255,8 +258,11 @@ type WorkPullRequests struct {
 	// The signed-in GitHub login, when known: what "mine" means.
 	Viewer *string `json:"viewer" ts:"optional"`
 
-	// When GitHub was asked, in Unix milliseconds.
+	// When GitHub was asked, in Unix milliseconds: the oldest read of the listing.
 	UpdatedAt int64 `json:"updated_at"`
+
+	// When the oldest read is due again, in Unix milliseconds; absent in dry run.
+	NextReadAt *int64 `json:"next_read_at" ts:"optional"`
 }
 
 // Why a configured GitHub project could not be read.
@@ -302,6 +308,9 @@ type WorkIssues struct {
 	// that could not be read. Set once for the listing, never per repo.
 	ProjectProblem *ProjectProblem `json:"project_problem" ts:"optional"`
 	UpdatedAt      int64           `json:"updated_at"`
+
+	// When the oldest read is due again, in Unix milliseconds; absent in dry run.
+	NextReadAt *int64 `json:"next_read_at" ts:"optional"`
 }
 
 // `GET /work/runs`.

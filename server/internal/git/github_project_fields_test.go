@@ -21,6 +21,18 @@ func searchOf(found ...any) object {
 
 // What `gh api graphql` printed for a real project on 2026-12-07: a field that is not set is `null`
 // or `{}`, and an issue can sit in several projects.
+func TestProjectFieldsAreReadPageByPage(t *testing.T) {
+	t.Parallel()
+	f := newFakeGitHub(t)
+	f.answer("api-graphql", object{"data": object{"search": with(nodes(), object{
+		"pageInfo": object{"hasNextPage": true, "endCursor": "next"}})}})
+	query := openIssues
+	query.Limit = 250
+	must(f.fields(query))(t)
+	equal(t, len(f.log()), 3)
+	equal(t, f.args("api-graphql")[6:], []string{"-f", "after=next"})
+}
+
 func TestTheSprintAndThePriorityOfEachIssueComeFromOneGraphQLCall(t *testing.T) {
 	t.Parallel()
 	options := object{"options": []any{
@@ -75,7 +87,7 @@ func TestTheSprintAndThePriorityOfEachIssueComeFromOneGraphQLCall(t *testing.T) 
 	})
 	args := f.args("api-graphql")
 	equal(t, args[:3], []string{"api", "graphql", "-f"})
-	isTrue(t, strings.HasPrefix(args[3], "query=query($q:String!)"), args[3])
+	isTrue(t, strings.HasPrefix(args[3], "query=query($q:String!,$after:String)"), args[3])
 	equal(t, args[4:], []string{"-f", "q=repo:acme/api is:issue is:open sort:created-desc assignee:@me"})
 	equal(t, f.log(), []string{"api-graphql"})
 
