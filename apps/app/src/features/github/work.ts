@@ -13,7 +13,7 @@ import type { WorkIssues } from "@calin/client/gen/WorkIssues";
 import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
-import { copilotWaitAfter, copilotWaitFrom, type CopilotWait } from "./merge";
+import { copilotReviews, copilotWaitAfter, copilotWaitFrom, type CopilotWait } from "./merge";
 import { failingName, ownerRepoOf, repoKeyOf, shortRepo } from "./model";
 
 export type WorkApi = Pick<
@@ -78,7 +78,11 @@ export function createWork(api: WorkApi) {
   // The Copilot reviews that are running, by pull request.
   const [copilotWaits, setCopilotWaits] = createSignal<ReadonlyMap<string, CopilotWait>>(new Map());
   // The newest thing known of each pull request, by when it began: reads can land out of order.
-  const latest = new Map<string, { began: number; detail: PullRequestDetail }>();
+  // `reviews` are the Copilot reviews any of them showed: a later read can leave one out.
+  const latest = new Map<
+    string,
+    { began: number; detail: PullRequestDetail; reviews: ReadonlySet<string> }
+  >();
   let clock = 0;
   const asked = new Set<string>();
   const pullDetails = new Map<string, PullRequestDetail>();
@@ -274,17 +278,21 @@ export function createWork(api: WorkApi) {
       const last = latest.get(key);
       if (last === undefined) return;
       latest.set(key, { ...last, began: ++clock });
-      setCopilotWaits((known) => withEntry(known, key, copilotWaitFrom(last.detail)));
+      setCopilotWaits((known) => withEntry(known, key, copilotWaitFrom(last.detail, last.reviews)));
     },
-    /** Reads a pull request in full, and follows what it says about its Copilot review. */
+    /**
+     * Reads a pull request in full, and follows what it says about its Copilot review. Resolves
+     * to the newest thing known, when that began after this read.
+     */
     async readPull(repo: string, number: number): Promise<PullRequestDetail> {
       const began = ++clock;
       const detail = await api.getPullRequest(repo, number);
       const key = itemKey(detail.pull_request.repo_id, number);
-      if (began > (latest.get(key)?.began ?? 0)) {
-        latest.set(key, { began, detail });
-        setCopilotWaits((known) => withEntry(known, key, copilotWaitAfter(known.get(key), detail)));
-      }
+      const last = latest.get(key);
+      if (last !== undefined && last.began > began) return last.detail;
+      const reviews = new Set([...(last?.reviews ?? []), ...copilotReviews(detail)]);
+      latest.set(key, { began, detail, reviews });
+      setCopilotWaits((known) => withEntry(known, key, copilotWaitAfter(known.get(key), detail)));
       return detail;
     },
     /**

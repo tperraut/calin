@@ -58,17 +58,18 @@ export function copilotBlock(pull: PullEntry, repoName: RepoName): Blocker | und
  */
 export type CopilotWait = { listed: boolean; before: ReadonlySet<string> };
 
-const copilotReviews = (detail: PullRequestDetail): string[] =>
+export const copilotReviews = (detail: PullRequestDetail): string[] =>
   detail.reviews.filter((review) => isCopilot(review.author)).map(reviewKey);
 
 /**
- * The wait that starts when GitHub took the request, from the last read before that; none when
- * the pull request is finished.
+ * The wait that starts when GitHub took the request, from the last read before that and the
+ * Copilot reviews any read showed (`before`); none when the pull request is finished.
  */
-export const copilotWaitFrom = (detail: PullRequestDetail): CopilotWait | undefined =>
-  isInFlight(detail.pull_request.state)
-    ? { listed: false, before: new Set(copilotReviews(detail)) }
-    : undefined;
+export const copilotWaitFrom = (
+  detail: PullRequestDetail,
+  before: ReadonlySet<string>,
+): CopilotWait | undefined =>
+  isInFlight(detail.pull_request.state) ? { listed: false, before } : undefined;
 
 /** The wait after a read of the pull request (docs/specs/2026-11-29-github-work.md, section 3). */
 export function copilotWaitAfter(
