@@ -50,8 +50,7 @@ type Settings struct {
 	DefaultPermissionMode *PermissionMode `json:"default_permission_mode" ts:"optional"`
 
 	// How often, in minutes, pull requests and CI runs are read again from
-	// GitHub outside shipping, for linked sessions and the Work page. 0
-	// turns that off. The server fills in its default (5) when absent.
+	// GitHub, for linked sessions and the Work page. 0 turns that off. The server fills in its default (5) when absent.
 	// Never in dry run.
 	GithubRefreshMinutes *uint32 `json:"github_refresh_minutes" ts:"optional"`
 

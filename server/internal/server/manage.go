@@ -104,8 +104,6 @@ var manageRoutes = []route{
 	{"POST", sessionPath + "/unpin", signedIn, (*request).unpinSession},
 	{"POST", sessionPath + "/permissions/{request_id}", paired, (*request).resolvePermission},
 	{"POST", sessionPath + "/questions/{question_id}", paired, (*request).answerQuestion},
-	{"POST", sessionPath + "/ship", paired, (*request).shipSession},
-	{"POST", sessionPath + "/pull-requests/refresh", signedIn, (*request).refreshPullRequests},
 	{"GET", sessionPath + "/pull-requests", signedIn, (*request).sessionPullRequests},
 	{"POST", sessionPath + "/links", signedIn, (*request).link},
 	{"DELETE", sessionPath + "/links", signedIn, (*request).unlink},

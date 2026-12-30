@@ -70,8 +70,6 @@ func (d *driver) inputWait() (proto.InputWait, bool) {
 	switch {
 	case d.preparation != nil:
 		return proto.InputWaitPreparing, true
-	case d.shipping.isShipping():
-		return proto.InputWaitShipping, true
 	case d.parked != nil:
 		return proto.InputWaitSlot, true
 	case d.workflow.holdsLead():
@@ -230,8 +228,8 @@ func (d *driver) dropPending() {
 
 // runPending starts a turn on the message that waited longest, if one waits.
 func (d *driver) runPending() error {
-	// The front of the queue is the newest message, unless an interrupt or a ship held earlier ones
-	// back: those run first.
+	// The front of the queue is the newest message, unless an interrupt held earlier ones back:
+	// those run first.
 	next, found := d.inbox.next()
 	if !found {
 		return nil

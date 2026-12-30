@@ -40,7 +40,7 @@ export const artifactGroups = (list: readonly Artifact[]) => ({
 export const ARTIFACT_ORDERS = ["newest", "name", "value"] as const;
 export type ArtifactOrder = (typeof ARTIFACT_ORDERS)[number];
 
-export const successfulTurn = new Set<SessionView["status"]>(["review", "shipping", "done"]);
+export const successfulTurn = new Set<SessionView["status"]>(["review", "done"]);
 
 export function plannerRecap(view: SessionView): string {
   if (!successfulTurn.has(view.status)) return "";

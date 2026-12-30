@@ -121,8 +121,6 @@ GET /api/v1/sessions/{id}/team signed-in
 GET /api/v1/sessions/{id}/timeline signed-in
 GET /api/v1/sessions/{id}/workflow signed-in
 POST /api/v1/sessions/{id}/repos signed-in
-POST /api/v1/sessions/{id}/ship paired
-POST /api/v1/sessions/{id}/pull-requests/refresh signed-in
 POST /api/v1/sessions/{id}/links signed-in
 GET /api/v1/sessions/{id}/report signed-in
 GET /api/v1/sessions/{id}/pull-requests signed-in

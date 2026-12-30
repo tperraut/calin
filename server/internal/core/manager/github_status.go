@@ -16,8 +16,8 @@ type githubStatus struct {
 	problem string
 }
 
-// GitHubProblem says why pull requests cannot be opened from this server (`gh` is missing or not
-// signed in); empty when they can. Always empty in dry run. It asks `gh` at most once a minute.
+// GitHubProblem says why GitHub cannot be used from this server (`gh` is missing or not signed in);
+// empty when it can. Always empty in dry run. It asks `gh` at most once a minute.
 func (m *Manager) GitHubProblem(ctx context.Context) string { return m.githubProblem(ctx, false) }
 
 // githubProblem is GitHubProblem that, with recheck, asks again about a problem it remembers, so

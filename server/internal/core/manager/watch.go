@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"calin/internal/core/store"
 	"calin/internal/git"
@@ -44,6 +45,25 @@ func (m *Manager) knownPulls(ctx context.Context, id string) ([]proto.WorkPullRe
 		return pulls, true
 	}
 	return m.board.repo(id).latestPulls()
+}
+
+// startGitHubPoll looks at GitHub on one timer: first what could not be read when a turn ended, then
+// the rest of GitHub's state, repo by repo (GitHub work spec, section 4).
+func (m *Manager) startGitHubPoll() {
+	if m.registry.DryRun() || m.config.PullRequestPoll == 0 {
+		return
+	}
+	m.background.start(func(ctx context.Context) {
+		for ctx.Err() == nil {
+			m.wakeOpened()
+			m.watchWork(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(m.config.PullRequestPoll):
+			}
+		}
+	})
 }
 
 func (m *Manager) watchWork(ctx context.Context) {
@@ -155,12 +175,6 @@ func (m *Manager) recordChanges(recorded []store.RecordedPullRequest, pulls []pr
 	}
 	for id, observed := range bySession {
 		_ = m.notify(id, "could not record the pull requests", func(d *driver) error {
-			if d.status == proto.SessionStatusShipping {
-				if m.registry.DryRun() {
-					return d.onPolled(observed)
-				}
-				return nil
-			}
 			return d.recordObserved(observed)
 		})
 	}

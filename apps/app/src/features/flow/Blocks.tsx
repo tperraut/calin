@@ -193,7 +193,6 @@ export const DECISION_WORDS = {
 /** When a message that waits reaches the agent, after "Queued: delivered when". */
 const QUEUED_WORDS: Record<InputWait, string> = {
   preparing: "the repos are ready",
-  shipping: "the ship is done",
   slot: "a slot frees up",
   turn_end: "the agent's turn ends",
   next_step: "the agent finishes its current step",

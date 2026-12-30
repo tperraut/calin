@@ -20,7 +20,6 @@ func TestEachStatusAndReasonHasItsAttention(t *testing.T) {
 		{proto.SessionStatusWaiting, "question", proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "gate", proto.AttentionQuestion},
 		{proto.SessionStatusReview, "", proto.AttentionReview},
-		{proto.SessionStatusShipping, "", proto.AttentionReview},
 		{proto.SessionStatusDone, "", proto.AttentionDone},
 		{proto.SessionStatusFailed, "", proto.AttentionError},
 		{proto.SessionStatusCancelled, "", proto.AttentionStopped},
@@ -41,8 +40,7 @@ func TestWhatIsOpenDecidesTheAttention(t *testing.T) {
 		{proto.SessionStatusWaiting, "permission", openWork{question: true, permission: true}, proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "question", openWork{permission: true}, proto.AttentionPermission},
 		{proto.SessionStatusReview, "", openWork{background: true}, proto.AttentionWorking},
-		// Shipping is Calin's step, and a wait on the user is theirs.
-		{proto.SessionStatusShipping, "", openWork{background: true}, proto.AttentionReview},
+		// A wait on the user is theirs, whatever runs.
 		{proto.SessionStatusWaiting, "question", openWork{background: true}, proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "", openWork{background: true, question: true}, proto.AttentionQuestion},
 		{proto.SessionStatusDone, "", openWork{background: true}, proto.AttentionDone},

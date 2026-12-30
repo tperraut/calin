@@ -3,4 +3,4 @@
 /**
  * Where a session is in its lifecycle. See the lifecycle diagram in the design spec.
  */
-export type SessionStatus = "queued" | "preparing" | "running" | "waiting" | "review" | "shipping" | "done" | "failed" | "cancelled";
+export type SessionStatus = "queued" | "preparing" | "running" | "waiting" | "review" | "done" | "failed" | "cancelled";

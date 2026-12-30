@@ -201,7 +201,6 @@ func (d *driver) stopWork() error {
 	d.abortAttaching()
 	for _, step := range []func() error{
 		d.stopPreparation,
-		d.stopShipping,
 		d.expirePermissions,
 		d.expireQuestion,
 		d.stopAgent,
@@ -255,7 +254,6 @@ func (d *driver) fail(message string) error {
 		return err
 	}
 	d.abortAttaching()
-	d.shipping.abort()
 	d.workflow.abort()
 	if d.preparation != nil {
 		d.preparation.leave()

@@ -15,8 +15,8 @@ dry_run: boolean,
  */
 runners: Array<string>, 
 /**
- * Why pull requests cannot be opened from this server (the `gh` CLI is
- * missing or not signed in), or absent when they can.
+ * Why GitHub cannot be used from this server (the `gh` CLI is missing or
+ * not signed in), or absent when it can.
  */
 github_problem: string | null, 
 /**

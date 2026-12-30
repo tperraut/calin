@@ -2,18 +2,6 @@ package server
 
 import "calin/internal/proto"
 
-func (r *request) shipSession() response {
-	body, bad := readObject[proto.ShipRequest](r.Request, "the request")
-	if bad.code != 0 {
-		return bad
-	}
-	return accepted(r.app.manager.Ship(r.change(), r.id(), body))
-}
-
-func (r *request) refreshPullRequests() response {
-	return accepted(r.app.manager.RefreshPullRequests(r.change(), r.id()))
-}
-
 func (r *request) sessionPullRequests() response {
 	return listResult(r.app.manager.SessionPullRequests(r.Context(), r.id()))
 }

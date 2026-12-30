@@ -184,44 +184,17 @@ func TestFailingCISkipsImported(t *testing.T) {
 }
 
 func TestActionObserved(t *testing.T) {
-	for _, shipping := range []bool{false, true} {
-		t.Run(map[bool]string{true: "shipping", false: "review"}[shipping], func(t *testing.T) {
-			f, api, first := issueSession(t)
-			f.recordPull(first, 1, proto.PullRequestStateDraft)
-			id, n := first, uint32(1)
-			if shipping {
-				req := request("Review from preview", "")
-				req.Repos = []proto.AttachRepoRequest{attach(api)}
-				id = f.create(req).Session.ID
-				f.until(id, 0, proto.SessionStatusReview)
-				n = 2
-				f.recordPull(id, n, proto.PullRequestStateDraft)
-				for _, who := range []string{first, id} {
-					check(t, f.m.tell(f.ctx, who, func(d *driver) error { return d.settle(proto.SessionStatusShipping) }))
-				}
-			}
-			head := f.head(id)
-			check(t, f.m.MarkReady(f.ctx, api.ID, n))
-			f.stepOver(id)
-			equal(t, f.get(id).PullRequests[0].State, proto.PullRequestStateOpen)
-			check(t, f.m.Merge(f.ctx, api.ID, n, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: n, HeadSHA: f.prDetail(api.ID, n).HeadSHA}))
-			f.stepOver(id)
-			d := f.get(id)
-			equal(t, d.PullRequests[0].State, proto.PullRequestStateMerged)
-			equal(t, d.Session.PullRequests[0].State, proto.PullRequestStateMerged)
-			if shipping {
-				equal(t, d.Session.Status, proto.SessionStatusDone)
-				check(t, f.m.SetArchived(f.ctx, id, true))
-				equal(t, f.get(id).Session.Archived, true)
-				card := f.cards(id)[0]
-				equal(t, card.State, proto.PullRequestStateMerged)
-				equal(t, card.Unread == nil, true)
-				equal(t, f.get(first).Session.Status, proto.SessionStatusShipping)
-				equal(t, f.get(first).PullRequests[0].State, proto.PullRequestStateDraft)
-			} else {
-				wantLabels(t, f.log(id)[head:], "pull_request_updated", "pull_request_updated")
-				equal(t, d.Session.Status, proto.SessionStatusReview)
-			}
-		})
-	}
+	f, api, id := issueSession(t)
+	f.recordPull(id, 1, proto.PullRequestStateDraft)
+	head := f.head(id)
+	check(t, f.m.MarkReady(f.ctx, api.ID, 1))
+	f.stepOver(id)
+	equal(t, f.get(id).PullRequests[0].State, proto.PullRequestStateOpen)
+	check(t, f.m.Merge(f.ctx, api.ID, 1, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: 1, HeadSHA: f.prDetail(api.ID, 1).HeadSHA}))
+	f.stepOver(id)
+	d := f.get(id)
+	equal(t, d.PullRequests[0].State, proto.PullRequestStateMerged)
+	equal(t, d.Session.PullRequests[0].State, proto.PullRequestStateMerged)
+	wantLabels(t, f.log(id)[head:], "pull_request_updated", "pull_request_updated")
+	equal(t, d.Session.Status, proto.SessionStatusReview)
 }

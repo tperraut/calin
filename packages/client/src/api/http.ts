@@ -407,8 +407,6 @@ export interface Api {
   getWorkflow(id: string): Promise<WorkflowRun | null>;
   /** Attaches a repo to a session that is running, waiting or in review; 409 otherwise. */
   attachRepo(id: string, body: AttachRepoRequest): Promise<SessionRepo>;
-  /** Has the server look at the session's pull requests now; what changed arrives as events. */
-  refreshPullRequests(id: string): Promise<void>;
   /** Every GitHub repo's issues, or one repo's, newest first; a repo that failed is in `problems`. */
   listWorkIssues(query?: WorkQuery): Promise<WorkIssues>;
   /** Pull requests, Calin's or not; `state` is `open` (default) or `all`. */
@@ -950,7 +948,6 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       }
     },
     attachRepo: (id, body) => json<SessionRepo>("POST", `${sessionPath(id)}/repos`, body),
-    refreshPullRequests: (id) => empty("POST", `${sessionPath(id)}/pull-requests/refresh`),
     listWorkIssues: (wanted = {}) => json<WorkIssues>("GET", `/work/issues${queryString(wanted)}`),
     listWorkPullRequests: (wanted = {}) =>
       json<WorkPullRequests>("GET", `/work/pull-requests${queryString(wanted)}`),

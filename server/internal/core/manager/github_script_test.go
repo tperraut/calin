@@ -2,17 +2,94 @@ package manager
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"calin/internal/core"
 	"calin/internal/git"
 	"calin/internal/proto"
 )
 
-func (f *shipFixture) githubRepo(name string) proto.Repo {
+type scriptFixture struct {
+	*fixture
+	gh      string
+	remotes map[string]string
+}
+
+func githubScript(t *testing.T, dry bool) *scriptFixture {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "gh")
+	check(t, os.WriteFile(bin, []byte(deliveryText(t, "testdata/gh.sh")), 0755))
+	f := start(t, t.TempDir(), options{dryRun: dry, config: func(c *Config) {
+		c.GHBin, c.PullRequestPoll = bin, time.Hour
+	}})
+	return &scriptFixture{fixture: f, gh: dir, remotes: map[string]string{}}
+}
+
+func (f *scriptFixture) repo(name string) proto.Repo {
+	f.t.Helper()
+	clone := gitRepo(f.t, f.t.TempDir(), name)
+	f.remotes[name] = bareOrigin(f.t, clone)
+	runGit(f.t, clone, "remote", "set-head", "origin", "main")
+	runGit(f.t, clone, "config", "commit.gpgsign", "false")
+	runGit(f.t, clone, "config", "core.hooksPath", "/dev/null")
+	repo, err := f.m.RegisterRepo(f.ctx, proto.RegisterRepoRequest{Path: clone})
+	check(f.t, err)
+	return repo
+}
+
+func (f *scriptFixture) reviewed(names ...string) *proto.SessionDetail {
+	f.t.Helper()
+	wanted := request("Add the thing", "mock")
+	for _, name := range names {
+		wanted.Repos = append(wanted.Repos, attach(f.repo(name)))
+	}
+	id := f.create(wanted).Session.ID
+	f.until(id, 0, proto.SessionStatusReview)
+	return f.get(id)
+}
+
+func (f *scriptFixture) tip(name, branch string) string {
+	f.t.Helper()
+	return runGit(f.t, f.remotes[name], "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch)
+}
+
+func (f *scriptFixture) ghLog() string {
+	path := filepath.Join(f.gh, "log")
+	if !exists(path) {
+		return ""
+	}
+	return deliveryText(f.t, path)
+}
+
+func (f *scriptFixture) calls(prefix string) int {
+	count := 0
+	for line := range strings.Lines(f.ghLog()) {
+		if strings.HasPrefix(line, prefix) {
+			count++
+		}
+	}
+	return count
+}
+
+func (f *scriptFixture) set(repo string, n int, key, value string) {
+	f.t.Helper()
+	writeFile(f.t, f.gh, filepath.Join("prs", repo, fmt.Sprint(n), key), value)
+}
+
+func (f *scriptFixture) byHand(repo string, n int, branch, state string) {
+	f.t.Helper()
+	for key, value := range map[string]string{"number": fmt.Sprint(n), "url": fmt.Sprintf("https://github.invalid/acme/%s/pull/%d", repo, n), "title": "Opened by hand", "body": "Opened by hand.\n", "head": branch, "base": "main", "draft": "false", "checks": "[]", "review": "", "state": state} {
+		f.set(repo, n, key, value)
+	}
+}
+
+func (f *scriptFixture) githubRepo(name string) proto.Repo {
 	f.t.Helper()
 	repo := f.repo(name)
 	origin := "https://github.com/acme/" + name + ".git"
@@ -22,15 +99,15 @@ func (f *shipFixture) githubRepo(name string) proto.Repo {
 	return repo
 }
 
-func (f *shipFixture) fromIssue(repo proto.Repo, number uint32, title, body string) proto.FromIssue {
+func (f *scriptFixture) fromIssue(repo proto.Repo, number uint32, title, body string) proto.FromIssue {
 	f.t.Helper()
 	data := fmt.Sprintf(`{"number":%d,"title":%q,"state":"OPEN","labels":[{"name":"bug"}],"author":{"login":"octocat"},"updatedAt":"2026-11-20T08:30:00Z","url":"https://github.com/acme/%s/issues/%d","body":%q}`, number, title, repo.Name, number, body)
 	writeFile(f.t, f.gh, filepath.Join("issues", repo.Name, fmt.Sprint(number)), data)
 	return proto.FromIssue{RepoID: repo.ID, Number: number}
 }
 
-func TestShipFromIssue(t *testing.T) {
-	f := shipping(t)
+func TestFromIssue(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	wanted := request("Fix it, tests first.", "puppet")
 	wanted.Issue = new(f.fromIssue(api, 12, "Login fails", "Steps:\n1. open the app"))
@@ -67,8 +144,8 @@ func TestShipFromIssue(t *testing.T) {
 	refusedSaying(t, err, core.Conflict, "not on GitHub")
 }
 
-func TestShipFromSeveralIssues(t *testing.T) {
-	f := shipping(t)
+func TestFromSeveralIssues(t *testing.T) {
+	f := githubScript(t, false)
 	api, web := f.githubRepo("api"), f.githubRepo("web")
 	wanted := request("Fix them.", "puppet")
 	wanted.Issue = new(f.fromIssue(api, 12, "Login fails", "First body."))
@@ -108,8 +185,8 @@ func TestShipFromSeveralIssues(t *testing.T) {
 	}
 }
 
-func TestShipFromIssueListAlone(t *testing.T) {
-	f := shipping(t)
+func TestFromIssueListAlone(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	wanted := request("  ", "puppet")
 	wanted.Issues = []proto.FromIssue{f.fromIssue(api, 12, "Login fails", "A."), f.fromIssue(api, 13, "Logout fails", "B.")}
@@ -119,8 +196,8 @@ func TestShipFromIssueListAlone(t *testing.T) {
 	equal(t, s.Title, "Login fails")
 }
 
-func TestShipUnreadableIssue(t *testing.T) {
-	f := shipping(t)
+func TestUnreadableIssue(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	wanted := request("Fix them.", "puppet")
 	wanted.Issues = []proto.FromIssue{f.fromIssue(api, 12, "Login fails", "A."), {RepoID: api.ID, Number: 99}}
@@ -131,8 +208,8 @@ func TestShipUnreadableIssue(t *testing.T) {
 	equal(t, len(sessions), 0)
 }
 
-func TestShipIssueCap(t *testing.T) {
-	f := shipping(t)
+func TestIssueCap(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	wanted := request("Too many.", "puppet")
 	for i := 1; i <= proto.MaxFromIssues+1; i++ {
@@ -146,40 +223,12 @@ func TestShipIssueCap(t *testing.T) {
 	equal(t, len(sessions), 0)
 }
 
-func TestShipRepeatedIssueLinks(t *testing.T) {
-	f := shipping(t)
-	api, web := f.githubRepo("api"), f.githubRepo("web")
-	wanted := request("Fix it", "mock")
-	wanted.Issue = new(f.fromIssue(api, 12, "Login fails", "Broken."))
-	wanted.Repos = []proto.AttachRepoRequest{attach(web)}
-	id := f.create(wanted).Session.ID
-	f.until(id, 0, proto.SessionStatusReview)
-	repos := f.get(id).Repos
-	equal(t, len(repos), 2)
-	equal(t, repos[0].Name, "api")
-	equal(t, repos[1].Name, "web")
-	writeFile(t, repos[1].Path, "page.txt", "page\n")
-	for i, ship := range []proto.ShipRequest{titled("Fix login", "What it does."), {}} {
-		if i == 1 {
-			f.turn(id, "one more thing")
-		}
-		f.ship(id, ship)
-		f.wantStatus(id, proto.SessionStatusShipping)
-		for repo, line := range map[string]string{"api": "Closes #12", "web": "Issue: https://github.com/acme/api/issues/12"} {
-			body := f.field(repo, 1, "body")
-			contains(t, body, "What it does.\n\n<!-- calin:issue -->\n"+line+"\n\n<!-- calin:related -->")
-			equal(t, strings.Count(body, "<!-- calin:issue -->"), 1)
-			equal(t, strings.Count(body, "#12")+strings.Count(body, "issues/12"), 1)
-		}
-	}
-}
-
-func TestShipIssueNeedsGitHub(t *testing.T) {
-	f := shipping(t)
+func TestIssueNeedsGitHub(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	wanted := request("Fix it", "puppet")
 	wanted.Issue = new(f.fromIssue(api, 12, "Login fails", "Broken."))
-	f.flag("signed-out", true)
+	writeFile(t, f.gh, "signed-out", "")
 	_, err := f.m.CreateSession(f.ctx, wanted)
 	refusedSaying(t, err, core.Conflict, "not signed in")
 	_, err = f.m.ListIssues(f.ctx, api.ID, proto.IssueStateOpen, nil)
@@ -190,8 +239,8 @@ func TestShipIssueNeedsGitHub(t *testing.T) {
 	equal(t, f.calls("api\tissue"), 0)
 }
 
-func TestShipPageMergeMethods(t *testing.T) {
-	f := shipping(t)
+func TestPageMergeMethods(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	f.byHand("api", 7, "topic", "OPEN")
 	for range 2 {
@@ -204,8 +253,8 @@ func TestShipPageMergeMethods(t *testing.T) {
 	equal(t, f.calls("api\trepo view"), 1)
 }
 
-func TestShipPageReviewThreads(t *testing.T) {
-	f := shipping(t)
+func TestPageReviewThreads(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	f.byHand("api", 7, "topic", "OPEN")
 	page, err := f.m.PullRequestPage(f.ctx, api.ID, 7)
@@ -230,59 +279,28 @@ func TestShipPageReviewThreads(t *testing.T) {
 	equal(t, f.calls("api\tapi graphql"), 2)
 }
 
-func (f *shipFixture) workPulls(repo proto.Repo, states git.PullRequestStates, refresh bool) proto.WorkPullRequests {
+func (f *scriptFixture) workPulls(repo proto.Repo, states git.PullRequestStates, refresh bool) proto.WorkPullRequests {
 	f.t.Helper()
 	list, err := f.m.WorkPullRequests(f.ctx, &repo.ID, states, refresh)
 	check(f.t, err)
 	return list
 }
 
-func (f *shipFixture) shippedAPI() (proto.Repo, string) {
-	f.t.Helper()
+func TestAnArchivedSessionsLinkedPullRequestIsReadUntilItsMergeIsSeen(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
-	wanted := request("Add the thing", "mock")
-	wanted.Repos = []proto.AttachRepoRequest{attach(api)}
-	id := f.create(wanted).Session.ID
-	f.until(id, 0, proto.SessionStatusReview)
-	wantLabels(f.t, f.ship(id, proto.ShipRequest{}), "pull_request_opened", "session_status:shipping")
-	f.set("api", 1, "head", "")
-	return api, id
-}
-
-func TestShipMergeUpdatesWarmList(t *testing.T) {
-	f := shipping(t)
-	api, id := f.shippedAPI()
-	equal(t, f.workPulls(api, git.AllPullRequests, false).Items[0].State.IsOpen(), true)
-	f.set("api", 1, "state", "MERGED")
-	f.look(id)
-	equal(t, f.workPulls(api, git.AllPullRequests, false).Items[0].State, proto.PullRequestStateMerged)
-	equal(t, f.calls("api\tpr list --state=all"), 1)
-}
-
-func TestShipRefreshArchivedMerge(t *testing.T) {
-	f := shipping(t)
-	api, id := f.shippedAPI()
-	check(t, f.m.Stop(f.ctx, id))
-	check(t, f.m.SetArchived(f.ctx, id, true))
-	head := f.head(id)
-	f.set("api", 1, "draft", "false")
-	updated := func(e *proto.Event) bool { _, ok := e.Body.(*proto.EventPullRequestUpdated); return ok }
+	id := f.createIn("Work", attach(api))
+	f.settleTurn(f.agent())
+	f.byHand("api", 1, "topic", "OPEN")
+	_, err := f.m.Link(f.ctx, id, itemRef(api, proto.WorkKindPullRequest, 1))
+	check(t, err)
+	check(t, f.archive(id, true))
 	equal(t, f.workPulls(api, git.AllPullRequests, true).Items[0].State, proto.PullRequestStateOpen)
-	f.events(id, head, updated)
-	equal(t, f.get(id).PullRequests[0].State, proto.PullRequestStateOpen)
-	head = f.head(id)
 	f.set("api", 1, "state", "MERGED")
 	before := f.calls("api\tpr view")
 	list := f.workPulls(api, git.AllPullRequests, true)
-	equal(t, len(list.Problems), 0)
-	equal(t, len(list.Items), 0)
+	equal(t, len(list.Problems)+len(list.Items), 0)
 	equal(t, f.calls("api\tpr view"), before+1)
-	f.events(id, head, updated)
-	sessions, err := f.m.List(f.ctx)
-	check(t, err)
-	equal(t, sessions[0].Archived, true)
-	equal(t, sessions[0].Status, proto.SessionStatusCancelled)
-	equal(t, sessions[0].PullRequests[0].State, proto.PullRequestStateMerged)
 	pulls, err := f.m.SessionPullRequests(f.ctx, id)
 	check(t, err)
 	equal(t, pulls[0].State, proto.PullRequestStateMerged)
@@ -290,8 +308,16 @@ func TestShipRefreshArchivedMerge(t *testing.T) {
 	equal(t, f.calls("api\tpr view"), before+1)
 }
 
-func TestShipWorkListStates(t *testing.T) {
-	f := shipping(t)
+func TestWhyGitHubCannotBeUsed(t *testing.T) {
+	f := githubScript(t, false)
+	writeFile(t, f.gh, "signed-out", "")
+	contains(t, f.m.GitHubProblem(f.ctx), "not signed in")
+	missing := newFixture(t)
+	contains(t, missing.m.GitHubProblem(missing.ctx), "was not found")
+}
+
+func TestWorkListStates(t *testing.T) {
+	f := githubScript(t, false)
 	api := f.githubRepo("api")
 	lists := func() []string {
 		var states []string

@@ -53,8 +53,7 @@ default_efforts?: { [key in string]: Effort },
 default_permission_mode?: PermissionMode, 
 /**
  * How often, in minutes, pull requests and CI runs are read again from
- * GitHub outside shipping, for linked sessions and the Work page. 0
- * turns that off. The server fills in its default (5) when absent.
+ * GitHub, for linked sessions and the Work page. 0 turns that off. The server fills in its default (5) when absent.
  * Never in dry run.
  */
 github_refresh_minutes?: number, 

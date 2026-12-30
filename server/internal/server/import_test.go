@@ -27,14 +27,10 @@ func importFixture(t *testing.T, root string, home core.Home) []importedTask {
 	t.Run("tasks", func(t *testing.T) {
 		m := startManaged(t, managedOptions{home: home.Root()})
 		repo := m.register(m.clone(root, "api"))
-		for _, state := range []proto.SessionStatus{"running", "waiting", "shipping", "review"} {
+		for _, state := range []proto.SessionStatus{"running", "waiting", "failed", "review"} {
 			attachment := m.stage("note.txt", "a note")
 			id := m.create(fmt.Sprintf(`{"prompt":"Make a note","repos":[{"repo_id":%q}],"attachments":[%q]}`, repo.ID, attachment.ID)).ID
 			d := m.review(id)
-			if state == "shipping" {
-				m.expect(202, "POST", "/sessions/"+id+"/ship", "{}")
-				m.waitStatus(id, state)
-			}
 			archived := state == "review"
 			if archived {
 				m.expect(204, "POST", "/sessions/"+id+"/archive", "")
@@ -56,7 +52,7 @@ func importFixture(t *testing.T, root string, home core.Home) []importedTask {
 			_, err := s.Append(t.Context(), task.id, store.EventDraft{Body: body})
 			check(t, err)
 		}
-		if task.status == "running" {
+		if task.status == "running" || task.status == "failed" {
 			appendEvent(&proto.EventSessionStatus{Status: task.status})
 		}
 		if task.status == "waiting" {
@@ -152,10 +148,10 @@ func (task importedTask) checkRoutes(m *managed, other string, refused map[strin
 			"GET /repos/{session_repo_id}/file", "GET /report", "GET /pull-requests", "GET /usage/sessions/{id}":
 			continue
 		case "POST /interrupt", "POST /stop", "POST /archive", "POST /unarchive", "POST /pin", "POST /unpin",
-			"POST /inputs/{input_id}/withdraw", "POST /repos/{session_repo_id}/setup", "POST /repos/{session_repo_id}/worktree", "POST /pull-requests/refresh":
+			"POST /inputs/{input_id}/withdraw", "POST /repos/{session_repo_id}/setup", "POST /repos/{session_repo_id}/worktree":
 		case "POST /messages":
 			body = `{"text":"continue"}`
-		case "POST /resume", "POST /ship":
+		case "POST /resume":
 			body = "{}"
 		case "POST /repos":
 			body = fmt.Sprintf(`{"repo_id":%q}`, other)

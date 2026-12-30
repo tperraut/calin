@@ -30,7 +30,6 @@ const ATTENTION_OF_STATUS: Readonly<Record<SessionStatus, Attention>> = {
   running: "working",
   waiting: "question",
   review: "review",
-  shipping: "review",
   done: "done",
   failed: "error",
   cancelled: "stopped",
@@ -465,7 +464,6 @@ export function fakeApi(routes: Partial<Api> = {}): Api {
     // No workflow run unless a test says otherwise.
     getWorkflow: () => Promise.resolve(null),
     attachRepo: missing("attachRepo"),
-    refreshPullRequests: missing("refreshPullRequests"),
     listWorkIssues: missing("listWorkIssues"),
     listWorkPullRequests: missing("listWorkPullRequests"),
     listWorkRuns: missing("listWorkRuns"),

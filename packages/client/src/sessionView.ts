@@ -343,9 +343,9 @@ const pullRequestKey = (pullRequest: PullRequest, what: string): string =>
 
 /**
  * Statuses in which no turn is in progress: what was still open will not
- * finish (proto/api.go, Semantics). `shipping` is one: a message starts a turn from it.
+ * finish (proto/api.go, Semantics).
  */
-const turnOver: readonly SessionStatus[] = ["review", "shipping", "done", "failed", "cancelled"];
+const turnOver: readonly SessionStatus[] = ["review", "done", "failed", "cancelled"];
 
 function withEntry(
   transcript: readonly TranscriptEntry[],
@@ -777,7 +777,7 @@ function changeFile(
 /**
  * Inserts the pull request or replaces the one of its repo (a session has at
  * most one per repo). The transcript says it once when it is opened and once
- * when it is merged or closed: shipping again announces the same one again.
+ * when it is merged or closed.
  */
 function putPullRequest(
   view: SessionView,

@@ -3,4 +3,4 @@
 /**
  * What an input for the lead agent waits for (`input_queued`).
  */
-export type InputWait = "preparing" | "shipping" | "slot" | "turn_end" | "next_step" | "workflow";
+export type InputWait = "preparing" | "slot" | "turn_end" | "next_step" | "workflow";

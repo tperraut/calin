@@ -514,9 +514,6 @@ const (
 	// The session's repos to be ready.
 	InputWaitPreparing InputWait = "preparing"
 
-	// The ship in progress to end: it commits and pushes the worktrees.
-	InputWaitShipping InputWait = "shipping"
-
 	// A free slot: the session is queued.
 	InputWaitSlot InputWait = "slot"
 

@@ -191,12 +191,9 @@ try {
     "src/api.ts",
     "export const get = (path: string) => fetch(`/api/${path}`);\nexport const remaining = (res: Response) => Number(res.headers.get(\"X-RateLimit-Remaining\"));\n",
   );
-  const shipped = await api("POST", `/sessions/${lead}/ship`, {});
-  if (![200, 202, 204].includes(shipped.status)) throw new Error(`could not ship: ${shipped.status}`);
-  for (let i = 0; i < 80; i++) {
-    const pulls = (await api("GET", `/sessions/${lead}/pull-requests`)).body ?? [];
-    if (pulls.length >= 2) break;
-    await wait(250);
+  for (const repo of [apiRepo, web]) {
+    const linked = await api("POST", `/sessions/${lead}/links`, { repo_id: repo.id, kind: "pull_request", number: 5 });
+    if (linked.status !== 201) throw new Error(`could not link a pull request: ${linked.status}`);
   }
 
   // The other tasks of the list, in other states.

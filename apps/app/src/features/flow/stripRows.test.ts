@@ -341,7 +341,7 @@ describe("the collapsed line", () => {
       expect(placeIn({ status })).toBeUndefined();
     expect(placeIn({ status: "review", archived: true })).toBeUndefined();
     // Between turns the lead rests and its session is to review: the task goes on.
-    for (const status of ["running", "waiting", "review", "shipping"] as const)
+    for (const status of ["running", "waiting", "review"] as const)
       expect(placeIn({ status })).toBe("Step 1 of 1");
   });
 });
