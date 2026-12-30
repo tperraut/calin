@@ -29,6 +29,9 @@ export const REFRESH_MS = 30_000;
 /** When a list was read from GitHub, and when it is read again: Unix milliseconds. */
 export type ReadTimes = { at: number; next: number | undefined };
 
+/** The server writes an absent field as `null`, which the generated types leave out. */
+const present = <V>(field: V | null | undefined): V | undefined => field ?? undefined;
+
 type PullRef = Pick<WorkPullRequest, "repo_id" | "number">;
 
 const itemKey = (repoId: string, number: number): string => `${repoId}#${number}`;
@@ -135,14 +138,18 @@ export function createWork(api: WorkApi) {
     setRepositories(found);
   };
 
+  const learnViewer = (login: string | null | undefined): void => {
+    if (present(login) !== undefined) setViewer(present(login));
+  };
+
   const showIssues = (list: WorkIssues, every: boolean): void => {
     issueItems = list.items;
     showingEvery = every;
     setIssues(list.items);
-    if (list.viewer !== undefined) setViewer(list.viewer);
+    learnViewer(list.viewer);
     setIssueProblems(list.problems);
-    setIssueLimit(list.github_limit);
-    setIssueTimes({ at: list.updated_at, next: list.next_read_at });
+    setIssueLimit(present(list.github_limit));
+    setIssueTimes({ at: list.updated_at, next: present(list.next_read_at) });
     setProjectFields(list.project_fields === true);
     setProjectProblem(list.project_problem);
     learnRepositories();
@@ -158,7 +165,7 @@ export function createWork(api: WorkApi) {
     if (wantsEvery.size === 0 && !noViewer) {
       const mine = await api.listWorkIssues({ assignee: "me" });
       showIssues(mine, false);
-      noViewer = mine.viewer === undefined;
+      noViewer = present(mine.viewer) === undefined;
       if (!noViewer) return;
     }
     // The rows of a smaller list stay until the full one replaces them.
@@ -177,10 +184,10 @@ export function createWork(api: WorkApi) {
     ]);
     pullItems = pullList.items;
     setPulls(pullList.items);
-    if (pullList.viewer !== undefined) setViewer(pullList.viewer);
+    learnViewer(pullList.viewer);
     setPullProblems(pullList.problems);
-    setPullLimit(pullList.github_limit);
-    setPullTimes({ at: pullList.updated_at, next: pullList.next_read_at });
+    setPullLimit(present(pullList.github_limit));
+    setPullTimes({ at: pullList.updated_at, next: present(pullList.next_read_at) });
     setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
     learnRepositories();
     findFailing(pullList.items);
