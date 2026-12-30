@@ -251,6 +251,9 @@ check() {
   if [ "$(uname -s)" = Linux ]; then
     answer="$(LC_ALL=C readelf --program-headers --wide "$binary")"
     case "$answer" in *INTERP*) die "$binary is not static" ;; esac
+  else
+    answer="$(otool -l "$binary" | awk '$1 == "minos" { print $2 }')"
+    [ "$answer" = "$MACOSX_DEPLOYMENT_TARGET" ] || die "$binary needs macOS $answer, not $MACOSX_DEPLOYMENT_TARGET"
   fi
 
   SCRATCH="$(mktemp -d)"

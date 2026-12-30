@@ -12,6 +12,9 @@ RELEASE_BINARY = target/release/calin-$(shell cd $(SERVER) && go env GOOS)-$(she
 # lookups, and SQLite's extensions.
 RELEASE_TAGS_Linux := -tags netgo,osusergo,sqlite_omit_load_extension
 RELEASE_LDFLAGS_Linux := -linkmode external -extldflags -static
+# The oldest macOS this Go supports (macOS in its cmd/link/internal/ld/macho.go). Without it, clang
+# targets the build machine's own version.
+release-build: export MACOSX_DEPLOYMENT_TARGET := 13.0
 SIGNIN_PROVIDER := target/go/signin-provider
 # GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
