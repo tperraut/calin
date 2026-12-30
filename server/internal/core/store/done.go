@@ -45,9 +45,15 @@ func mergedColumn(merged *[]proto.WorkRef) (value, error) {
 }
 
 // lastWorked selects, of the session session_states `s` belongs to, the newest status that work
-// brought it to: not `done`, nor the `review` that unarchiving makes of it.
-const lastWorked = `s.status <> 'done' AND NOT (s.status = 'review' AND 'done' IS (SELECT p.status FROM session_states p 
-         WHERE p.session_id = s.session_id AND p.seq < s.seq ORDER BY p.seq DESC LIMIT 1)) 
+// brought it to. That is not `done`, nor a return to the status it was at rest in: the `review` that
+// unarchiving makes of it, and what follows a message that was taken back from the queue.
+const lastWorked = `s.status <> 'done' 
+         AND NOT (s.status = 'queued' AND EXISTS (SELECT 1 FROM session_states l 
+             WHERE l.session_id = s.session_id AND l.seq > s.seq)) 
+         AND COALESCE((SELECT p.status NOT IN ('review', 'done', 'failed', 'cancelled') 
+                 OR s.status NOT IN ('review', p.status) FROM session_states p 
+             WHERE p.session_id = s.session_id AND p.seq < s.seq AND p.status <> 'queued' 
+             ORDER BY p.seq DESC LIMIT 1), 1) 
          ORDER BY s.seq DESC LIMIT 1`
 
 // RunOutcomes is how the work of each session an automation started stands or ended, whether or not

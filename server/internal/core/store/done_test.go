@@ -90,6 +90,38 @@ func TestATaskTakesAsLongAsItsWorkNotUntilItIsDone(t *testing.T) {
 	same(t, m.MedianDurationMS, new(6.0))
 }
 
+func TestAReturnFromTheQueueIsNoWork(t *testing.T) {
+	const running, review, queued = proto.SessionStatusRunning, proto.SessionStatusReview, proto.SessionStatusQueued
+	const failed, waiting, done = proto.SessionStatusFailed, proto.SessionStatusWaiting, proto.SessionStatusDone
+	for name, one := range map[string]struct {
+		states []proto.SessionStatus
+		ended  proto.SessionStatus
+		after  float64
+	}{
+		"taken back in review":             {[]proto.SessionStatus{running, review, queued, review}, review, 20},
+		"taken back when done":             {[]proto.SessionStatus{running, review, done, queued, done}, review, 20},
+		"taken back once unarchived":       {[]proto.SessionStatus{running, failed, done, review, queued, review}, failed, 20},
+		"taken back after a failure":       {[]proto.SessionStatus{running, failed, queued, failed, done}, failed, 20},
+		"at rest while it waited its turn": {[]proto.SessionStatus{running, waiting, queued, review}, review, 40},
+		"stopped before it ran":            {[]proto.SessionStatus{queued, proto.SessionStatusCancelled}, proto.SessionStatusCancelled, 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := open(t, t.TempDir())
+			wanted := newSession("run")
+			wanted.AutomationID = new("nightly")
+			task := must(s.CreateSession(ctx, wanted))
+			add(s, task.ID, "", spawnedOn("a", task.ID, "claude", nil))
+			add(s, task.ID, "a", reported(0.25, 30, 2))
+			for i, state := range one.states {
+				must(s.Append(ctx, task.ID, EventDraft{Body: status(state), TS: task.CreatedAt + int64(i+1)*10}))
+			}
+			m := currentUsage(s, &UsageQuery{From: task.CreatedAt, To: task.CreatedAt + 60_000, By: proto.UsageBySession, Zone: testZone})
+			same(t, m.MedianDurationMS, &one.after)
+			same(t, must(s.RunOutcomes(ctx)), map[string]proto.SessionStatus{task.ID: one.ended})
+		})
+	}
+}
+
 func TestALogWithAStatusThisBuildNoLongerKnowsIsReadAndWrittenOn(t *testing.T) {
 	s := open(t, t.TempDir())
 	id := create(s, "shipped").ID
