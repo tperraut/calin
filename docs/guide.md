@@ -1357,7 +1357,7 @@ the percentage is the share of the machine's memory in use. What Calin uses is i
 process it started that still runs below it (agent CLIs, terminals, git, with their children). The
 tooltip gives every number in full words, with the server and the processes apart. On Linux, memory
 that several processes share is split between them (their proportional set size), so it counts once;
-macOS does not offer that, and there the sum of the resident memory reads higher.
+on macOS each process counts its physical footprint, the figure Activity Monitor shows.
 
 The numbers are read every 10 seconds while the tab is visible and once when it shows again; a
 failed read keeps the last value, and a number the system does not give is left out. When the bar is
