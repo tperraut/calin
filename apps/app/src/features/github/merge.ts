@@ -54,18 +54,21 @@ export function copilotBlock(pull: PullEntry, repoName: RepoName): Blocker | und
 
 /**
  * A Copilot review that is running: whether GitHub has listed the request, and the Copilot
- * reviews that were there before it.
+ * reviews known before it, or when it was last listed.
  */
 export type CopilotWait = { listed: boolean; before: ReadonlySet<string> };
 
 const copilotReviews = (detail: PullRequestDetail): string[] =>
   detail.reviews.filter((review) => isCopilot(review.author)).map(reviewKey);
 
-/** The wait that starts when GitHub took the request, before any read lists it. */
-export const copilotWaitFrom = (detail: PullRequestDetail): CopilotWait => ({
-  listed: false,
-  before: new Set(copilotReviews(detail)),
-});
+/**
+ * The wait that starts when GitHub took the request, from the last read before that; none when
+ * the pull request is finished.
+ */
+export const copilotWaitFrom = (detail: PullRequestDetail): CopilotWait | undefined =>
+  isInFlight(detail.pull_request.state)
+    ? { listed: false, before: new Set(copilotReviews(detail)) }
+    : undefined;
 
 /** The wait after a read of the pull request (docs/specs/2026-11-29-github-work.md, section 3). */
 export function copilotWaitAfter(
@@ -74,7 +77,7 @@ export function copilotWaitAfter(
 ): CopilotWait | undefined {
   if (!isInFlight(detail.pull_request.state)) return undefined;
   if (detail.review_requests.some(isCopilot)) {
-    return wait?.listed === true ? wait : { ...(wait ?? copilotWaitFrom(detail)), listed: true };
+    return { listed: true, before: new Set(copilotReviews(detail)) };
   }
   if (wait === undefined) return undefined;
   const botsRead = detail.review_threads_problem === undefined;
