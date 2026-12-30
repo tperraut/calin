@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"calin/internal/process"
 	"calin/internal/term"
 )
@@ -70,6 +72,17 @@ func machineUse(ctx context.Context) (machineMemory, bool) {
 	}
 	used, ok := parseVMStat(string(vm.Stdout))
 	return machineMemory{used, total}, ok
+}
+
+type diskSpace struct{ free, total uint64 }
+
+func diskUse(path string) (diskSpace, bool) {
+	var fs unix.Statfs_t
+	if err := unix.Statfs(path, &fs); err != nil {
+		return diskSpace{}, false
+	}
+	block := uint64(fs.Bsize)
+	return diskSpace{fs.Bavail * block, fs.Blocks * block}, fs.Blocks > 0
 }
 
 type cpuTimes struct{ busy, total uint64 }

@@ -2,12 +2,14 @@ import { Show, useContext } from "solid-js";
 import { Icon } from "../ui/Icon";
 import { Tooltip } from "../ui/Tooltip";
 import { AppDataContext } from "./data";
-import { cpuText, memoryPercent, memoryText, memoryTip } from "./memory";
+import { MachineReadings } from "./MachineReadings";
+import { cpuText, diskSpace, memorySpace, readingsOf, readingsText, spaceText } from "./memory";
 
 /**
- * The status bar's use of the machine: the processor, then the memory (`memoryText`). It measures
+ * The status bar's use of the machine: the processor, the memory, then the disk. It measures
  * itself against its container (the bar's right group): the repeated units go first, then the
- * sizes, then the share of the memory in use, leaving its icon. The tooltip keeps everything.
+ * disk's sizes, the memory's, the memory's share with the disk, and last the processor, leaving the
+ * memory's icon. The tooltip keeps everything.
  * Nothing is shown before the first read.
  */
 export function MemoryUse() {
@@ -15,26 +17,54 @@ export function MemoryUse() {
   return (
     <Show when={memory.use()}>
       {(use) => (
-        <Tooltip text={memoryTip(use())} placement="above">
+        <Tooltip
+          text={
+            <div class="w-72 p-2">
+              <MachineReadings use={use()} />
+            </div>
+          }
+          placement="above"
+        >
           <span
             role="img"
-            aria-label={memoryTip(use())}
+            aria-label={readingsText(readingsOf(use()))}
             data-memory=""
             class="inline-flex items-center gap-1 whitespace-nowrap"
           >
             <Show when={cpuText(use())}>
               {(cpu) => (
-                <>
+                <span class="hidden items-center gap-1 @min-[320px]:inline-flex">
                   <Icon name="cpu" />
                   <span>{cpu()}</span>
-                  <span>·</span>
-                </>
+                  <span class="hidden @min-[520px]:inline">·</span>
+                </span>
               )}
             </Show>
             <Icon name="memory" />
-            <span class="hidden @min-[560px]:inline">{memoryText(use(), false)}</span>
-            <span class="hidden @min-[520px]:@max-[560px]:inline">{memoryText(use(), true)}</span>
-            <span class="hidden @min-[380px]:@max-[520px]:inline">{memoryPercent(use())}</span>
+            <Show when={memorySpace(use())}>
+              {(space) => (
+                <>
+                  <span class="hidden @min-[680px]:inline">{spaceText(space(), false)}</span>
+                  <span class="hidden @min-[520px]:@max-[680px]:inline">
+                    {spaceText(space(), true)}
+                  </span>
+                  <span class="hidden @min-[400px]:@max-[520px]:inline">{space().percent}%</span>
+                </>
+              )}
+            </Show>
+            <Show when={diskSpace(use())}>
+              {(space) => (
+                <span class="hidden items-center gap-1 @min-[400px]:inline-flex">
+                  <span class="hidden @min-[520px]:inline">·</span>
+                  <Icon name="disk" />
+                  <span class="hidden @min-[680px]:inline">{spaceText(space(), false)}</span>
+                  <span class="hidden @min-[630px]:@max-[680px]:inline">
+                    {spaceText(space(), true)}
+                  </span>
+                  <span class="@min-[630px]:hidden">{space().percent}%</span>
+                </span>
+              )}
+            </Show>
           </span>
         </Tooltip>
       )}

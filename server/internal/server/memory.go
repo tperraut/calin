@@ -107,7 +107,7 @@ type memoryCache struct {
 	sample cpuSample
 }
 
-func (c *memoryCache) read(ctx context.Context) (proto.SystemMemory, error) {
+func (c *memoryCache) read(ctx context.Context, home string) (proto.SystemMemory, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if time.Since(c.at) < 5*time.Second {
@@ -127,6 +127,10 @@ func (c *memoryCache) read(ctx context.Context) (proto.SystemMemory, error) {
 	if machine, ok := machineUse(ctx); ok {
 		m.MachineUsedBytes = &machine.used
 		m.MachineTotalBytes = &machine.total
+	}
+	if disk, ok := diskUse(home); ok {
+		m.DiskFreeBytes = &disk.free
+		m.DiskTotalBytes = &disk.total
 	}
 	c.at, c.last = time.Now(), m
 	return m, nil

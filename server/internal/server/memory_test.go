@@ -62,12 +62,12 @@ func TestProcessMemory(t *testing.T) {
 	check(t, err)
 	defer func() { child.Kill(); _, err := child.Wait(t.Context()); check(t, err) }()
 	var cache memoryCache
-	m, err := cache.read(t.Context())
+	m, err := cache.read(t.Context(), t.TempDir())
 	check(t, err)
 	if m.ServerBytes < 1<<20 || m.ServerBytes >= 1<<40 || *m.ChildrenCount < 1 || *m.ChildrenBytes == 0 {
 		t.Fatal(m)
 	}
-	next, err := cache.read(t.Context())
+	next, err := cache.read(t.Context(), t.TempDir())
 	check(t, err)
 	if !reflect.DeepEqual(next, m) {
 		t.Fatal("cache changed")

@@ -1388,22 +1388,27 @@ tooltip keeps them. The countdown updates every minute without a reload. Clickin
 group opens Settings → Usage.
 
 The status bar also shows the use of the machine the server runs on, on the right, before today's
-cost: a chip icon with the processor's share, all cores together (`23%`), then a memory icon and
-`6.7 GB / 10.0 GB / 46.8 GB (21%)`. The three sizes are what Calin uses, what the whole machine uses
-(Calin and everything else, without the caches the system can take back) and what the machine has;
-the percentage is the share of the machine's memory in use. What Calin uses is its server and every
-process it started that still runs below it (agent CLIs, terminals, git, with their children). The
-tooltip gives every number in full words, with the server and the processes apart. On Linux, memory
-that several processes share is split between them (their proportional set size), so it counts once;
-on macOS each process counts its physical footprint, the figure Activity Monitor shows.
+cost: a chip icon with the processor's share, all cores together (`23%`), a memory icon with the
+memory in use, the memory the machine has and the share in use (`10.0 GB / 46.8 GB (21%)`), then a
+disk icon with the space left, the disk's size and the share in use (`846 GB / 929 GB (9%)`). The
+memory in use is Calin's and everything else's, without the caches the system can take back. The
+disk is the one that holds Calin's data directory; its space left is what Calin can still write, and
+everything else counts as in use.
+
+The tooltip has one block for each of the three: its icon, its share as a bar (orange from 80%) and
+its numbers. The memory's block adds what Calin uses: its server and every process it started that
+still runs below it (agent CLIs, terminals, git, with their children), then each apart. On Linux,
+memory that several processes share is split between them (their proportional set size), so it counts
+once; on macOS each process counts its physical footprint, the figure Activity Monitor shows.
 
 The numbers are read every 10 seconds while the tab is visible and once when it shows again; a
 failed read keeps the last value, and a number the system does not give is left out. When the bar is
-narrow the repeated units go first (`6.7 / 10.0 / 46.8 GB (21%)`), then the sizes, leaving the
-percentage, then that too, leaving the icon. On a phone, which has no status bar, **Settings → Doctor** has a **Processor and memory**
-row with the same numbers in full words; the desk's Doctor has it too. The server reads `/proc` on
-Linux and runs `ps`, `sysctl` and `vm_stat` on macOS (at most once every 5 seconds);
-`GET /system/memory` answers any signed-in browser.
+narrow the repeated units go first (`10.0 / 46.8 GB (21%)`), then the disk's sizes, then the
+memory's, leaving the percentages, then the disk and the memory's percentage, then the processor,
+leaving the memory icon. **Settings → Doctor** shows the
+same blocks, also on a phone, which has no status bar. The server reads `/proc` on Linux and runs
+`ps`, `sysctl` and `vm_stat` on macOS (at most once every 5 seconds); `GET /system/memory` answers
+any signed-in browser.
 
 When `gcloud` (the Google Cloud CLI) is installed on the server's machine, a **Google Cloud**
 button sits at the left of the status bar, after the task counts; on a phone it is on the home
@@ -2150,3 +2155,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
 | Edit a queued message | `edit` | Preview Markdown | `visibility` |
 | Processor | `memory` | Update Calin | `system_update_alt` |
+| Disk | `hard_drive` | | |

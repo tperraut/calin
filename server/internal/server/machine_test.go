@@ -40,6 +40,14 @@ func TestPSCPU(t *testing.T) {
 	equal(t, parsePSCPU(" 50,0\n", 2), 25)
 	equal(t, parsePSCPU(" 300.0\n", 2), 100)
 }
+func TestDiskUse(t *testing.T) {
+	d, ok := diskUse(t.TempDir())
+	if !ok || d.free == 0 || d.free > d.total {
+		t.Fatal(d, ok)
+	}
+	_, ok = diskUse(t.TempDir() + "/absent")
+	equal(t, ok, false)
+}
 func TestMachine(t *testing.T) {
 	m, ok := machineUse(t.Context())
 	if !ok || m.used == 0 || m.used >= m.total {
