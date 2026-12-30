@@ -221,13 +221,17 @@ func (m *Manager) keepRun(id string, run automations.StoredRun, item *githubItem
 // checkFailures switches the automation off when its last runs since it was switched on failed
 // automations.MaxFailures times in a row. It is true when it is off now.
 func (m *Manager) checkFailures(ctx context.Context, id string) bool {
-	statuses := m.sessionStatuses(ctx)
+	outcomes, err := m.store.RunOutcomes(ctx)
+	if err != nil {
+		slog.Warn("could not read how the automation's runs ended", "automation", id, "err", err)
+		return false
+	}
 	off := true
-	err := m.changeAutomation(id, func(stored *automations.Stored) {
+	err = m.changeAutomation(id, func(stored *automations.Stored) {
 		if !stored.Enabled {
 			return
 		}
-		failed := automations.FailuresInARow(stored.Runs, stored.EnabledAt, statuses)
+		failed := automations.FailuresInARow(stored.Runs, stored.EnabledAt, outcomes)
 		if failed < automations.MaxFailures {
 			off = false
 			return

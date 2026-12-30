@@ -65,7 +65,7 @@ func TriggerText(trigger proto.AutomationTrigger, names map[string]string) strin
 	}
 	return ""
 }
-func FailuresInARow(runs []StoredRun, since *int64, statuses map[string]proto.SessionStatus) int {
+func FailuresInARow(runs []StoredRun, since *int64, outcomes map[string]proto.SessionStatus) int {
 	n := 0
 	for _, r := range runs {
 		if since != nil && r.At < *since {
@@ -77,7 +77,7 @@ func FailuresInARow(runs []StoredRun, since *int64, statuses map[string]proto.Se
 		case proto.AutomationOutcomeFailed:
 			n++
 		case proto.AutomationOutcomeStarted:
-			if r.SessionID == nil || statuses[*r.SessionID] != proto.SessionStatusFailed {
+			if r.SessionID == nil || outcomes[*r.SessionID] != proto.SessionStatusFailed {
 				return n
 			}
 			n++
