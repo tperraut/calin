@@ -257,6 +257,7 @@ func readAPICall(args []string) apiCall {
 			if value, has := strings.CutPrefix(word, "--method="); has {
 				method = &value
 			} else if value, has := strings.CutPrefix(word, "-X"); has {
+				value = strings.TrimPrefix(value, "=")
 				method = &value
 			} else if !strings.HasPrefix(word, "-") && !located {
 				call.endpoint, located = word, true
