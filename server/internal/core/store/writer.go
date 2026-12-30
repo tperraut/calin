@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -131,7 +132,7 @@ func (s *Store) append(sessionID string, draft EventDraft) (*proto.Event, error)
 		ID:        s.ids.Next(),
 		SessionID: sessionID,
 		Seq:       state.headSeq + 1,
-		TS:        time.Now().UnixMilli(),
+		TS:        cmp.Or(draft.TS, time.Now().UnixMilli()),
 		AgentID:   draft.AgentID,
 		ParentID:  draft.ParentID,
 		Body:      draft.Body,

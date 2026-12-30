@@ -37,6 +37,11 @@ type EventBody interface {
 type EventSessionStatus struct {
 	Status SessionStatus `json:"status"`
 	Reason *string       `json:"reason"`
+
+	// On a move to or from `done`: the linked pull requests that count as
+	// merged already (workspace spec, section 10). Absent on any other move and
+	// in older logs.
+	Merged *[]WorkRef `json:"merged,omitzero" ts:"optional"`
 }
 
 // The user sent text to the session's lead agent, with the files

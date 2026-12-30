@@ -13,7 +13,7 @@ import (
 )
 
 func TestTheSchemaChangesOnlyWithItsVersion(t *testing.T) {
-	const version, sum = 25, "0cea07bbad38f9dd2ba055af2f9b8bd7060aa418725685938795647b41e79030"
+	const version, sum = 26, "33bb8e3af35d10c10ab169421eccfe86225fbf412d4dcb7f31cd3ca233ae9336"
 	now := fmt.Sprintf("%x", sha256.Sum256([]byte(schema)))
 	if schemaVersion != version || now != sum {
 		t.Errorf("schema.sql is now %s: an index keeps its old tables unless schemaVersion goes up, then update both here", now)

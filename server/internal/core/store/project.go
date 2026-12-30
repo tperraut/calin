@@ -124,8 +124,12 @@ func indexSessionStatus(db *database, event *proto.Event, body *proto.EventSessi
 	if err := db.exec("UPDATE sessions SET status = ?1 WHERE id = ?2", status, session); err != nil {
 		return err
 	}
-	err := db.exec(`INSERT OR REPLACE INTO session_states (session_id, seq, ts, status) 
-         VALUES (?1, ?2, ?3, ?4)`, session, integer(event.Seq), integer(event.TS), status)
+	merged, err := mergedColumn(body.Merged)
+	if err != nil {
+		return err
+	}
+	err = db.exec(`INSERT OR REPLACE INTO session_states (session_id, seq, ts, status, merged) 
+         VALUES (?1, ?2, ?3, ?4, ?5)`, session, integer(event.Seq), integer(event.TS), status, merged)
 	if err != nil {
 		return err
 	}
