@@ -73,6 +73,32 @@ func TestPullLists(t *testing.T) {
 	equal(t, len(last), 4)
 }
 
+func TestAnOldOpenPullOutlivesItsList(t *testing.T) {
+	r := newWorkBoard().repo("api")
+	open, all := git.OpenPullRequests, git.AllPullRequests
+	r.storeList(open, []proto.WorkPullRequest{listedPull(1, proto.PullRequestStateOpen)}, nil)
+	r.open.at = time.Now().Add(-time.Hour)
+	var newest []proto.WorkPullRequest
+	for n := range uint32(maxPullRequests) {
+		newest = append(newest, listedPull(100+n, proto.PullRequestStateMerged))
+	}
+	r.storeList(all, newest, nil)
+	_, ok := r.pulls(open, time.Minute)
+	equal(t, ok, false)
+	equal(t, r.pullsDue(open, time.Minute), true)
+	kept, ok := r.pulls(open, keptForever)
+	equal(t, ok, true)
+	equal(t, kept.items[0].Number, uint32(1))
+	r.open = nil
+	_, ok = r.pulls(open, keptForever)
+	equal(t, ok, true)
+
+	r.storeList(all, newest[1:], nil)
+	_, ok = r.pulls(open, time.Minute)
+	equal(t, ok, true)
+	equal(t, r.pullsDue(open, time.Minute), false)
+}
+
 func TestWatchedRepos(t *testing.T) {
 	b := newWorkBoard()
 	open, all := git.OpenPullRequests, git.AllPullRequests

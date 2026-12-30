@@ -178,12 +178,15 @@ func (m *Manager) keepFor() time.Duration {
 	return max(2*time.Minute, m.refreshInterval(), m.budget.stretched())
 }
 
+// keptForever asks for whatever was read last, while GitHub cannot be asked.
+const keptForever time.Duration = math.MaxInt64
+
 func workRead[T any](m *Manager, r *repoWork, lock *sync.Mutex, fresh bool, cache func(time.Duration) (fetched[T], bool), read func() (T, error)) (fetched[T], error) {
 	lock.Lock()
 	defer lock.Unlock()
 	keep := m.keepFor()
 	paused := func() (fetched[T], error) {
-		if saved, ok := cache(math.MaxInt64); ok {
+		if saved, ok := cache(keptForever); ok {
 			return saved, nil
 		}
 		return fetched[T]{}, conflict("GitHub's rate limit is reached")

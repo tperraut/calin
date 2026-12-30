@@ -311,10 +311,12 @@ Pull request and CI state is read again by the manager's one watcher, repo by re
 - **Open ones from two lists**: a request for the open pull requests is answered from the open
   list, brought up to date with a newer list of every state: each pull request both hold as the
   newer list has it, plus the open ones only the newer list holds. An open pull request too old
-  for the list of every state stays.
+  for the list of every state stays: once the open list is too old to use, a list of every state
+  answers alone only when it holds fewer than 50, so every pull request of the repo. Else the open
+  list is read again. While GitHub cannot be asked, whatever is kept answers.
 - **Reads per repo**: `gh run list --limit=30`, and the pull requests in one of two lists kept
   apart on a board: `gh pr list --state=open --limit=50` and `gh pr list --state=all --limit=50`.
-  Showing open pull requests reads the open list (or cuts it from a fresh list of every state);
+  Showing open pull requests reads the open list (or cuts it from a fresh and whole list of every state);
   only the "All" filter, the CI tab (a run's pull request may be merged) and a repo with linked
   sessions (a merge must be seen) read every state. The Work page answers from the board while a
   list is younger than the keeping time (below), and `fresh=true` (on `GET /work/pull-requests`,
