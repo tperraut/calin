@@ -20,7 +20,11 @@ assignees?: Array<string>,
 /**
  * Label names; absent when GitHub did not say.
  */
-labels?: Array<string>, updated_at: number, url: string, 
+labels?: Array<string>, updated_at: number, 
+/**
+ * Unix milliseconds; absent unless it is merged.
+ */
+merged_at?: number, url: string, 
 /**
  * The head branch, when it is the repo's own (not a fork's).
  */

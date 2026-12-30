@@ -13,10 +13,10 @@ import (
 const (
 	workFields = "number,title,state,isDraft,author,updatedAt,url,headRefName," +
 		"baseRefName,isCrossRepository,statusCheckRollup,reviewDecision,additions,deletions,assignees,createdAt,labels," +
-		"body,closingIssuesReferences,headRefOid"
+		"body,closingIssuesReferences,headRefOid,mergedAt"
 
 	summaryFragment = "fragment Summary on PullRequest { number title state isDraft author { login } " +
-		"updatedAt createdAt url headRefName baseRefName headRefOid isCrossRepository reviewDecision " +
+		"updatedAt createdAt mergedAt url headRefName baseRefName headRefOid isCrossRepository reviewDecision " +
 		"additions deletions check:statusCheckRollup { state } }"
 
 	// diffTooLarge is what `gh pr diff` says when GitHub will not render a diff this long.
@@ -178,6 +178,7 @@ type rawWorkPullRequest struct {
 	CreatedAt         *string      `json:"createdAt"`
 	Labels            *[]rawLabel  `json:"labels"`
 	UpdatedAt         string       `json:"updatedAt"`
+	MergedAt          *string      `json:"mergedAt"`
 	URL               string       `json:"url"`
 	HeadRefName       string       `json:"headRefName"`
 	BaseRefName       *string      `json:"baseRefName"`
@@ -205,7 +206,8 @@ type rawClosingIssue struct {
 func (raw rawWorkPullRequest) work(what string) (proto.WorkPullRequest, error) {
 	createdAt, errCreated := optionalTimestamp(what, raw.CreatedAt)
 	updatedAt, errUpdated := timestamp(what, raw.UpdatedAt)
-	if err := cmp.Or(errCreated, errUpdated); err != nil {
+	mergedAt, errMerged := optionalTimestamp(what, raw.MergedAt)
+	if err := cmp.Or(errCreated, errUpdated, errMerged); err != nil {
 		return proto.WorkPullRequest{}, err
 	}
 	repository := RepositoryOf(raw.URL)
@@ -221,6 +223,7 @@ func (raw rawWorkPullRequest) work(what string) (proto.WorkPullRequest, error) {
 		CreatedAt:  createdAt,
 		Assignees:  logins(raw.Assignees),
 		UpdatedAt:  updatedAt,
+		MergedAt:   mergedAt,
 		URL:        raw.URL,
 		Branch:     ownBranch(&raw.HeadRefName, raw.IsCrossRepository),
 		Base:       filled(raw.BaseRefName),

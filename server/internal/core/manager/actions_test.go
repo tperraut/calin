@@ -191,5 +191,5 @@ func TestActionObserved(t *testing.T) {
 	equal(t, f.cards(id)[0].State, proto.PullRequestStateOpen)
 	check(t, f.m.Merge(f.ctx, api.ID, 6, proto.MergeRequest{Method: proto.MergeMethodSquash, Confirm: 6, HeadSHA: f.prDetail(api.ID, 6).HeadSHA}))
 	equal(t, f.cards(id)[0].State, proto.PullRequestStateMerged)
-	equal(t, f.get(id).Session.Status, proto.SessionStatusReview)
+	f.until(id, 0, proto.SessionStatusDone)
 }

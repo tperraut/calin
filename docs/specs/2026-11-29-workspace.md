@@ -998,8 +998,8 @@ merged. Calin never merges or closes anything to get there.
      input or question pending, and no report is on its way up the team.
 - **What is on record.** GitHub's state is only in memory, so each move to or from `done` carries
   `merged`: the linked pull requests that count as merged from then on. When archiving, one whose
-  state is not known counts. A merged pull request that GitHub last changed before the last such
-  move counts too, on record or not: it was merged before then.
+  state is not known counts. A pull request that GitHub says was merged before the last such move
+  (`merged_at`) counts too, on record or not.
 - **When it is decided.** The session's driver decides. It is asked each time the task or a session
   below it changes (a turn, a step, a to-do, a link, background work), each time the pull requests
   of a repo change (a read of GitHub, a merge from Calin's dialog), and when the server starts.
