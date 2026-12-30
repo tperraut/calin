@@ -54,9 +54,6 @@ type PushPreferences struct {
 
 	// A session failed.
 	Failed bool `json:"failed"`
-
-	// Every pull request of a session was merged.
-	Merged bool `json:"merged"`
 }
 
 type PushKind string
@@ -65,7 +62,6 @@ const (
 	PushKindWaiting PushKind = "waiting"
 	PushKindReview  PushKind = "review"
 	PushKindFailed  PushKind = "failed"
-	PushKindMerged  PushKind = "merged"
 
 	// Sent by `POST /api/v1/push/test`.
 	PushKindTest PushKind = "test"
@@ -90,5 +86,5 @@ type PushPayload struct {
 
 // DefaultPushPreferences notifies about every event.
 func DefaultPushPreferences() PushPreferences {
-	return PushPreferences{Waiting: true, Review: true, Failed: true, Merged: true}
+	return PushPreferences{Waiting: true, Review: true, Failed: true}
 }

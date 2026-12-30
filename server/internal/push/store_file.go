@@ -54,11 +54,12 @@ func readPreferences(data []byte, p *proto.PushPreferences) error {
 		*p, err = proto.Unmarshal[proto.PushPreferences](data)
 		return err
 	}
+	// The fourth was a kind that is no longer sent.
 	var fields [4]*bool
 	if err := json.Unmarshal(data, &fields); err != nil || slices.Contains(fields[:], nil) {
 		return errors.New("invalid preferences")
 	}
-	*p = proto.PushPreferences{Waiting: *fields[0], Review: *fields[1], Failed: *fields[2], Merged: *fields[3]}
+	*p = proto.PushPreferences{Waiting: *fields[0], Review: *fields[1], Failed: *fields[2]}
 	return nil
 }
 

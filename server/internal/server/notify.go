@@ -132,7 +132,7 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	}
 }
 
-var notifying = []proto.SessionStatus{proto.SessionStatusWaiting, proto.SessionStatusReview, proto.SessionStatusFailed, proto.SessionStatusDone}
+var notifying = []proto.SessionStatus{proto.SessionStatusWaiting, proto.SessionStatusReview, proto.SessionStatusFailed}
 
 func pushKind(session *proto.Session) proto.PushKind {
 	if session.Status == proto.SessionStatusWaiting {

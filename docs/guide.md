@@ -1561,8 +1561,7 @@ Tokens and signed-in browsers are listed and revoked in Settings. In local mode 
 
 Served from its domain, the web app can be added to a phone's home screen. **Settings →
 Notifications → Notify this device** subscribes the browser to push notifications: when a session
-waits for you, reaches review, fails, or has all its pull requests merged. Each kind can be
-switched off. Push needs public mode.
+waits for you, reaches review or fails. Each kind can be switched off. Push needs public mode.
 
 None of this has been tried on a real phone, with a real provider and domain, or on a real server
 yet; the generated Caddy file has never been checked by Caddy.

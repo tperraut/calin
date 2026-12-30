@@ -729,7 +729,7 @@ describe("http api", () => {
         created_at: 1,
         last_sent_at: null,
       };
-      const preferences = { waiting: true, review: false, failed: true, merged: true };
+      const preferences = { waiting: true, review: false, failed: true };
       const { api, fetchFn } = setup((input, init) => {
         if (init?.method === "DELETE" || input.endsWith("/push/test")) {
           return Promise.resolve(

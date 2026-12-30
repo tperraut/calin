@@ -134,9 +134,8 @@ terminal after the first sign-in.
   permission only then. Subscriptions belong to the identity and are listed and removed in
   Settings.
 - A push is sent when a session needs the user: it starts `waiting` (a permission request, a
-  question or a gate), reaches `review`, or `failed`; and when a session's pull requests are all
-  merged. Each kind can be switched off. At most one push per session per minute; none while a
-  window of that identity has the session open and visible.
+  question or a gate), reaches `review`, or `failed`. Each kind can be switched off. At most one push
+  per session per minute; none while a window of that identity has the session open and visible.
 - The payload is encrypted end to end by the Web Push standard. It carries the session's title, a
   one-line reason and the session's path. Tapping it opens that session.
 - Routes: `GET /api/v1/push/key`, `POST /api/v1/push/subscriptions`,

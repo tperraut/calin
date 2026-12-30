@@ -165,7 +165,7 @@ func TestRemove(t *testing.T) {
 func TestPreferences(t *testing.T) {
 	s, _ := fixture(t)
 	all := proto.DefaultPushPreferences()
-	equal(t, all, proto.PushPreferences{Waiting: true, Review: true, Failed: true, Merged: true})
+	equal(t, all, proto.PushPreferences{Waiting: true, Review: true, Failed: true})
 	equal(t, s.Preferences("a"), all)
 	quiet := proto.PushPreferences{}
 	check(t, s.SetPreferences("alice", quiet))
@@ -226,7 +226,7 @@ func TestPreferencesSequence(t *testing.T) {
 	write(t, s.path, `{"version":1,"identities":{"alice":{"preferences":[true,false,false,true]}}}`)
 	r := reopen(t, s)
 	equal(t, r.LoadReport().File, auth.Loaded)
-	equal(t, r.Preferences("alice"), proto.PushPreferences{Waiting: true, Merged: true})
+	equal(t, r.Preferences("alice"), proto.PushPreferences{Waiting: true})
 }
 
 func TestMissingVersion(t *testing.T) {
