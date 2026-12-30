@@ -1950,9 +1950,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const down = await firstCells(sorting.page);
   await actionHead.getByRole("button").click();
   check("a header sorts a settings table: ascending with an arrow, descending reversed, a third click restores the order", given.length >= 2 && upArrow && JSON.stringify(up) !== JSON.stringify(given) && JSON.stringify(down) === JSON.stringify([...up].reverse()) && JSON.stringify(await firstCells(sorting.page)) === JSON.stringify(given) && (await actionHead.getAttribute("aria-sort")) === "none", `${given[0]} / ${up[0]} / ${down[0]}`);
-  // A shortcut is changed, used without a reload and after one, and reset.
   const newTaskRow = shortcuts.getByRole("row", { name: /New task/ });
-  const newTaskKeys = newTaskRow.getByRole("button", { name: /New task/ });
+  const newTaskKeys = newTaskRow.getByRole("button", { name: /keys of New task/ });
   const newTaskLink = sorting.page.getByRole("link", { name: "New task", exact: true });
   await newTaskKeys.click();
   await sorting.page.keyboard.press("Control+KeyK");
@@ -1962,6 +1961,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await newTaskRow.getByRole("button", { name: "Reset" }).waitFor({ timeout: 10000 });
   check("a recorded shortcut shows on its row and on the New task button", (await newTaskKeys.innerText()) === "CTRL SHIFT U" && (await newTaskLink.getAttribute("aria-keyshortcuts")) === "Control+Shift+U");
   await sorting.shot("shortcuts-changed");
+  await newTaskKeys.click();
+  await sorting.page.keyboard.down("Control");
+  await sorting.page.keyboard.down("KeyP");
+  await sorting.page.keyboard.down("KeyP");
+  await sorting.page.keyboard.up("KeyP");
+  await sorting.page.keyboard.up("Control");
+  check("keys still held after they are recorded do not run the shortcut", (await newTaskKeys.innerText()) === "CTRL P" && sorting.page.url().endsWith("/settings/shortcuts"));
+  await newTaskKeys.click();
+  await sorting.page.keyboard.press("Control+Shift+KeyU");
   await sorting.page.keyboard.press("Control+KeyJ");
   const oldKeysDead = sorting.page.url().endsWith("/settings/shortcuts");
   await sorting.page.keyboard.press("Control+Shift+KeyU");
@@ -1987,7 +1995,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await sortingPhone.shot("sort-by");
   check("on a phone, Sort by and its direction button order the cards, with no sideways scroll", JSON.stringify(phoneUp) !== JSON.stringify(phoneGiven) && JSON.stringify(phoneDown) === JSON.stringify([...phoneUp].reverse()) && !(await overflows(sortingPhone.page)));
   const phoneShortcut = sortingPhone.page.getByRole("row", { name: /New task/ });
-  const phoneKeys = phoneShortcut.getByRole("button", { name: /New task/ });
+  const phoneKeys = phoneShortcut.getByRole("button", { name: /keys of New task/ });
   await phoneKeys.click();
   await sortingPhone.page.keyboard.press("Control+Shift+KeyU");
   const phoneReset = phoneShortcut.getByRole("button", { name: "Reset" });

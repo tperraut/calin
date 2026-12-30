@@ -1,6 +1,6 @@
 import { makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { UI_KEY } from "../../app/ui";
 import { mountApp, PHONE, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
@@ -61,6 +61,52 @@ describe("changing a shortcut", () => {
     expect(location.pathname).toBe("/settings/shortcuts");
     await press(document, "KeyP", { ctrlKey: true, shiftKey: true });
     await until(() => location.pathname === "/new");
+  });
+
+  it("does not run the new keys while they are held, nor lets the browser have them", async () => {
+    const { host } = await open();
+    const button = await record(host, "New task");
+    await press(button, "KeyP", { ctrlKey: true });
+    const held = await press(button, "KeyP", { ctrlKey: true, repeat: true });
+    expect(held.defaultPrevented).toBe(true);
+    expect(location.pathname).toBe("/settings/shortcuts");
+    // Changes does nothing outside a task, so only the button can stop its repeats.
+    const changes = await record(host, "Changes");
+    await press(changes, "KeyG", { ctrlKey: true });
+    const repeat = await press(changes, "KeyG", { ctrlKey: true, repeat: true });
+    expect(repeat.defaultPrevented).toBe(true);
+    expect((await press(changes, "KeyB", { ctrlKey: true })).defaultPrevented).toBe(false);
+  });
+
+  it("refuses the keys that save on a Dvorak keyboard", async () => {
+    const { host } = await open();
+    const button = await record(host, "New task");
+    await press(button, "Semicolon", { key: "s", ctrlKey: true });
+    expect(find(row(host, "New task"), '[role="alert"]').textContent).toContain("saves");
+    expect(storedChanges()).toBeUndefined();
+  });
+
+  it("does not record what AltGr types", async () => {
+    const { host } = await open();
+    const button = await record(host, "New task");
+    vi.spyOn(KeyboardEvent.prototype, "getModifierState").mockImplementation(
+      (key) => key === "AltGraph",
+    );
+    await press(button, "KeyQ", { key: "@", ctrlKey: true, altKey: true });
+    expect(button.textContent).toContain("Press");
+    expect(storedChanges()).toBeUndefined();
+  });
+
+  it("forgets a refusal once the shortcuts change", async () => {
+    const { host } = await open();
+    await press(await record(host, "New task"), "KeyX", { altKey: true });
+    await press(await record(host, "Search"), "KeyJ", { ctrlKey: true });
+    resetButton(host, "New task")?.click();
+    flush();
+    expect(row(host, "New task").querySelector('[role="alert"]')).not.toBeNull();
+    resetButton(host, "Search")?.click();
+    flush();
+    expect(row(host, "New task").querySelector('[role="alert"]')).toBeNull();
   });
 
   it("is still there after a reload, in the search page too", async () => {
@@ -146,6 +192,7 @@ describe("changing a shortcut", () => {
     expect(resetButton(host, "New task")).toBeUndefined();
     await press(await record(host, "New task"), "KeyP", { altKey: true });
     expect(resetButton(host, "Search")).toBeUndefined();
+    expect(resetButton(host, "New task")?.getAttribute("aria-label")).toBe("Reset New task");
     resetButton(host, "New task")?.click();
     flush();
     expect(keysButton(host, "New task").textContent).toBe("CTRL J");

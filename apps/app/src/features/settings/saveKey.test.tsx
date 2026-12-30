@@ -196,6 +196,10 @@ describe("Ctrl+S in the settings", () => {
     expect(createAutomation).not.toHaveBeenCalled();
     type(find<HTMLTextAreaElement>(host, 'textarea[aria-label="Prompt"]'), "Check them");
     await until(() => !button(host, "Create").disabled);
+    (document.activeElement as HTMLElement).blur();
+    expect((await save()).defaultPrevented).toBe(true);
+    expect(createAutomation).not.toHaveBeenCalled();
+    find<HTMLElement>(host, 'textarea[aria-label="Prompt"]').focus();
     await save();
     expect(createAutomation).toHaveBeenCalledOnce();
   });

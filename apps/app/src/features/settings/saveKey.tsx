@@ -2,7 +2,7 @@
 // section 3). The buttons are found on the page, so each keeps its own rule for being disabled.
 import type { JSX } from "@solidjs/web";
 import { onSettled } from "solid-js";
-import { SAVE_KEYS } from "../../app/keys";
+import { isSavePress, SAVE_KEYS } from "../../app/keys";
 import { Button } from "../../ui/Button";
 import { Tooltip } from "../../ui/Tooltip";
 
@@ -43,20 +43,16 @@ const FORM = "[data-save-form]";
 function saveButton(): HTMLButtonElement | undefined {
   const form = document.activeElement?.closest(FORM);
   if (form) return form.querySelector<HTMLButtonElement>(SAVE) ?? undefined;
-  const all = [...document.querySelectorAll<HTMLButtonElement>(SAVE)];
-  return all.find((button) => button.closest(FORM) === null) ?? all[0];
+  return [...document.querySelectorAll<HTMLButtonElement>(SAVE)].find(
+    (button) => button.closest(FORM) === null,
+  );
 }
-
-/** The key that prints S, or the S key of a layout that prints no Latin letter. */
-const isS = (event: KeyboardEvent): boolean =>
-  event.key.toLowerCase() === "s" || (event.code === "KeyS" && !/^[a-z]$/i.test(event.key));
 
 /** Makes Ctrl+S save for as long as the settings are on screen. */
 export function useSaveKey(): void {
   onSettled(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || !isS(event))
-        return;
+      if (!isSavePress(event)) return;
       event.preventDefault();
       const behindDialog = document.querySelector('[aria-modal="true"]') !== null;
       if (!event.repeat && !behindDialog) saveButton()?.click();

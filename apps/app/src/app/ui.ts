@@ -389,7 +389,6 @@ export function createUiStore(initial: UiState = loadUi()) {
       const wanted = keys ?? SHORTCUTS.find((one) => one.id === id);
       const refusal = wanted && refusalOf(id, wanted, shortcutsWith(current.shortcuts));
       if (refusal !== undefined) return refusal;
-      // `readChanges` leaves the default keys out, however they were given.
       change((from) => ({
         ...from,
         shortcuts: readChanges({ ...from.shortcuts, [id]: keys }),

@@ -28,6 +28,8 @@ export type ButtonProps = {
    * button, which never grows past its container. A fixed label stays on one line.
    */
   wrap?: boolean;
+  /** The accessible name, when the text alone says too little. It holds the text. */
+  label?: string;
   class?: string;
   children: JSX.Element;
 };
@@ -72,6 +74,7 @@ export function Button(props: ButtonProps) {
         <button
           type={props.type ?? "button"}
           disabled={props.disabled}
+          aria-label={props.label}
           aria-keyshortcuts={ariaKeys(props.shortcut)}
           data-save={props.save === true ? "" : undefined}
           role={props.radio === true ? "radio" : undefined}
@@ -94,6 +97,7 @@ export function Button(props: ButtonProps) {
     >
       <a
         href={props.href}
+        aria-label={props.label}
         target={props.external === true ? "_blank" : undefined}
         rel={props.external === true ? "noopener noreferrer" : undefined}
         class={classes()}

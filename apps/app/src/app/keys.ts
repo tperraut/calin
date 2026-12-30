@@ -1,4 +1,4 @@
-import { keyLabel } from "../ui/keyNames";
+import { isNamedKey, keyLabel } from "../ui/keyNames";
 import { href, toolHref, type Address, type Tool } from "./address";
 
 /** What a key press asks for: an address to open, or a panel to show or hide. */
@@ -116,7 +116,6 @@ export const keysFor = (id: ShortcutId, shortcuts: readonly Shortcut[]): string 
 
 type KeyPress = Pick<KeyboardEvent, "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
 
-/** The keys of a press. */
 export const comboOf = (event: KeyPress): KeyCombo => ({
   code: event.code,
   ...((event.ctrlKey || event.metaKey) && { ctrl: true }),
@@ -130,6 +129,25 @@ const MODIFIER_CODE =
 /** Only a modifier is down (or a key the browser cannot name): the rest of the keys may follow. */
 export const isModifierPress = (event: Pick<KeyboardEvent, "code">): boolean =>
   MODIFIER_CODE.test(event.code);
+
+/**
+ * Ctrl+S (⌘S): the key that prints S, as browsers read it, or the S key of a layout that prints no
+ * Latin letter. It saves, so no shortcut runs on it.
+ */
+export const isSavePress = (event: KeyPress & Pick<KeyboardEvent, "key">): boolean =>
+  (event.ctrlKey || event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  (event.key.toLowerCase() === "s" || (event.code === "KeyS" && !/^[a-z]$/i.test(event.key)));
+
+/**
+ * AltGr is down, so the press types a character: Windows reports it as Ctrl+Alt. On an Apple
+ * system Option may be reported the same way, and Option is a shortcut's Alt there.
+ */
+export const isAltGrPress = (
+  event: Partial<Pick<KeyboardEvent, "getModifierState">>,
+  apple = APPLE,
+): boolean => !apple && event.getModifierState?.("AltGraph") === true;
 
 const sameKeys = (a: KeyCombo, b: KeyCombo): boolean =>
   a.code === b.code &&
@@ -152,10 +170,11 @@ function unusable(keys: KeyCombo): string | undefined {
     const names = modifiers(APPLE);
     return `Add ${names.ctrl} or ${names.alt}: a key without one is for typing.`;
   }
-  if (sameKeys(keys, { code: "KeyS", ctrl: true })) return `${SAVE_KEYS} saves.`;
+  if (sameKeys(keys, { code: "KeyS", ctrl: true })) return SAVE_REFUSAL;
   // The message box sends with Shift or Alt held too.
   if (keys.ctrl === true && ["Enter", "NumpadEnter"].includes(keys.code))
     return `${SEND_KEYS} sends a message.`;
+  if (!isNamedKey(keys.code)) return "This key cannot be part of a shortcut.";
   return undefined;
 }
 
@@ -178,9 +197,7 @@ const isFlag = (value: unknown): value is boolean | undefined =>
 function readKeys(stored: unknown): KeyCombo | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
   const { code, ctrl, alt, shift } = stored as Partial<Record<keyof KeyCombo, unknown>>;
-  if (typeof code !== "string" || !/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(code)) return undefined;
-  if (!isFlag(ctrl) || !isFlag(alt) || !isFlag(shift) || isModifierPress({ code }))
-    return undefined;
+  if (typeof code !== "string" || !isFlag(ctrl) || !isFlag(alt) || !isFlag(shift)) return undefined;
   return comboOf({
     code,
     ctrlKey: ctrl === true,
@@ -223,13 +240,18 @@ export function isTyping(target: EventTarget | null): boolean {
 
 /**
  * What a key press asks for at `address`. A shortcut that is a plain key (no Ctrl, no Alt) never
- * fires while the user types in a field; one with a modifier always does.
+ * fires while the user types in a field; one with a modifier always does. No shortcut runs on a
+ * press that saves or that types a character with AltGr.
  */
 export function keyAction(
-  event: KeyPress & Partial<Pick<KeyboardEvent, "target">>,
+  event: KeyPress &
+    Pick<KeyboardEvent, "key"> &
+    Partial<Pick<KeyboardEvent, "target" | "getModifierState">>,
   address: Address,
   shortcuts: readonly Shortcut[],
+  apple = APPLE,
 ): KeyAction | undefined {
+  if (isSavePress(event) || isAltGrPress(event, apple)) return undefined;
   const pressed = comboOf(event);
   const typing = isTyping(event.target ?? null);
   const shortcut = shortcuts.find(
@@ -243,3 +265,4 @@ export const sendKeys = (apple = APPLE): string => `${modifiers(apple).ctrl} ENT
 export const SEND_KEYS = sendKeys();
 /** Saves a file in the editor and a page of the settings; not in the table, as `SEND_KEYS`. */
 export const SAVE_KEYS = `${modifiers(APPLE).ctrl} S`;
+export const SAVE_REFUSAL = `${SAVE_KEYS} saves.`;
