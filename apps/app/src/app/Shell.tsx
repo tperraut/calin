@@ -4,7 +4,7 @@ import { createEffect, Loading, Match, onSettled, Show, Switch } from "solid-js"
 import favicon from "../../public/favicon.svg?raw";
 import { PairScreen } from "../features/pairing";
 import { createTaskChanges, TaskChangesContext } from "../features/changes/useTaskChanges";
-import { UpdateLock } from "../features/update";
+import { UpdateDialog, UpdateLock } from "../features/update";
 import { countTasks } from "../model/task";
 import { Toasts } from "../ui/Toasts";
 import { AppDataContext, type AppData } from "./data";
@@ -73,6 +73,7 @@ function Frame(props: { data: AppData; desk: () => boolean; children: JSX.Elemen
           <DesktopLayout>{page()}</DesktopLayout>
         </Show>
       </TaskChangesContext>
+      <UpdateDialog />
       <Toasts list={props.data.toasts.list()} onDismiss={props.data.toasts.dismiss} />
     </>
   );
