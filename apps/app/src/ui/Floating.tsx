@@ -17,22 +17,31 @@ export type FloatingProps = {
 };
 
 /**
- * A box over the page next to `anchor`: tooltips and popovers. It is measured once on screen,
- * then placed so it stays inside the window (place.ts); it never scrolls with the page under it.
+ * A box over the page next to `anchor`: tooltips and popovers. It is measured on screen,
+ * then placed so it stays inside the window (place.ts), again when its size changes; it never
+ * scrolls with the page under it.
  */
 export function Floating(props: FloatingProps) {
   const [position, setPosition] = createSignal<{ left: number; top: number } | null>(null);
   let box: HTMLDivElement | undefined;
   onSettled(() => {
     if (!box) return;
-    setPosition(
-      place(
-        props.anchor.getBoundingClientRect(),
-        box.getBoundingClientRect(),
-        props.placement,
-        viewportSize(),
-      ),
-    );
+    const floating = box;
+    const settle = () => {
+      setPosition(
+        place(
+          props.anchor.getBoundingClientRect(),
+          floating.getBoundingClientRect(),
+          props.placement,
+          viewportSize(),
+        ),
+      );
+    };
+    settle();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(settle);
+    observer.observe(floating, { box: "border-box" });
+    return () => observer.disconnect();
   });
   return (
     <Portal>

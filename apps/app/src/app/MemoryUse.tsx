@@ -27,6 +27,7 @@ export function MemoryUse() {
         >
           <span
             role="img"
+            tabindex="0"
             aria-label={readingsText(readingsOf(use()))}
             data-memory=""
             class="inline-flex items-center gap-1 whitespace-nowrap"
