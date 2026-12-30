@@ -16,6 +16,7 @@ import (
 	"calin/internal/core"
 	"calin/internal/server"
 	"calin/internal/text"
+	"calin/internal/update"
 )
 
 const (
@@ -39,6 +40,8 @@ type config struct {
 	ghBin       string // empty: gh
 	shortResume bool   // a dry run whose mock limit resets in milliseconds waits a second after it
 	gcloudBin   string // empty: gcloud
+	updateURL   string // empty: GitHub
+	updates     *update.Updater
 }
 
 type handoff struct {
@@ -54,7 +57,20 @@ func serve(ctx context.Context, inv invocation, stdout io.Writer) error {
 	announceMode(cfg)
 	ctx, stop := untilStopped(ctx)
 	defer stop()
-	return run(ctx, cfg, stdout)
+	serving, restart := context.WithCancel(ctx)
+	defer restart()
+	cfg.updates = update.New(update.Config{
+		Version: version, Arrival: inv.arrival, DryRun: cfg.agents.DryRun, DevURL: cfg.updateURL, Restart: restart,
+	})
+	err = run(serving, cfg, stdout)
+	if !cfg.updates.Installed() || ctx.Err() != nil {
+		return err
+	}
+	if err != nil {
+		slog.Error("the server did not stop cleanly; the new version starts all the same", "error", err)
+	}
+	stop()
+	return cfg.updates.Relaunch()
 }
 
 func readSettings(inv invocation) (config, error) {
@@ -83,6 +99,12 @@ func readSettings(inv invocation) (config, error) {
 	if err := checkPushContact(mode); err != nil {
 		return config{}, err
 	}
+	updateURL := os.Getenv(update.EnvDevURL)
+	if updateURL != "" {
+		if updateURL, err = update.ParseDevURL(updateURL); err != nil {
+			return config{}, err
+		}
+	}
 	registry := agents.ConfigFromEnv()
 	return config{
 		addr: addr, home: home, mode: mode, devHTTP: dev, agents: registry,
@@ -92,6 +114,7 @@ func readSettings(inv invocation) (config, error) {
 		ghBin:       os.Getenv("CALIN_GH_BIN"),
 		shortResume: os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
 		gcloudBin:   os.Getenv("CALIN_GCLOUD_BIN"),
+		updateURL:   updateURL,
 	}, nil
 }
 
@@ -184,6 +207,9 @@ func checkPushContact(mode auth.Mode) error {
 }
 
 func announceMode(cfg config) {
+	if cfg.updateURL != "" {
+		slog.Warn(update.EnvDevURL+" is set: new versions of Calin come from there. This is for development only.", "url", cfg.updateURL)
+	}
 	switch {
 	case cfg.mode.Public != nil:
 		if cfg.devHTTP {

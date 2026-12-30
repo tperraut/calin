@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"calin/internal/update"
 )
 
 func settingsFor(t *testing.T, args []string, vars ...string) (config, error) {
@@ -52,6 +54,19 @@ func TestOtherAddressesAreRefusedWithTheReason(t *testing.T) {
 			continue
 		}
 		contains(t, describe(err), want)
+	}
+}
+
+func TestTheStandInForGitHubIsOnLoopback(t *testing.T) {
+	for value, want := range map[string]string{"": "", "http://127.0.0.1:9/": "http://127.0.0.1:9"} {
+		if got, err := settingsFor(t, nil, update.EnvDevURL+"="+value); err != nil || got.updateURL != want {
+			t.Errorf("%q: %q %v", value, got.updateURL, err)
+		}
+	}
+	for _, value := range []string{"1", "https://github.com", "http://example.com:80", "http://192.168.1.2:8000"} {
+		if _, err := settingsFor(t, nil, update.EnvDevURL+"="+value); err == nil || !strings.HasPrefix(err.Error(), update.EnvDevURL+" must be http on localhost") {
+			t.Errorf("%q: %v", value, err)
+		}
 	}
 }
 

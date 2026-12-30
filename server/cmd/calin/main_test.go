@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"calin/internal/testkit"
+	"calin/internal/update"
 )
 
 const asBinary = "CALIN_TEST_AS_BINARY"
@@ -49,7 +50,7 @@ type outcome struct {
 func command(t *testing.T, args ...string) outcome {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := calin(t.Context(), args, &stdout, &stderr)
+	code := calin(t.Context(), update.Arrive(version, update.Running()), args, &stdout, &stderr)
 	return outcome{code, stdout.String(), stderr.String()}
 }
 

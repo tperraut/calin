@@ -55,7 +55,7 @@ func collectOften() []byte {
 func serveData(ctx context.Context, cfg config, registry *agents.Registry, data *store.Store, stdout io.Writer) error {
 	uninterrupted := context.WithoutCancel(ctx)
 	// First what can fail: recovery writes to the sessions.
-	app, err := server.New(server.Config{Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin})
+	app, err := server.New(server.Config{Home: cfg.home.Root(), Dev: cfg.devHTTP, GcloudBin: cfg.gcloudBin, Updates: cfg.updates})
 	if err != nil {
 		return err
 	}
@@ -80,6 +80,7 @@ func serveData(ctx context.Context, cfg config, registry *agents.Registry, data 
 	defer pending.Wait()
 	defer stop()
 	pending.Go(func() { app.WarmUp(background) })
+	pending.Go(func() { app.WatchUpdates(background) })
 	if wantsPrices(registry.DryRun(), registry.IDs()) {
 		pending.Go(func() { refreshPrices(background, data, install.SystemProbes{}.GetLimited) })
 	}
