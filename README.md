@@ -40,27 +40,46 @@ It works on a phone too:
 ## Install
 
 Each [release](https://github.com/tperraut/calin/releases/latest) holds one file per system. It is
-the program itself: there is nothing to unpack.
+the program itself: there is nothing to unpack. You also need `git`, and `claude` or `codex` signed
+in; `gh` signed in is needed for GitHub.
 
-| System | File |
-| --- | --- |
-| Linux on x86-64, any distribution | `calin-linux-amd64` |
-| Mac with Apple silicon | `calin-darwin-arm64` |
+**Mac with Apple silicon, macOS 13 or newer**
 
 ```sh
-file=calin-linux-amd64                      # on a Mac: calin-darwin-arm64
-curl -fL -o calin "https://github.com/tperraut/calin/releases/latest/download/$file"
-chmod +x calin
-./calin serve
+mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/calin https://github.com/tperraut/calin/releases/latest/download/calin-darwin-arm64
+chmod +x ~/.local/bin/calin
+~/.local/bin/calin serve
 ```
 
-Open <http://127.0.0.1:4680>. Calin runs the `claude` or `codex` CLI it finds on `PATH`, and `gh`
-with your login for GitHub. To look around with simulated agents, start it with `CALIN_DRY_RUN=1`.
+**Linux on x86-64, any distribution**
 
-**On a Mac, download with `curl`.** Apple has not checked the program (it is not notarized), so
-macOS blocks a copy downloaded with a browser. To allow that copy, run it once, then open
-System Settings > Privacy & Security, scroll down to Security and click **Open Anyway**. The button
-is there for about an hour ([Apple's steps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)).
+```sh
+mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/calin https://github.com/tperraut/calin/releases/latest/download/calin-linux-amd64
+chmod +x ~/.local/bin/calin
+~/.local/bin/calin serve
+```
+
+Open <http://127.0.0.1:4680>. Calin runs as long as that terminal stays open; Ctrl+C stops it. To
+look around with simulated agents, start it with `CALIN_DRY_RUN=1` in front.
+
+To type only `calin serve`, `~/.local/bin` must be on your `PATH`. On a Mac it is not by default:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc    # then open a new terminal
+```
+
+**Update.** When a new version is out, an icon with a green dot shows in the status bar: click it and
+confirm. Calin installs the new version and restarts, which stops the tasks that run. Keep the file
+in a folder you can write to, such as `~/.local/bin`, or Calin cannot replace it.
+[More in the guide](docs/guide.md#updates)
+
+**On a Mac, download with `curl`, not a browser.** Apple has not checked the program (it is not
+notarized), so macOS blocks a copy downloaded with a browser. To allow that copy, run it once, then
+open System Settings > Privacy & Security, scroll down to Security and click **Open Anyway**. The
+button is there for about an hour
+([Apple's steps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)).
 
 ## Build from source
 
