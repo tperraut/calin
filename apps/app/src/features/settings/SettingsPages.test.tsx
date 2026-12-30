@@ -12,6 +12,7 @@ import {
   makeCleanupItem,
   makeHomePull,
   makeRepo,
+  makeUpdateStatus,
   mockRunnerInfo,
 } from "@calin/client/testing/fixtures";
 import { makeAutomation } from "@calin/client/testing/integrations";
@@ -63,6 +64,60 @@ const click = async (element: HTMLElement) => {
 };
 
 describe("Behaviour", () => {
+  const chosen = (host: HTMLElement) =>
+    [
+      ...find(host, '[aria-label="Look for a new version"]').querySelectorAll<HTMLElement>(
+        "[aria-pressed]",
+      ),
+    ]
+      .filter((one) => one.getAttribute("aria-pressed") === "true")
+      .map((one) => one.textContent);
+
+  it("looks for a new version every hour unless told otherwise, and saves the choice", async () => {
+    const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
+    const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
+    await until(() => host.textContent?.includes("Look for a new version") === true);
+    expect(chosen(host)).toEqual(["Every hour"]);
+    await click(button(host, "Never"));
+    await click(button(host, "Save"));
+    expect(putSettings.mock.calls[0]?.[0].update_check_minutes).toBe(0);
+  });
+
+  it("keeps an interval set by hand among the choices", async () => {
+    const getSettings = () => Promise.resolve(settings({ update_check_minutes: 90 }));
+    const { host } = await mountApp("/settings/behaviour", { api: server({ getSettings }) });
+    await until(() => host.textContent?.includes("Look for a new version") === true);
+    expect(chosen(host)).toEqual(["Every 90 min"]);
+    expect(button(host, "Every hour")).toBeDefined();
+  });
+
+  it("says when the last check ran and why it failed, and checks now", async () => {
+    const failed = makeUpdateStatus({
+      checked_at: Date.now() - 5 * 60_000,
+      check_error: "GitHub answered 503",
+    });
+    const checkForUpdate = vi.fn(() =>
+      Promise.resolve(makeUpdateStatus({ checked_at: Date.now() })),
+    );
+    const { host } = await mountApp("/settings/behaviour", {
+      api: server({ getUpdate: () => Promise.resolve(failed), checkForUpdate }),
+    });
+    await until(() => host.textContent?.includes("Last checked 5 min ago.") === true);
+    expect(host.textContent).toContain("The last check failed: GitHub answered 503");
+    await click(button(host, "Check now"));
+    expect(checkForUpdate).toHaveBeenCalledOnce();
+    await until(() => host.textContent?.includes("Last checked just now.") === true);
+    expect(host.textContent).toContain("Version 1.0.0 is the latest.");
+    expect(host.textContent).not.toContain("The last check failed");
+  });
+
+  it("says why instead when this Calin never looks", async () => {
+    const { host } = await mountApp("/settings/behaviour", { api: server() });
+    await until(() => host.textContent?.includes("Look for a new version") === true);
+    expect(host.textContent).toContain("it is a build of your own (dev), not a release");
+    expect(host.textContent).not.toContain("Check now");
+  });
+
   it("saves independent task defaults", async () => {
     const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
     const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
