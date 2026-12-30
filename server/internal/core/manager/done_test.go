@@ -367,6 +367,73 @@ func TestArchivingMakesASessionDoneFromEveryStatusItIsArchivedIn(t *testing.T) {
 	equal(t, orEmpty(d.lead.params.Resume), "talk")
 }
 
+func TestArchivingLetsTheAgentGoOnceItsBackgroundWorkEnds(t *testing.T) {
+	d := newDeliverer(t)
+	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	check(t, d.m.SetArchived(d.ctx, d.id, true))
+	session := d.get(d.id).Session
+	equal(t, []any{session.Status, *session.Attention}, []any{proto.SessionStatusDone, proto.AttentionWorking})
+	d.lead.wantNoInput(t)
+	d.lead.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+	d.lead.obeyStop(t)
+	eventually(t, "the driver ended", func() bool { return !d.m.hasDriver(d.id) })
+	session = d.get(d.id).Session
+	equal(t, []any{session.Status, *session.Attention}, []any{proto.SessionStatusDone, proto.AttentionDone})
+}
+
+func TestASessionUnarchivedWithItsBackgroundWorkKeepsItsAgent(t *testing.T) {
+	d := newDeliverer(t)
+	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	check(t, d.m.SetArchived(d.ctx, d.id, true))
+	check(t, d.m.SetArchived(d.ctx, d.id, false))
+	d.saysAtRest(d.id, d.lead, agents.SubagentEnded{Key: "s1", OK: true})
+	d.stepOver(d.id)
+	d.lead.wantNoInput(t)
+}
+
+func TestAnAgentThatFailsInTheBackgroundOfAnArchivedSessionLeavesItDone(t *testing.T) {
+	d := newDeliverer(t)
+	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	check(t, d.m.SetArchived(d.ctx, d.id, true))
+	d.lead.emit(t, exitedWith("gone"))
+	eventually(t, "the driver ended", func() bool { return !d.m.hasDriver(d.id) })
+	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
+}
+
+func TestARestartEndsTheBackgroundWorkOfAnArchivedSession(t *testing.T) {
+	d := newDeliverer(t)
+	d.link(d.id, 1, proto.LinkOriginOpened)
+	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	check(t, d.m.SetArchived(d.ctx, d.id, true))
+	d.reload()
+	wantNoneRunning(t, d.get(d.id))
+	check(t, d.m.SetArchived(d.ctx, d.id, false))
+	equal(t, *d.get(d.id).Session.Attention, proto.AttentionReview)
+	d.link(d.id, 2, proto.LinkOriginOpened)
+	d.github(1, pullMerged)
+	tick()
+	d.github(2, pullMerged)
+	d.events(d.id, d.get(d.id).Session.HeadSeq-1, isStatus(proto.SessionStatusDone))
+}
+
+func TestTheBackgroundWorkOfAnArchivedChildHoldsItsTaskBack(t *testing.T) {
+	f := newTree(t)
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
+	child := f.dispatch("Fix the parser")
+	f.root.endLastTurn()
+	child.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	child.endLastTurn()
+	wantParts(t, f.root.message(), "Fix the parser")
+	f.root.endLastTurn()
+	check(t, d.m.SetArchived(d.ctx, child.id, true))
+	d.link(d.id, 1, proto.LinkOriginOpened)
+	d.github(1, pullMerged)
+	d.wantReview()
+	child.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+	child.obeyStop(t)
+	d.done()
+}
+
 func TestAnUnarchivedTaskIsNotThrownBackToDone(t *testing.T) {
 	for name, act := range map[string]func(*deliverer){
 		"merged before": func(d *deliverer) {
@@ -739,16 +806,4 @@ func TestADecisionTheTeamOvertookIsTakenAgain(t *testing.T) {
 		return nil
 	}))
 	d.wantReview()
-}
-
-func TestArchivingKeepsTheBackgroundWorkOfASession(t *testing.T) {
-	d := newDeliverer(t)
-	d.saysAtRest(d.id, d.lead, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"})
-	check(t, d.m.SetArchived(d.ctx, d.id, true))
-	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
-	d.lead.wantNoInput(t)
-	d.saysAtRest(d.id, d.lead, agents.SubagentEnded{Key: "s1", OK: true})
-	d.lead.emit(t, exitedWith("gone"))
-	eventually(t, "the driver ended", func() bool { return !d.m.hasDriver(d.id) })
-	equal(t, d.get(d.id).Session.Status, proto.SessionStatusDone)
 }

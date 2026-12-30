@@ -1841,10 +1841,10 @@ reason it waits, and its team (a root session covers its whole team).
 | `review` | To review | Needs you |
 | `review`, for an agent of the team whose dispatched sessions still run | Waiting for agents (a team agent's node only; a task keeps its own state) | none |
 | `working` | Working | In progress |
-| `working`, for a session in review whose agent left a subagent or a background command running | Working | In progress |
+| `working`, for a session in review, or archived, whose agent left a subagent or a background command running | Working | In progress |
 | `done`, `stopped` | Done | Done |
 | pinned (`Session.pinned`, any state) | its state | Pinned, first |
-| archived (always `done`) | Done | Archived |
+| archived (always `done`) | Done, or Working while its background work runs | Archived |
 
 Pinning is `POST /sessions/{id}/pin` and `/unpin` (any signed-in browser); archiving needs the
 paired browser, and its refusal is shown under the list.
