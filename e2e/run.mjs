@@ -1950,6 +1950,30 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const down = await firstCells(sorting.page);
   await actionHead.getByRole("button").click();
   check("a header sorts a settings table: ascending with an arrow, descending reversed, a third click restores the order", given.length >= 2 && upArrow && JSON.stringify(up) !== JSON.stringify(given) && JSON.stringify(down) === JSON.stringify([...up].reverse()) && JSON.stringify(await firstCells(sorting.page)) === JSON.stringify(given) && (await actionHead.getAttribute("aria-sort")) === "none", `${given[0]} / ${up[0]} / ${down[0]}`);
+  // A shortcut is changed, used without a reload and after one, and reset.
+  const newTaskRow = shortcuts.getByRole("row", { name: /New task/ });
+  const newTaskKeys = newTaskRow.getByRole("button", { name: /New task/ });
+  const newTaskLink = sorting.page.getByRole("link", { name: "New task", exact: true });
+  await newTaskKeys.click();
+  await sorting.page.keyboard.press("Control+KeyK");
+  const refusedKeys = await newTaskRow.getByRole("alert").innerText();
+  check("keys another shortcut has are refused by name, and do not run it", refusedKeys.includes("already used by Search") && sorting.page.url().endsWith("/settings/shortcuts"), refusedKeys);
+  await sorting.page.keyboard.press("Control+Shift+KeyU");
+  await newTaskRow.getByRole("button", { name: "Reset" }).waitFor({ timeout: 10000 });
+  check("a recorded shortcut shows on its row and on the New task button", (await newTaskKeys.innerText()) === "CTRL SHIFT U" && (await newTaskLink.getAttribute("aria-keyshortcuts")) === "Control+Shift+U");
+  await sorting.shot("shortcuts-changed");
+  await sorting.page.keyboard.press("Control+KeyJ");
+  const oldKeysDead = sorting.page.url().endsWith("/settings/shortcuts");
+  await sorting.page.keyboard.press("Control+Shift+KeyU");
+  await sorting.page.waitForURL(`${base}/new`, { timeout: 10000 });
+  check("the new keys open New task and the old ones no longer do", oldKeysDead);
+  await sorting.page.goto(`${base}/settings/shortcuts`);
+  await newTaskRow.getByRole("button", { name: "Reset" }).waitFor({ timeout: 20000 });
+  check("a changed shortcut is still there after a reload", (await newTaskKeys.innerText()) === "CTRL SHIFT U");
+  await newTaskRow.getByRole("button", { name: "Reset" }).click();
+  await sorting.page.keyboard.press("Control+KeyJ");
+  await sorting.page.waitForURL(`${base}/new`, { timeout: 10000 });
+  check("Reset brings the default keys back", true);
   const sortingPhone = await open(PHONE, "tables-phone");
   current = sortingPhone;
   await sortingPhone.page.goto(`${base}/settings/shortcuts`);
@@ -1962,6 +1986,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const phoneDown = await firstCells(sortingPhone.page);
   await sortingPhone.shot("sort-by");
   check("on a phone, Sort by and its direction button order the cards, with no sideways scroll", JSON.stringify(phoneUp) !== JSON.stringify(phoneGiven) && JSON.stringify(phoneDown) === JSON.stringify([...phoneUp].reverse()) && !(await overflows(sortingPhone.page)));
+  const phoneShortcut = sortingPhone.page.getByRole("row", { name: /New task/ });
+  const phoneKeys = phoneShortcut.getByRole("button", { name: /New task/ });
+  await phoneKeys.click();
+  await sortingPhone.page.keyboard.press("Control+Shift+KeyU");
+  const phoneReset = phoneShortcut.getByRole("button", { name: "Reset" });
+  await phoneReset.waitFor({ timeout: 10000 });
+  const keyTargets = await Promise.all([phoneKeys.boundingBox(), phoneReset.boundingBox()]);
+  check("on a phone the keys and Reset are 44 px targets, with no sideways scroll", keyTargets.every((one) => one.height >= 44 && one.width >= 44) && !(await overflows(sortingPhone.page)), JSON.stringify(keyTargets));
+  await sortingPhone.shot("shortcuts-changed");
   check("the sorting pages are clean", sorting.errors.length === 0 && sortingPhone.errors.length === 0, JSON.stringify([...sorting.errors, ...sortingPhone.errors]).slice(0, 300));
 
   // ---- Every page fills the window at a phone, laptop and wide width, with no sideways scroll.
@@ -2279,9 +2312,9 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const defaults = page.getByRole("group", { name: "Default permissions" });
   await defaults.waitFor({ timeout: 15000 });
   await defaults.getByRole("button", { name: "Accept edits", exact: true }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Control+KeyS");
   await page.getByRole("status").filter({ hasText: /saved/i }).first().waitFor({ timeout: 10000 });
-  check("a settings change is saved on the server", (await api("GET", "/settings")).body.default_permission_mode === "accept_edits");
+  check("Ctrl+S saves a settings change on the server", (await api("GET", "/settings")).body.default_permission_mode === "accept_edits");
   await page.reload();
   await defaults.waitFor({ timeout: 15000 });
   check(
@@ -2981,6 +3014,12 @@ edges:
   check("ALT H opens a home terminal that runs a command", await onScreen("calin-42"));
   check("the home terminal starts in the home repo", await onScreen(homeRepo.path));
   await homeShell.shot("home-terminal");
+  await hs.keyboard.type("echo newline-$((40+2))");
+  await hs.keyboard.press("Control+KeyJ");
+  check("Ctrl+J in the terminal is the shell's newline and does not open New task", (await onScreen("newline-42")) && hs.url() === `${base}/terminal`);
+  await hs.keyboard.press("Meta+KeyJ");
+  await hs.waitForURL(`${base}/new`, { timeout: 10000 });
+  check("⌘J in the terminal opens New task", true);
   await hs.locator("footer").getByRole("link", { name: "Settings" }).click();
   await hs.waitForURL(`${base}/settings/behaviour`, { timeout: 10000 });
   await hs.locator("footer").getByRole("link", { name: "Home terminal" }).click();

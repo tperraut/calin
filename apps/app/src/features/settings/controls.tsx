@@ -8,6 +8,7 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Form";
 import { content, Grid, GridRow, idOf, type CellContent, type GridColumn } from "../../ui/Grid";
 import { sorted, useTableSort, type SortKeys } from "../../ui/sort";
+import { SaveButton } from "./saveKey";
 import type { SettingsStore } from "./store";
 
 const INPUT =
@@ -100,13 +101,12 @@ export function SaveBar(props: { store: SettingsStore }) {
   const notice = () => props.store.notice();
   return (
     <div class="flex flex-wrap items-center gap-3">
-      <Button
-        variant="primary"
+      <SaveButton
         disabled={!props.store.dirty() || notice()?.kind === "saving" || !props.store.canSave()}
-        onClick={() => void props.store.save()}
+        onSave={() => void props.store.save()}
       >
         Save
-      </Button>
+      </SaveButton>
       <Button disabled={!props.store.dirty()} onClick={() => props.store.discard()}>
         Discard
       </Button>

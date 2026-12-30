@@ -1,6 +1,7 @@
 import { ariaBool } from "./aria";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
+import { ariaKeys } from "./keyNames";
 
 export type ButtonProps = {
   variant?: "default" | "primary";
@@ -18,6 +19,10 @@ export type ButtonProps = {
   /** With `href`: a link out of the app, opened in a new tab. */
   external?: boolean;
   onClick?: (event: MouseEvent) => void;
+  /** Its keys as a tooltip writes them ("CTRL S"), for `aria-keyshortcuts`. */
+  shortcut?: string;
+  /** The button Ctrl+S clicks in the settings (settings/saveKey.tsx). */
+  save?: boolean;
   /**
    * The text is free (an agent's or a user's words, of any length): it wraps inside the
    * button, which never grows past its container. A fixed label stays on one line.
@@ -67,6 +72,8 @@ export function Button(props: ButtonProps) {
         <button
           type={props.type ?? "button"}
           disabled={props.disabled}
+          aria-keyshortcuts={ariaKeys(props.shortcut)}
+          data-save={props.save === true ? "" : undefined}
           role={props.radio === true ? "radio" : undefined}
           aria-checked={
             props.radio === true && props.selected !== undefined

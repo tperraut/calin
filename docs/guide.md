@@ -1392,7 +1392,7 @@ need a paired browser. Set `CALIN_GCLOUD_BIN` to use another `gcloud` than the o
 
 The desk has no bar across the top. The left panel starts with the name Calin and the version in
 the corner (a link to the inbox), then two buttons at the panel's other edge, **Search** (CTRL K)
-and **New task** (ALT N); they stay while the panel's sections scroll. With the left panel hidden
+and **New task** (CTRL J); they stay while the panel's sections scroll. With the left panel hidden
 (ALT E), the two keys still open Search and New task.
 
 The **refresh** button after the groups (Refresh the usage) asks every agent CLI for its limits
@@ -1806,17 +1806,27 @@ This browser keeps the store above (`calin.app.ui.v1`), comparison branches
 (`calin.app.comparisons.v1.<task>`), unsent line comments (`calin.app.review.v1.<task>`) and its
 pairing key (`calin.browserKey.v1`) in local storage. Only part of the store is configuration, listed in
 `CONFIG_KEYS` in `apps/app/src/app/ui.ts` (folded sections, hidden panels, issue and pull request
-views, panel sizes, column widths): Settings, Export and import carries it. A new configuration
+views, panel sizes, column widths, changed shortcuts): Settings, Export and import carries it. A new configuration
 key is added to `CONFIG_KEYS` and to `loadUi`, and is then exported and imported with no other
 change. The rest is working state and is never exported.
 
 Search (`/search`) finds tasks, pull requests, issues and actions by every word of the query; ↑ ↓ move, Enter opens,
 Esc goes back.
 
-Keys: ALT N new task, CTRL K search, ALT H home terminal, ALT E left panel, ALT A right panel, and on a task ALT C
+Keys: CTRL J new task, CTRL K search, ALT H home terminal, ALT E left panel, ALT A right panel, and on a task ALT C
 Changes, ALT T Terminal. On a Mac, Option is the Alt key and ⌘ does what Ctrl does;
 the tooltips and the Shortcuts page then print ⌥ and ⌘. Keys are matched by their physical place, so they work on
-every keyboard layout.
+every keyboard layout, and are named as on a US keyboard. In a terminal, Ctrl with a letter goes to the shell
+(Ctrl+J is a newline there); on a Mac, ⌘J still opens New task from it.
+
+To change a key, open **Settings → Shortcuts**, click the keys of a row and press the new ones. They are saved at once,
+in this browser, and used without a reload. Escape, or leaving the button, keeps the old ones; **Reset** on a changed
+row brings the default back. Keys need Ctrl (⌘) or Alt, Shift may be added, and keys that another shortcut has, or that
+save (Ctrl+S) or send (Ctrl+Enter), are refused with the reason. A browser may keep some keys for itself, such as ⌘T
+and ⌘W: Calin never gets those.
+
+In the settings, Ctrl+S (⌘S) is a click on **Save**, also while you type in a field. Where a form has a Save button of
+its own (a repo's base or commands, a scheduled task), that one is pressed when the focus is in the form.
 
 ### Where each screen lives
 

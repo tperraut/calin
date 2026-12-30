@@ -4,10 +4,10 @@ import type { PushPreferences } from "@calin/client/gen/PushPreferences";
 import { createSignal, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { Button } from "../../ui/Button";
 import { Card, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
 import { Note } from "./controls";
+import { SaveButton } from "./saveKey";
 import type { Notice } from "./store";
 
 const EVENTS: readonly { key: keyof PushPreferences; label: string }[] = [
@@ -88,13 +88,12 @@ export function NotificationsPage() {
               </Note>
             </Card>
             <div class="flex flex-wrap items-center gap-3">
-              <Button
-                variant="primary"
+              <SaveButton
                 disabled={!dirty() || notice()?.kind === "saving"}
-                onClick={() => void save()}
+                onSave={() => void save()}
               >
                 Save
-              </Button>
+              </SaveButton>
               <Show when={notice()}>
                 {(shown) => (
                   <span

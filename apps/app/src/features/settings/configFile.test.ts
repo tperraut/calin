@@ -38,6 +38,7 @@ const state = (): UiState =>
     panels: { left: 300 },
     columns: { issues: { title: 420 }, pulls: { title: 240 } },
     columnOrder: { issues: ["Updated", "Issue"], "settings:Shortcuts": ["Keys", "Action"] },
+    shortcuts: { new: { code: "KeyP", ctrl: true, shift: true } },
     openTasks: ["s1", "s2"],
     drafts: { "task-s1": "half a thought" },
     places: { s1: { at: "/tasks/s1/flow" } },
@@ -116,6 +117,21 @@ describe("reading a file", () => {
     });
     if (!broken.ok) throw new Error(broken.message);
     expect(broken.config.interface).toEqual({ columnOrder: { issues: ["Repo"] } });
+  });
+
+  it("carries the changed shortcuts, and leaves out those that are broken or clash", () => {
+    const shortcuts = (file: unknown) => {
+      const result = read(file);
+      if (!result.ok) throw new Error(result.message);
+      return result.config.interface?.shortcuts;
+    };
+    expect(shortcuts(exported())).toEqual({ new: { code: "KeyP", ctrl: true, shift: true } });
+    const home = { code: "KeyG", alt: true };
+    const bad = { new: { code: "KeyK", ctrl: true }, search: { code: 7 }, home };
+    expect(shortcuts({ calin_config: 1, interface: { shortcuts: bad } })).toEqual({ home });
+    expect(
+      shortcuts({ calin_config: 1, interface: { folded: {}, shortcuts: [1] } }),
+    ).toBeUndefined();
   });
 
   it("ignores unknown keys and working state in the file", () => {

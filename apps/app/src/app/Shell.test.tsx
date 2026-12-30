@@ -129,10 +129,10 @@ describe("the desk layout", () => {
     expect(details.style.width).toBe("360px");
   });
 
-  it("opens a new task on ALT N", async () => {
+  it("opens a new task on CTRL J", async () => {
     const { host } = await mountApp("/", { sessions: tasks() });
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { code: "KeyN", altKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { code: "KeyJ", ctrlKey: true, bubbles: true }),
     );
     await until(() => location.pathname === "/new");
     expect(find(host, "main h1").textContent).toBe("New task");

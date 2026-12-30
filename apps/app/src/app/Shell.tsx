@@ -24,7 +24,7 @@ function Keys(props: { data: AppData }) {
   const address = useAddress();
   onSettled(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = keyAction(event, address());
+      const action = keyAction(event, address(), props.data.ui.shortcuts());
       if (action === undefined) return;
       event.preventDefault();
       if ("go" in action) navigate(action.go);

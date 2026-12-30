@@ -2,6 +2,7 @@ import { readStored } from "@calin/client/storage";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
 import { DEFAULT_VIEW } from "../features/github/model";
+import { keysFor } from "./keys";
 import {
   COLUMN_WIDTH,
   CONFIG_KEYS,
@@ -13,6 +14,7 @@ import {
   PANEL_SIZE,
   TASK_AT,
   UI_KEY,
+  type UiStore,
 } from "./ui";
 
 // Writes happen in event handlers in the app; here, outside any owner, as they would there.
@@ -176,6 +178,29 @@ describe("the UI store", () => {
     expect(loadUi({ columnOrder: [] }).columnOrder).toEqual({});
   });
 
+  it("keeps changed shortcuts, refuses clashing ones and forgets a reset", () => {
+    const keysOfNew = (store: UiStore) => keysFor("new", store.shortcuts());
+    const altP = { code: "KeyP", alt: true };
+    withStore((store) => {
+      expect(keysOfNew(store)).toBe("CTRL J");
+      expect(store.setShortcut("new", altP)).toBeUndefined();
+      flush();
+      expect(keysOfNew(store)).toBe("ALT P");
+      expect(store.setShortcut("search", altP)).toBe("ALT P is already used by New task.");
+      flush();
+      expect(store.isShortcutChanged("search")).toBe(false);
+    });
+    expect(loadUi().shortcuts).toEqual({ new: altP });
+    withStore((store) => {
+      expect(keysOfNew(store)).toBe("ALT P");
+      store.setShortcut("new", undefined);
+      flush();
+      expect(keysOfNew(store)).toBe("CTRL J");
+      store.setShortcut("new", { code: "KeyJ", ctrl: true });
+    });
+    expect(loadUi().shortcuts).toEqual({});
+  });
+
   it("drops what it cannot read", () => {
     // `openTasks` is what an older build stored for the tabs the top bar had: it is ignored.
     expect(loadUi({ folded: { a: "yes", b: true }, hidden: "no", openTasks: [1, "t1"] })).toEqual({
@@ -188,6 +213,7 @@ describe("the UI store", () => {
       panels: {},
       columns: {},
       columnOrder: {},
+      shortcuts: {},
     });
     expect(loadUi("garbage").folded).toEqual({});
     expect(

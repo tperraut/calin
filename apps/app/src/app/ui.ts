@@ -9,6 +9,16 @@ import {
   type NewTaskOptions,
 } from "../features/newtask/kept";
 import { clampSize } from "../ui/clamp";
+import {
+  readChanges,
+  refusalOf,
+  SHORTCUTS,
+  shortcutsWith,
+  type KeyCombo,
+  type Shortcut,
+  type ShortcutChanges,
+  type ShortcutId,
+} from "./keys";
 
 /**
  * What this browser remembers of the screen (not of the work): folded sections, hidden panels,
@@ -32,6 +42,8 @@ export type UiState = {
   columns: Record<string, Record<string, number>>;
   /** Table id → column ids in the order the user dragged them to; a table not in here has its default. */
   columnOrder: Record<string, string[]>;
+  /** The keys the user changed; a shortcut not in here has its default. */
+  shortcuts: ShortcutChanges;
 };
 
 export type GithubTable = "issues" | "pulls";
@@ -86,6 +98,7 @@ export function loadUi(stored: unknown = readStored(UI_KEY)): UiState {
     panels: {},
     columns: {},
     columnOrder: {},
+    shortcuts: readChanges(isRecord(stored) ? stored.shortcuts : undefined),
   };
   if (!isRecord(stored)) return state;
   if (isRecord(stored.drafts)) {
@@ -173,6 +186,7 @@ export const CONFIG_KEYS = [
   "panels",
   "columns",
   "columnOrder",
+  "shortcuts",
 ] as const satisfies readonly (keyof UiState)[];
 
 /** The configuration keys of a state, and nothing else. */
@@ -222,6 +236,7 @@ export function createUiStore(initial: UiState = loadUi()) {
     panels: createSignal(initial.panels),
     columns: createSignal(initial.columns),
     columnOrder: createSignal(initial.columnOrder),
+    shortcuts: createSignal(initial.shortcuts),
   } satisfies { [K in keyof UiState]: unknown };
   const state = {
     get folded() {
@@ -245,6 +260,9 @@ export function createUiStore(initial: UiState = loadUi()) {
     },
     get columnOrder() {
       return signals.columnOrder[0]();
+    },
+    get shortcuts() {
+      return signals.shortcuts[0]();
     },
   };
   const publish = <K extends keyof UiState>(key: K, from: UiState, to: UiState) => {
@@ -359,6 +377,24 @@ export function createUiStore(initial: UiState = loadUi()) {
         const { [table]: _widths, ...columns } = from.columns;
         return { ...from, columnOrder, columns };
       });
+    },
+    /** Every shortcut with the keys it has in this browser. */
+    shortcuts: (): readonly Shortcut[] => shortcutsWith(state.shortcuts),
+    isShortcutChanged: (id: ShortcutId): boolean => state.shortcuts[id] !== undefined,
+    /**
+     * Gives a shortcut other keys, or with `undefined` its default ones. Answers why not, in
+     * words, when it may not have them; nothing changes then.
+     */
+    setShortcut(id: ShortcutId, keys: KeyCombo | undefined): string | undefined {
+      const wanted = keys ?? SHORTCUTS.find((one) => one.id === id);
+      const refusal = wanted && refusalOf(id, wanted, shortcutsWith(current.shortcuts));
+      if (refusal !== undefined) return refusal;
+      // `readChanges` leaves the default keys out, however they were given.
+      change((from) => ({
+        ...from,
+        shortcuts: readChanges({ ...from.shortcuts, [id]: keys }),
+      }));
+      return undefined;
     },
     /** The configuration part of the state (`CONFIG_KEYS`), as it is now. */
     config: (): Record<string, unknown> => pickConfig(current),

@@ -12,6 +12,7 @@ import { Failure } from "../../ui/Failure";
 import { Field } from "../../ui/Form";
 import { TextArea, TextInput } from "./controls";
 import { commandsOf, commandsText, currentOf, draftOf } from "./repoCommands";
+import { SaveButton, SaveForm } from "./saveKey";
 import { whileShown } from "./whileShown";
 
 const KEY_LABEL = { setup: "Set-up", checks: "Checks", clean: "Clean" } as const;
@@ -43,7 +44,7 @@ export function RepoCommandsEditor(props: {
     }
   };
   return (
-    <div class="flex flex-col gap-3 border-t border-line px-4 py-3">
+    <SaveForm class="flex flex-col gap-3 border-t border-line px-4 py-3">
       <Field label="Set-up" hint="Run in each new worktree before the agent starts.">
         <TextInput
           label={`Set-up of ${props.repo.name}`}
@@ -73,9 +74,9 @@ export function RepoCommandsEditor(props: {
         />
       </Field>
       <div class="flex flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy()} onClick={() => void save()}>
+        <SaveButton disabled={busy()} onSave={() => void save()}>
           {busy() ? "Saving…" : "Save commands"}
-        </Button>
+        </SaveButton>
         <Button onClick={() => props.onClose()}>Cancel</Button>
         <span class="text-small text-muted">
           Written to <span class="font-code text-mono">.calin/repos.yaml</span>. Nothing is
@@ -83,7 +84,7 @@ export function RepoCommandsEditor(props: {
         </span>
       </div>
       <Failure message={problem()} />
-    </div>
+    </SaveForm>
   );
 }
 

@@ -18,7 +18,7 @@ import {
 
 /** `/search`. */
 export function SearchPage() {
-  const { api, sessions } = useContext(AppDataContext);
+  const { api, sessions, ui } = useContext(AppDataContext);
   const navigate = useNavigate();
   const work = workStoreOf(api);
   const [query, setQuery] = createSignal("");
@@ -35,7 +35,7 @@ export function SearchPage() {
     ...taskResults(sessions.list()),
     ...pullResults(work.pulls() ?? [], work),
     ...issueResults(work.issues() ?? [], work),
-    ...actionResults(),
+    ...actionResults(ui.shortcuts()),
   ]);
   const results = createMemo(() => search(query(), all()));
   const current = () => Math.min(chosen(), Math.max(0, results().length - 1));
