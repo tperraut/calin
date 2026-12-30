@@ -623,9 +623,14 @@ try {
   check("unfolded, it names the command and how long it runs, with no link",
     commandRow.length === 1 && /^command[^]* s$/.test(commandRow[0].trim()) && (await stripRows.getByRole("link").count()) === 0, commandRow.join(" | "));
   await page.setViewportSize(PHONE);
-  const stripBox = await strip.boundingBox({ timeout: 1500 }).catch(() => null);
+  await page.getByRole("navigation", { name: "Sections" }).waitFor({ timeout: 5000 });
+  let stripBox = null;
+  for (let i = 0; i < 20 && !(stripBox?.width >= 44); i++) {
+    if (i > 0) await page.waitForTimeout(100);
+    stripBox = await strip.boundingBox({ timeout: 1500 }).catch(() => null);
+  }
   check("on a phone the strip's button is at least 44 px and nothing scrolls sideways",
-    stripBox?.height >= 44 && stripBox.x + stripBox.width <= PHONE.width && !(await overflows(page)), JSON.stringify(stripBox));
+    stripBox?.width >= 44 && stripBox.height >= 44 && stripBox.x + stripBox.width <= PHONE.width && !(await overflows(page)), JSON.stringify(stripBox));
   await page.setViewportSize(DESKTOP);
   let backgroundEnded = false;
   for (let i = 0; i < 80 && !backgroundEnded; i++) {
