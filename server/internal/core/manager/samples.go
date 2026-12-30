@@ -94,6 +94,7 @@ var samplePulls = []samplePull{
 			"> Out of scope: the web dependencies.", proto.ChangedPath{Path: "Cargo.lock", Additions: 214, Deletions: 187}, proto.ReviewStateNone, proto.CheckStateFailing, proto.RunStateFailure},
 	{6, "Sample pull request: add a dark theme", proto.PullRequestStateDraft, "sample/dark-theme", "Follows the system setting.\n\nCloses #3", proto.ChangedPath{Path: "src/theme.css", Additions: 342, Deletions: 25}, proto.ReviewStateNone, proto.CheckStatePending, proto.RunStateInProgress},
 	{7, "Sample pull request: fix the README typo", proto.PullRequestStateMerged, "sample/readme-typo", "\"teh\" should read \"the\".\n\nCloses #1", proto.ChangedPath{Path: "README.md", Additions: 1, Deletions: 1}, proto.ReviewStateApproved, proto.CheckStatePassing, proto.RunStateSuccess},
+	{8, "Sample pull request: greet by name", proto.PullRequestStateDraft, "sample/greet-by-name", "Says hello to the user by name.", proto.ChangedPath{Path: "src/greeting.rs", Additions: 12, Deletions: 3}, proto.ReviewStateNone, proto.CheckStatePassing, proto.RunStateSuccess},
 }
 
 func samplePullRequests(repo string) []git.PullRequestItem {

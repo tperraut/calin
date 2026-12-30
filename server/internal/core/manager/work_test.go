@@ -469,20 +469,20 @@ func TestWorkDryRun(t *testing.T) {
 	equal(t, len(all.Problems), 0)
 	equal(t, *all.Viewer, "sample-user")
 	equal(t, all.GithubLimit == nil, true)
-	equal(t, len(all.Items), 3)
-	for i, n := range []uint32{7, 6, 5} {
+	equal(t, len(all.Items), 4)
+	for i, n := range []uint32{8, 7, 6, 5} {
 		equal(t, all.Items[i].Number, n)
 	}
-	one := all.Items[1]
+	one := all.Items[2]
 	equal(t, one.RepoID, repo.ID)
 	equal(t, one.State, proto.PullRequestStateDraft)
 	equal(t, one.Sessions[0].Origin, proto.LinkOriginOpened)
 	equal(t, one.Sessions[0].SessionID, id)
-	equal(t, all.Items[2].Checks, proto.CheckStateFailing)
+	equal(t, all.Items[3].Checks, proto.CheckStateFailing)
 	open, err := f.m.WorkPullRequests(f.ctx, &repo.ID, git.OpenPullRequests, false)
 	check(t, err)
-	equal(t, len(open.Items), 2)
-	for i, n := range []uint32{6, 5} {
+	equal(t, len(open.Items), 3)
+	for i, n := range []uint32{8, 6, 5} {
 		equal(t, open.Items[i].Number, n)
 	}
 	list := f.openIssues(true, false)
@@ -496,9 +496,9 @@ func TestWorkDryRun(t *testing.T) {
 	runs, err := f.m.WorkRuns(f.ctx, nil, false)
 	check(t, err)
 	equal(t, runs.GithubLimit == nil, true)
-	equal(t, *runs.Items[2].PullRequest, uint32(5))
-	equal(t, runs.Items[2].State, proto.RunStateFailure)
-	equal(t, *runs.Items[3].Branch, "main")
+	equal(t, *runs.Items[3].PullRequest, uint32(5))
+	equal(t, runs.Items[3].State, proto.RunStateFailure)
+	equal(t, *runs.Items[4].Branch, "main")
 	five, err := f.m.PullRequestDetail(f.ctx, repo.ID, 5)
 	check(t, err)
 	equal(t, five.Checks[0].State, proto.RunStateFailure)

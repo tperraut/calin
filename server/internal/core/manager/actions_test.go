@@ -76,11 +76,11 @@ func TestWorkActions(t *testing.T) {
 	equal(t, *closed.Items[1].Issue.StateReason, proto.IssueStateReasonCompleted)
 	runs, err := m.WorkRuns(ctx, &id, false)
 	check(t, err)
-	equal(t, runs.Items[2].State, proto.RunStateFailure)
-	check(t, m.RerunFailed(ctx, id, runs.Items[2].ID))
+	equal(t, runs.Items[3].State, proto.RunStateFailure)
+	check(t, m.RerunFailed(ctx, id, runs.Items[3].ID))
 	runs, err = m.WorkRuns(ctx, &id, false)
 	check(t, err)
-	equal(t, runs.Items[2].State, proto.RunStateQueued)
+	equal(t, runs.Items[3].State, proto.RunStateQueued)
 }
 
 func TestReadyOutsideList(t *testing.T) {
