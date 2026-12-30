@@ -17,11 +17,11 @@ function RunningTasks(props: { count: number }) {
   return (
     <p role="status" class={[NOTICE, "border-question"]}>
       <strong class="font-semibold text-question">
-        {counted(props.count, "task is running.", "tasks are running.")}
+        {counted(props.count, "task is still running.", "tasks are still running.")}
       </strong>{" "}
       {props.count === 1
-        ? "The update stops it and marks it failed. Send it a message afterwards to continue it."
-        : "The update stops them and marks them failed. Send each one a message afterwards to continue it."}
+        ? "The update stops it, even if it is queued or waits for you, and it can show as failed. Send it a message afterwards to continue it."
+        : "The update stops them, even those queued or waiting for you, and they can show as failed. Send each one a message afterwards to continue it."}
     </p>
   );
 }

@@ -95,14 +95,14 @@ try {
   await updateDialog(page).waitFor();
   check("with no task running the dialog warns of none", !/running\./.test(await updateDialog(page).innerText()));
   const stopped = await startTask("Rewrite the parser");
-  await updateDialog(page).getByText("1 task is running.").waitFor({ timeout: 10000 });
+  await updateDialog(page).getByText("1 task is still running.").waitFor({ timeout: 10000 });
   const said = await updateDialog(page).innerText();
   check("a task started meanwhile is counted in the open dialog, which names both versions", said.includes("Update Calin to 1.1.0") && said.includes("Version 1.0.0 runs now"));
   const notes = updateDialog(page).getByRole("region", { name: "Release notes" });
   check("the notes keep HTML as text and load no image", (await notes.innerText()).includes("<b>tag</b>") && (await notes.locator("img, b").count()) === 0);
   await desk.shot("dialog");
   await updateButton(phone.page).click();
-  await updateDialog(phone.page).getByText("1 task is running.").waitFor();
+  await updateDialog(phone.page).getByText("1 task is still running.").waitFor();
   check("the dialog fits a phone", await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await phone.shot("dialog");
   await updateDialog(phone.page).getByRole("button", { name: "Cancel" }).click();
