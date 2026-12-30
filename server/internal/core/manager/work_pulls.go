@@ -29,7 +29,7 @@ func (m *Manager) WorkPullRequests(ctx context.Context, id *string, states git.P
 	list := gather(asked, answers)
 	slices.SortStableFunc(list.items, func(a, b proto.WorkPullRequest) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
 	limit := m.workLimit(ctx, before, &list.problems)
-	return proto.WorkPullRequests{Items: list.items, Problems: list.problems, UpdatedAt: list.at, Viewer: m.githubViewer(ctx), GithubLimit: limit, NextReadAt: m.nextRead(list.at, limit)}, nil
+	return proto.WorkPullRequests{Items: list.items, Problems: list.problems, UpdatedAt: list.at, Viewer: m.githubViewer(ctx), GithubLimit: limit, NextReadAt: m.nextRead(list.at, limit, len(list.problems) > 0)}, nil
 }
 
 func (m *Manager) watchViewed(asked []askedRepo, states git.PullRequestStates) {
@@ -189,6 +189,9 @@ func (m *Manager) repoRuns(ctx context.Context, a askedRepo, fresh bool) (fetche
 		if best != nil {
 			run.PullRequest, run.Sessions = &best.Number, best.Sessions
 		}
+	}
+	if pullsErr != nil && runs.wasRead() && pulls.at.Before(runs.at) {
+		runs.at = pulls.at
 	}
 	return runs, cmp.Or(err, pullsErr)
 }

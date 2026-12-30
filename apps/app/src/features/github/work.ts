@@ -32,6 +32,44 @@ export type ReadTimes = { at: number; next: number | undefined };
 /** The server writes an absent field as `null`, which the generated types leave out. */
 const present = <V>(field: V | null | undefined): V | undefined => field ?? undefined;
 
+type Listing<Item> = {
+  items: readonly Item[];
+  problems: readonly RepoProblem[];
+  updated_at: number;
+  github_limit?: GithubLimit;
+};
+
+/**
+ * The listing, with the rows on screen of each repo the server has nothing of: it could not read
+ * the repo and kept no row (it restarted, or keeps another list only).
+ */
+export function withRowsKept<Item extends { repo_id: string }, List extends Listing<Item>>(
+  list: List,
+  shown: readonly Item[],
+  shownAt: number | undefined,
+): List {
+  if (shownAt === undefined || shown.length === 0) return list;
+  const answered = new Set(list.items.map((item) => item.repo_id));
+  const failed = new Set(
+    list.problems.filter((one) => typeof one.kept_at !== "number").map((one) => one.repo_id),
+  );
+  // At the limit no repo has a problem of its own, and one that was never read has no row.
+  const limited = present(list.github_limit)?.reached === true;
+  const kept = shown.filter(
+    (item) => !answered.has(item.repo_id) && (limited || failed.has(item.repo_id)),
+  );
+  if (kept.length === 0) return list;
+  const keptRepos = new Set(kept.map((item) => item.repo_id));
+  return {
+    ...list,
+    items: [...list.items, ...kept],
+    problems: list.problems.map((one) =>
+      failed.has(one.repo_id) && keptRepos.has(one.repo_id) ? { ...one, kept_at: shownAt } : one,
+    ),
+    updated_at: list.updated_at === 0 ? shownAt : Math.min(list.updated_at, shownAt),
+  };
+}
+
 type PullRef = Pick<WorkPullRequest, "repo_id" | "number">;
 
 const itemKey = (repoId: string, number: number): string => `${repoId}#${number}`;
@@ -51,6 +89,15 @@ function withEntry<V>(
   else next.set(key, value);
   return next;
 }
+
+/** When a listing was read; `undefined` when nothing of it ever was. */
+const readAt = (list: { updated_at: number }): number | undefined =>
+  list.updated_at === 0 ? undefined : list.updated_at;
+
+const timesOf = (list: { updated_at: number; next_read_at?: number }): ReadTimes | undefined => {
+  const at = readAt(list);
+  return at === undefined ? undefined : { at, next: present(list.next_read_at) };
+};
 
 export function createWork(api: WorkApi) {
   const [pulls, setPulls] = createSignal<readonly WorkPullRequest[] | undefined>();
@@ -105,11 +152,12 @@ export function createWork(api: WorkApi) {
   // The server could not say who the viewer is: "Mine" is no list, so every issue is read.
   let noViewer = false;
 
-  /** The failing check's name needs the pull request in full: one request per failing one. */
+  /** One request per failing pull request whose read did not name the check. */
   const findFailing = (list: readonly WorkPullRequest[]): void => {
     for (const pull of list) {
       const key = pullKey(pull);
-      if (pull.checks !== "failing" || asked.has(key)) continue;
+      if (pull.checks !== "failing" || typeof pull.failing_check === "string" || asked.has(key))
+        continue;
       asked.add(key);
       api.getPullRequest(pull.repo_id, pull.number).then(
         (detail) => {
@@ -125,6 +173,8 @@ export function createWork(api: WorkApi) {
   // still has its old value in Solid 2.
   let pullItems: readonly WorkPullRequest[] = [];
   let issueItems: readonly WorkIssue[] = [];
+  let pullsReadAt: number | undefined;
+  let issuesReadAt: number | undefined;
 
   const learnRepositories = (): void => {
     const found = new Map<string, string>();
@@ -142,14 +192,16 @@ export function createWork(api: WorkApi) {
     if (present(login) !== undefined) setViewer(present(login));
   };
 
-  const showIssues = (list: WorkIssues, every: boolean): void => {
+  const showIssues = (answer: WorkIssues, every: boolean): void => {
+    const list = withRowsKept(answer, issueItems, issuesReadAt);
     issueItems = list.items;
+    issuesReadAt = readAt(list);
     showingEvery = every;
     setIssues(list.items);
     learnViewer(list.viewer);
     setIssueProblems(list.problems);
     setIssueLimit(present(list.github_limit));
-    setIssueTimes({ at: list.updated_at, next: present(list.next_read_at) });
+    setIssueTimes(timesOf(list));
     setProjectFields(list.project_fields === true);
     setProjectProblem(list.project_problem);
     learnRepositories();
@@ -178,19 +230,21 @@ export function createWork(api: WorkApi) {
   };
 
   const loadPulls = async (): Promise<void> => {
-    const [pullList, repos] = await Promise.all([
+    const [answer, repos] = await Promise.all([
       api.listWorkPullRequests(),
       api.listRepos().catch(() => []),
     ]);
+    const pullList = withRowsKept(answer, pullItems, pullsReadAt);
     pullItems = pullList.items;
+    pullsReadAt = readAt(pullList);
     setPulls(pullList.items);
     learnViewer(pullList.viewer);
     setPullProblems(pullList.problems);
     setPullLimit(present(pullList.github_limit));
-    setPullTimes({ at: pullList.updated_at, next: present(pullList.next_read_at) });
+    setPullTimes(timesOf(pullList));
     setNames(new Map(repos.map((repo) => [repo.id, repo.name])));
     learnRepositories();
-    findFailing(pullList.items);
+    if (present(pullList.github_limit) === undefined) findFailing(pullList.items);
   };
 
   const load = async (): Promise<void> => {
@@ -323,7 +377,7 @@ export function createWork(api: WorkApi) {
     keepDiff: (address: string, diff: PullRequestDiff): void => void pullDiffs.set(address, diff),
     /** The failing check of a pull request, once known. */
     failingCheck(pull: WorkPullRequest): string | undefined {
-      return failing().get(pullKey(pull));
+      return present(pull.failing_check) ?? failing().get(pullKey(pull));
     },
   };
 }

@@ -15382,7 +15382,7 @@ func (v *WorkLink) decode(d *decoder) {
 func (v WorkLink) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *WorkLink) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfWorkPullRequest = []string{"repo_id", "number", "title", "state", "author", "created_at", "assignees", "labels", "updated_at", "merged_at", "url", "branch", "base", "head_sha", "checks", "review", "sessions", "repository", "additions", "deletions", "issues", "unread"}
+var fieldsOfWorkPullRequest = []string{"repo_id", "number", "title", "state", "author", "created_at", "assignees", "labels", "updated_at", "merged_at", "url", "branch", "base", "head_sha", "checks", "review", "sessions", "failing_check", "repository", "additions", "deletions", "issues", "unread"}
 
 func (v *WorkPullRequest) encode(e *encoder) {
 	e.raw(`{"repo_id":`)
@@ -15423,6 +15423,10 @@ func (v *WorkPullRequest) encode(e *encoder) {
 	v.Review.encode(e)
 	e.raw(`,"sessions":`)
 	writeList(&v.Sessions, e, (*LinkedSession).encode)
+	if v.Failing != nil {
+		e.raw(`,"failing_check":`)
+		writeOption(&v.Failing, e, writeString)
+	}
 	e.raw(`,"repository":`)
 	writeOption(&v.Repository, e, writeString)
 	e.raw(`,"additions":`)
@@ -15511,24 +15515,28 @@ func (v *WorkPullRequest) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<16, "sessions") {
 				readList(&v.Sessions, d, (*LinkedSession).decode)
 			}
+		case "failing_check":
+			if d.markSeen(&seen, 1<<17, "failing_check") {
+				readOption(&v.Failing, d, readString)
+			}
 		case "repository":
-			if d.markSeen(&seen, 1<<17, "repository") {
+			if d.markSeen(&seen, 1<<18, "repository") {
 				readOption(&v.Repository, d, readString)
 			}
 		case "additions":
-			if d.markSeen(&seen, 1<<18, "additions") {
+			if d.markSeen(&seen, 1<<19, "additions") {
 				readOption(&v.Additions, d, readUint32)
 			}
 		case "deletions":
-			if d.markSeen(&seen, 1<<19, "deletions") {
+			if d.markSeen(&seen, 1<<20, "deletions") {
 				readOption(&v.Deletions, d, readUint32)
 			}
 		case "issues":
-			if d.markSeen(&seen, 1<<20, "issues") {
+			if d.markSeen(&seen, 1<<21, "issues") {
 				readOption(&v.Issues, d, func(v *[]IssueReference, d *decoder) { readList(v, d, (*IssueReference).decode) })
 			}
 		case "unread":
-			if d.markSeen(&seen, 1<<21, "unread") {
+			if d.markSeen(&seen, 1<<22, "unread") {
 				readOption(&v.Unread, d, readBool)
 			}
 		default:

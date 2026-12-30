@@ -15,6 +15,15 @@ type issueKey struct {
 	state proto.IssueState
 	mine  bool
 }
+
+// most is how many issues of a repo a list holds.
+func (k issueKey) most() uint32 {
+	if k.state == proto.IssueStateClosed {
+		return maxIssues
+	}
+	return maxOpenItems
+}
+
 type issueRead struct {
 	project *git.ProjectRef
 	issues  []proto.Issue
@@ -30,7 +39,7 @@ func (m *Manager) WorkIssues(ctx context.Context, id *string, state proto.IssueS
 	project, _ := m.projectRef()
 	before := m.budget.reads.Load()
 	key := issueKey{state, mine}
-	if mine && id == nil && !m.registry.DryRun() && len(asked) > 0 && asked[0].refused == "" {
+	if mine && id == nil && !m.registry.DryRun() {
 		prefetched, err := m.prefetchMine(ctx, asked, key, project, fresh)
 		if err != nil {
 			refuse(asked, err.Error())
@@ -94,7 +103,7 @@ func (m *Manager) WorkIssues(ctx context.Context, id *string, state proto.IssueS
 	slices.SortStableFunc(list.items, func(a, b proto.WorkIssue) int { return cmp.Compare(b.Issue.UpdatedAt, a.Issue.UpdatedAt) })
 	out.Items, out.Problems, out.UpdatedAt = list.items, list.problems, list.at
 	out.GithubLimit = m.workLimit(ctx, before, &out.Problems)
-	out.NextReadAt = m.nextRead(out.UpdatedAt, out.GithubLimit)
+	out.NextReadAt = m.nextRead(out.UpdatedAt, out.GithubLimit, len(out.Problems) > 0)
 	out.Viewer = m.githubViewer(ctx)
 	return out, ctx.Err()
 }
@@ -102,10 +111,7 @@ func (m *Manager) WorkIssues(ctx context.Context, id *string, state proto.IssueS
 func (m *Manager) readIssues(ctx context.Context, a askedRepo, key issueKey, project *git.ProjectRef, fresh bool) (fetched[issueRead], error) {
 	id := a.repo.ID
 	r := m.board.repo(id)
-	most := uint32(maxOpenItems)
-	if key.state == proto.IssueStateClosed {
-		most = maxIssues
-	}
+	most := key.most()
 	fetch := func() (issueRead, error) {
 		query := git.IssueQuery{State: key.state, AssigneeMe: key.mine, Limit: most}
 		details, err := m.findIssues(ctx, id, query)
@@ -149,6 +155,9 @@ func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issue
 	}
 	wanted := map[string][]*repoWork{}
 	for _, a := range asked {
+		if a.refused != "" {
+			continue
+		}
 		r := b.repo(a.repo.ID)
 		if _, ok := r.issues(key, project, m.keepFor()); fresh || !ok {
 			name := strings.ToLower(a.repository)
@@ -197,7 +206,7 @@ func (m *Manager) prefetchMine(ctx context.Context, asked []askedRepo, key issue
 				read.fields = map[uint32]git.ProjectFields{}
 			}
 		}
-		for _, v := range found {
+		for _, v := range found[:min(len(found), int(key.most()))] {
 			read.issues = append(read.issues, v.Issue)
 			if v.Fields != nil && read.fields != nil {
 				read.fields[v.Issue.Number] = *v.Fields

@@ -146,12 +146,18 @@ repo filter ("All repos" first) and three tabs.
   list that also has closed ones, and 30 runs; the newest first across repos.
 - **Nothing leaves the page because a read failed.** A repo that GitHub, or `gh`, could not answer
   for keeps the rows it had, of any age, and its `RepoProblem` carries `kept_at`, when they were
-  read. A project that could not be read for a passing reason counts as such a failure, so the
-  issues keep their fields. What was kept lives in memory: a restart starts empty.
+  read. The page does the same for a repo the server has nothing of, after a restart for one. A
+  clone whose `origin` cannot be read keeps its rows too. A project that could not be read for a
+  passing reason counts as such a failure, so the issues keep their fields. What the server kept
+  lives in memory.
 - **How old it is.** Both lists carry `updated_at`, their oldest read, and `next_read_at`, when that
   one is due again (the end of the keeping time, or of the rate limit's window). The page says both
   above the list on screen, and asks the server every 30 seconds, so a read that is due starts
-  within that time.
+  within that time. A list with a repo that failed is due at once; `updated_at` is 0 when nothing
+  was ever read.
+- A failing pull request carries `failing_check`, its first failing check's name, from the same
+  read. The page asks for one pull request in full only when the list lacks that name, and never
+  while GitHub's budget is short.
 - A run belongs to the pull request of its head branch (the open one, else the newest).
 - Issues and pull requests also carry `created_at`, `assignees` and, for pull requests, `labels`
   (all optional: a stand-in or an older `gh` may leave them out), and both lists carry `viewer`,
@@ -325,11 +331,10 @@ Pull request and CI state is read again by the manager's one watcher, repo by re
   including a reopen, with the latest read breaking ties. A detail read does not renew
   the lifetime of a list. List reads run one at a time for each repo.
 - **Open ones from two lists**: a request for the open pull requests is answered from the open
-  list, brought up to date with a newer list of every state: each pull request both hold as the
-  newer list has it, plus the open ones only the newer list holds. An open pull request too old
-  for the list of every state stays: once the open list is too old to use, a list of every state
-  answers alone only when it holds fewer than 50, so every pull request of the repo. Else the open
-  list is read again. While GitHub cannot be asked, whatever is kept answers.
+  list, brought up to date with each new list of every state: the ones both hold as the newer read
+  has them, plus the open ones only the list of every state holds. An open pull request that list
+  lacks stays until the open list is read again. A list of every state counts as a read of the open
+  list only when it is whole (fewer than 50) and lacks none of them.
 - **Reads per repo**: `gh run list --limit=30`, and the pull requests in one of two lists kept
   apart on a board: `gh pr list --state=open --limit=1000` and `gh pr list --state=all --limit=50`.
   Showing open pull requests reads the open list (or cuts it from a fresh and whole list of every state);

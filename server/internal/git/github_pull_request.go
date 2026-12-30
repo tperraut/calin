@@ -1,6 +1,7 @@
 package git
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 
@@ -46,6 +47,8 @@ func reviewState(decision *string) proto.ReviewState {
 // rawCheck is one entry of the rollup: a check run (`status`, then `conclusion` once it is
 // completed) or a commit status (`state` only).
 type rawCheck struct {
+	Name       *string `json:"name"`
+	Context    *string `json:"context"`
 	Status     *string `json:"status"`
 	Conclusion *string `json:"conclusion"`
 	State      *string `json:"state"`
@@ -56,23 +59,43 @@ type rawCheck struct {
 func checkState(checks []rawCheck) proto.CheckState {
 	combined := proto.CheckStateNone
 	for _, check := range checks {
-		outcome := orZero(check.State)
-		if outcome == "" {
-			outcome = orZero(check.Status)
-			if outcome == "COMPLETED" {
-				outcome = orZero(check.Conclusion)
-			}
-		}
-		switch outcome {
-		case "FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE":
+		switch check.result() {
+		case proto.CheckStateFailing:
 			return proto.CheckStateFailing
-		case "SUCCESS", "NEUTRAL", "SKIPPED":
+		case proto.CheckStatePassing:
 			if combined == proto.CheckStateNone {
 				combined = proto.CheckStatePassing
 			}
-		default:
+		case proto.CheckStatePending, proto.CheckStateNone:
 			combined = proto.CheckStatePending
 		}
 	}
 	return combined
+}
+
+func (check rawCheck) result() proto.CheckState {
+	outcome := orZero(check.State)
+	if outcome == "" {
+		outcome = orZero(check.Status)
+		if outcome == "COMPLETED" {
+			outcome = orZero(check.Conclusion)
+		}
+	}
+	switch outcome {
+	case "FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE":
+		return proto.CheckStateFailing
+	case "SUCCESS", "NEUTRAL", "SKIPPED":
+		return proto.CheckStatePassing
+	}
+	return proto.CheckStatePending
+}
+
+// failingCheck is the name of the first check that failed, nil when GitHub gave none.
+func failingCheck(checks []rawCheck) *string {
+	for _, check := range checks {
+		if name := cmp.Or(orZero(check.Name), orZero(check.Context)); name != "" && check.result() == proto.CheckStateFailing {
+			return &name
+		}
+	}
+	return nil
 }

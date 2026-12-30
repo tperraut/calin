@@ -128,6 +128,9 @@ type WorkPullRequest struct {
 	Review   ReviewState     `json:"review"`
 	Sessions []LinkedSession `json:"sessions"`
 
+	// The name of its first failing check, when the read that listed it said.
+	Failing *string `json:"failing_check,omitzero" ts:"optional"`
+
 	// `owner/repo` on GitHub, when known.
 	Repository *string `json:"repository" ts:"optional"`
 
@@ -258,7 +261,8 @@ type WorkPullRequests struct {
 	// The signed-in GitHub login, when known: what "mine" means.
 	Viewer *string `json:"viewer" ts:"optional"`
 
-	// When GitHub was asked, in Unix milliseconds: the oldest read of the listing.
+	// When GitHub was asked, in Unix milliseconds: the oldest read of the listing, 0 when
+	// nothing of it was ever read.
 	UpdatedAt int64 `json:"updated_at"`
 
 	// When the oldest read is due again, in Unix milliseconds; absent in dry run.

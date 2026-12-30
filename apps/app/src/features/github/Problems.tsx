@@ -49,10 +49,16 @@ export function Problems(props: { work: WorkStore; list?: "issues" | "pulls" }) 
       </Show>
       <Show when={props.work.limit()}>
         {(limit) => (
-          <p class="m-0 mb-3 text-small text-muted">{limitSummary(limit(), times()?.at, now())}</p>
+          <p class="m-0 mb-3 text-small text-muted">{limitSummary(limit(), times(), now())}</p>
         )}
       </Show>
-      <Show when={times() !== undefined && props.work.error()}>
+      <Show
+        when={
+          props.work.issues() !== undefined &&
+          props.work.pulls() !== undefined &&
+          props.work.error()
+        }
+      >
         {(error) => (
           <p role="alert" class="m-0 mb-3 text-small text-error">
             The lists could not be refreshed: {error()}
