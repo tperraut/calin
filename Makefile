@@ -21,6 +21,8 @@ RELEASES := target/go/releases
 UPDATE_BINARIES := target/go/update
 # GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
+# Without -trimpath, the build cache keeps one copy of the same code per checkout path (`go help build`).
+export GOFLAGS := -trimpath
 
 # The web app the binary serves (docs/design/redesign).
 APP := apps/app
@@ -96,7 +98,7 @@ fmt: ## format everything
 
 # $(1): the binary, $(2): more build flags, $(3): more linker flags
 define build_calin
-cd $(SERVER) && go build -trimpath $(2) -ldflags="-s -w $(3)" -o ../$(1) ./cmd/calin
+cd $(SERVER) && go build $(2) -ldflags="-s -w $(3)" -o ../$(1) ./cmd/calin
 endef
 
 embed-app: $(APP_DIST)
