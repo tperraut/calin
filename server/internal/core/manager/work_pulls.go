@@ -14,7 +14,7 @@ import (
 const maxPullRequests = 50
 
 func (m *Manager) WorkPullRequests(ctx context.Context, id *string, states git.PullRequestStates, fresh bool) (proto.WorkPullRequests, error) {
-	asked, problems, err := m.asked(ctx, id)
+	asked, err := m.asked(ctx, id)
 	if err != nil {
 		return proto.WorkPullRequests{}, err
 	}
@@ -26,10 +26,10 @@ func (m *Manager) WorkPullRequests(ctx context.Context, id *string, states git.P
 	if err != nil {
 		return proto.WorkPullRequests{}, err
 	}
-	list := gather(asked, answers, problems)
+	list := gather(asked, answers)
 	slices.SortStableFunc(list.items, func(a, b proto.WorkPullRequest) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
 	limit := m.workLimit(ctx, before, &list.problems)
-	return proto.WorkPullRequests{Items: list.items, Problems: list.problems, UpdatedAt: list.at, Viewer: m.githubViewer(ctx), GithubLimit: limit}, nil
+	return proto.WorkPullRequests{Items: list.items, Problems: list.problems, UpdatedAt: list.at, Viewer: m.githubViewer(ctx), GithubLimit: limit, NextReadAt: m.nextRead(list.at, limit)}, nil
 }
 
 func (m *Manager) watchViewed(asked []askedRepo, states git.PullRequestStates) {
@@ -49,8 +49,12 @@ func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullReq
 		list.at = time.Now()
 	} else {
 		r := m.board.repo(id)
-		list, err = workRead(m, r, &r.pullRead, fresh, func(keep time.Duration) (fetched[[]proto.WorkPullRequest], bool) { return r.pulls(states, keep) }, func() ([]proto.WorkPullRequest, error) {
-			items, err := m.github.ListPullRequests(ctx, a.dir, states, maxPullRequests)
+		list, err = workRead(m, a, &r.pullRead, fresh, func(keep time.Duration) (fetched[[]proto.WorkPullRequest], bool) { return r.pulls(states, keep) }, func() ([]proto.WorkPullRequest, error) {
+			most := uint32(maxPullRequests)
+			if states == git.OpenPullRequests {
+				most = maxOpenItems
+			}
+			items, err := m.github.ListPullRequests(ctx, a.dir, states, most)
 			if err != nil {
 				return nil, fromGitHub(err)
 			}
@@ -64,7 +68,7 @@ func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullReq
 			return items, err
 		})
 	}
-	if err != nil {
+	if err != nil && !list.wasRead() {
 		return list, err
 	}
 	if states == git.OpenPullRequests {
@@ -76,11 +80,11 @@ func (m *Manager) repoPulls(ctx context.Context, a askedRepo, states git.PullReq
 			m.linkSeen(ctx, seenPullRequest{id, p.Number, p.URL, p.Title, *p.Branch})
 		}
 	}
-	sessions, err := m.sessionsByItem(ctx, id)
+	sessions, sessionsErr := m.sessionsByItem(ctx, id)
 	for i, p := range list.items {
 		list.items[i].Sessions = sessions[workItem{proto.WorkKindPullRequest, p.Number}]
 	}
-	return list, err
+	return list, cmp.Or(err, sessionsErr)
 }
 
 func (m *Manager) receivePulls(ctx context.Context, id string, items []proto.WorkPullRequest, states *git.PullRequestStates) (map[uint32]bool, error) {
@@ -132,7 +136,7 @@ func (m *Manager) refreshMissing(ctx context.Context, a askedRepo, numbers []uin
 }
 
 func (m *Manager) WorkRuns(ctx context.Context, id *string, fresh bool) (proto.WorkRuns, error) {
-	asked, problems, err := m.asked(ctx, id)
+	asked, err := m.asked(ctx, id)
 	if err != nil {
 		return proto.WorkRuns{}, err
 	}
@@ -144,7 +148,7 @@ func (m *Manager) WorkRuns(ctx context.Context, id *string, fresh bool) (proto.W
 	if err != nil {
 		return proto.WorkRuns{}, err
 	}
-	list := gather(asked, answers, problems)
+	list := gather(asked, answers)
 	slices.SortStableFunc(list.items, func(a, b proto.CiRun) int { return cmp.Compare(b.UpdatedAt, a.UpdatedAt) })
 	limit := m.workLimit(ctx, before, &list.problems)
 	return proto.WorkRuns{Items: list.items, Problems: list.problems, UpdatedAt: list.at, GithubLimit: limit}, nil
@@ -152,16 +156,17 @@ func (m *Manager) WorkRuns(ctx context.Context, id *string, fresh bool) (proto.W
 
 func (m *Manager) repoRuns(ctx context.Context, a askedRepo, fresh bool) (fetched[[]proto.CiRun], error) {
 	var runs fetched[[]proto.CiRun]
-	pulls, err := m.repoPulls(ctx, a, git.AllPullRequests, false, nil)
-	if err != nil {
-		return runs, err
+	pulls, pullsErr := m.repoPulls(ctx, a, git.AllPullRequests, false, nil)
+	if pullsErr != nil && !pulls.wasRead() {
+		return runs, pullsErr
 	}
+	var err error
 	if m.registry.DryRun() {
 		runs.items = m.sampleRuns(a.repo, pulls.items)
 		runs.at = time.Now()
 	} else {
 		r := m.board.repo(a.repo.ID)
-		runs, err = workRead(m, r, &r.runRead, fresh, r.keptRuns, func() ([]proto.CiRun, error) {
+		runs, err = workRead(m, a, &r.runRead, fresh, r.keptRuns, func() ([]proto.CiRun, error) {
 			items, err := m.github.ListRuns(ctx, a.dir, 30)
 			if err == nil {
 				r.storeRuns(items)
@@ -185,5 +190,5 @@ func (m *Manager) repoRuns(ctx context.Context, a askedRepo, fresh bool) (fetche
 			run.PullRequest, run.Sessions = &best.Number, best.Sessions
 		}
 	}
-	return runs, err
+	return runs, cmp.Or(err, pullsErr)
 }

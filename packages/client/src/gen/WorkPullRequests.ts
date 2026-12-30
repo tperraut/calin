@@ -16,6 +16,10 @@ github_limit?: GithubLimit,
  */
 viewer?: string, 
 /**
- * When GitHub was asked, in Unix milliseconds.
+ * When GitHub was asked, in Unix milliseconds: the oldest read of the listing.
  */
-updated_at: number, };
+updated_at: number, 
+/**
+ * When the oldest read is due again, in Unix milliseconds; absent in dry run.
+ */
+next_read_at?: number, };

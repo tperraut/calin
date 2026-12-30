@@ -109,6 +109,7 @@ func (m *Manager) linkStartedFrom(ctx context.Context, sessionID string, issues 
 
 const (
 	maxIssues     = 50
+	maxOpenItems  = 1000
 	triggerWindow = 100
 )
 
