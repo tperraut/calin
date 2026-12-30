@@ -8,7 +8,8 @@ package proto
 
 import "strings"
 
-// Topic carrying [ServerSessionUpserted] for every session and [ServerWorkChanged] for every repo.
+// Topic carrying [ServerSessionUpserted] for every session and [ServerWorkChanged] for every repo,
+// and [ServerUpdateChanged].
 const TopicSessions = "sessions"
 
 const sessionTopicPrefix = "session:"

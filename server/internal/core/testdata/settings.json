@@ -8,6 +8,7 @@
   "default_efforts": {},
   "default_permission_mode": null,
   "github_refresh_minutes": null,
+  "update_check_minutes": null,
   "home_pull": null,
   "github_project": null,
   "project_auto_move": null,

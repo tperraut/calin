@@ -13,6 +13,9 @@ const pullPath = apiRoot + "/repos/{id}/pull-requests/{number}"
 var manageRoutes = []route{
 	{"GET", apiRoot + "/settings", signedIn, (*request).getSettings},
 	{"PUT", apiRoot + "/settings", paired, (*request).updateSettings},
+	{"GET", apiRoot + "/update", signedIn, (*request).getUpdate},
+	{"POST", apiRoot + "/update/check", paired, (*request).checkForUpdate},
+	{"POST", apiRoot + "/update", confirmed, (*request).applyUpdate},
 	{"GET", apiRoot + "/repos", signedIn, (*request).listRepos},
 	{"POST", apiRoot + "/repos", signedIn, (*request).registerRepo},
 	{"POST", apiRoot + "/repos/refresh", signedIn, (*request).refreshRepos},

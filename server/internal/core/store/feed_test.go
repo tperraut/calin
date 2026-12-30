@@ -73,6 +73,10 @@ func TestSessionUpsertsFollowCreationAndStatusChanges(t *testing.T) {
 		if update := next(t, updates); update.WorkChanged == nil || *update.WorkChanged != "repo-api" {
 			t.Errorf("announced %+v", update)
 		}
+		s.UpdateChanged(proto.UpdateStatus{Version: "1.0.0"})
+		if update := next(t, updates); update.Update == nil || update.Update.Version != "1.0.0" {
+			t.Errorf("announced %+v", update)
+		}
 	})
 }
 

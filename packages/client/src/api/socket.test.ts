@@ -231,6 +231,33 @@ describe("socket client", () => {
     expect(one).toEqual([]);
   });
 
+  it("hands news of an update to the subscribers of the session list only", () => {
+    const client = connect();
+    const sessions: TopicMsg[] = [];
+    const one: TopicMsg[] = [];
+    client.subscribe("sessions", (msg) => sessions.push(msg));
+    client.subscribe("session:s1", (msg) => one.push(msg));
+    latest().accept();
+
+    const changed: ServerMsg = {
+      op: "update_changed",
+      update: {
+        version: "1.0.0",
+        checks: true,
+        checked_at: null,
+        check_error: null,
+        available: null,
+        running_tasks: 0,
+        phase: "downloading",
+        failure: null,
+      },
+    };
+    latest().push(changed);
+
+    expect(sessions).toEqual([changed]);
+    expect(one).toEqual([]);
+  });
+
   it("skips frames for a topic nobody holds", () => {
     const client = connect();
     const received: TopicMsg[] = [];

@@ -25,6 +25,9 @@ package proto
 // | POST | `/push/test` | | `202`; sends a test notification to the caller's devices |
 // | GET | `/settings` | | [`Settings`] |
 // | PUT | `/settings` | [`Settings`] | [`Settings`], as stored |
+// | GET | `/update` | | [`UpdateStatus`] |
+// | POST | `/update/check` | | [`UpdateStatus`] after looking for a new version now (a check already running is waited for); 409 for a `dev` build and in dry run |
+// | POST | `/update` | [`ApplyUpdateRequest`] | `202`, empty body; downloads the version, installs it and restarts the server; 409 when another update runs, for a version that is not the available one, and when the server cannot replace its binary |
 // | GET | `/repos` | | `Vec<Repo>`: the home repo first, then by name |
 // | POST | `/repos` | [`RegisterRepoRequest`] | `201` [`Repo`] |
 // | POST | `/repos/refresh` | | `Vec<Repo>`, after re-reading the home repo and rescanning |

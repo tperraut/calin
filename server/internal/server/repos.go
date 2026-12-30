@@ -13,6 +13,7 @@ func (r *request) updateSettings() response {
 		return bad
 	}
 	settings, err := r.app.manager.UpdateSettings(r.change(), body)
+	r.app.updates.Wake()
 	return ok(&settings, err)
 }
 func (r *request) listRepos() response    { return jsonList(pointers(r.app.manager.ListRepos())) }

@@ -76,6 +76,8 @@ type Feed struct {
 	Session *proto.Session
 	// WorkChanged is the repo whose pull requests differ from the read before.
 	WorkChanged *string
+	// Update is where a new version of Calin stands.
+	Update *proto.UpdateStatus
 }
 
 // Open opens the store under home, creating it if needed and bringing the index in line with the
@@ -229,8 +231,8 @@ func (s *Store) FoldLog(sessionID string, through uint64, apply func(*proto.Even
 
 // SubscribeSessions gives every session, newest first, and the updates that follow: one when a
 // session is created, one each time its status changes or a repo is attached, and at most about one
-// a second while other events arrive; and the repos whose pull requests changed. The caller closes
-// the stream.
+// a second while other events arrive; the repos whose pull requests changed; and where a new version of
+// Calin stands. The caller closes the stream.
 func (s *Store) SubscribeSessions(ctx context.Context) ([]proto.Session, *Live[Feed], error) {
 	var updates *Live[Feed]
 	sessions, err := call(ctx, s, func() ([]proto.Session, error) {
@@ -249,6 +251,11 @@ func (s *Store) SubscribeSessions(ctx context.Context) ([]proto.Session, *Live[F
 // WorkChanged tells the `sessions` feed that the repo's pull requests changed.
 func (s *Store) WorkChanged(repoID string) {
 	s.upserts.send(Feed{WorkChanged: &repoID})
+}
+
+// UpdateChanged tells the `sessions` feed where a new version of Calin stands.
+func (s *Store) UpdateChanged(status proto.UpdateStatus) {
+	s.upserts.send(Feed{Update: &status})
 }
 
 // Sessions lists every session, newest first.

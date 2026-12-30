@@ -129,6 +129,14 @@ type ConfirmSaveWorkflow struct {
 //wire:variant ConfirmAction commit_home_repos braces
 type ConfirmCommitHomeRepos struct{}
 
+// Replaces the running server by this version of Calin and restarts it
+// (releases and updates spec, section 5).
+//
+//wire:variant ConfirmAction update
+type ConfirmUpdate struct {
+	Version string `json:"version"`
+}
+
 // `POST /confirmations`: a token for one request of the action asked.
 type Confirmation struct {
 	Token string `json:"token"`
