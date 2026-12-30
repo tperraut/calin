@@ -120,7 +120,9 @@ export function GitHubPage() {
           when={preview()}
           fallback={
             <div class="py-2">
-              <Problems work={work} />
+              <div class="px-3">
+                <Problems work={work} />
+              </div>
               <Show when={list() !== "deployments"} fallback={<Deployments />}>
                 <PullRequestsList work={work} />
                 <IssuesList work={work} />
