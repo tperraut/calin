@@ -161,6 +161,7 @@ what changed.
 - `docs/specs/2026-12-15-tool-output.md`: the limits on tool output Claude agents run with, and the
   `tool_output_measured` event.
 - `docs/status.md`: milestone progress.
+- `docs/specs/2026-12-30-releases-and-updates.md`: how a release is made, and how Calin updates itself.
 - `docs/specs/2026-12-28-go-server.md`: how the server was ported from Rust, and where Go
   breaks silently (section 2).
 - `server/internal/proto/api.go`: the REST route table.
