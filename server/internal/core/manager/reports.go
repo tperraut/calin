@@ -58,6 +58,15 @@ func (d *driver) keepReport(summary string) error {
 	return nil
 }
 
+// settle moves the session to a status no agent works in, and tells the agent that dispatched it when
+// it owes that a report.
+func (d *driver) settle(status proto.SessionStatus, reason *string, owesReport bool, end ending) error {
+	if err := d.setStatus(status, reason); err != nil || !owesReport {
+		return err
+	}
+	return d.sendReport(end)
+}
+
 // sendReport is for a child session that came to rest, failed or was stopped for the first time
 // since it was dispatched or last reported: its report goes to the agent that dispatched it (the
 // "Child sessions" semantics in `internal/proto/api.go`). There is exactly one per such ending.

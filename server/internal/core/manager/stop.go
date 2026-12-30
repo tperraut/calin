@@ -79,24 +79,25 @@ func (m *Manager) stopOne(ctx context.Context, sessionID string, by stopBy) erro
 // children.
 func (m *Manager) descendants(ctx context.Context, sessionID string) ([]proto.Session, error) {
 	sessions, err := m.store.Sessions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// Oldest first, which is the order they were dispatched in.
-	slices.Reverse(sessions)
+	return sessionsBelow(sessions, sessionID), err
+}
+
+// sessionsBelow is descendants among sessions listed newest first.
+func sessionsBelow(sessions []proto.Session, sessionID string) []proto.Session {
 	var found []proto.Session
 	parents := []string{sessionID}
 	for len(parents) > 0 {
 		parent := parents[len(parents)-1]
 		parents = parents[:len(parents)-1]
-		for _, session := range sessions {
+		// Oldest first, which is the order they were dispatched in.
+		for _, session := range slices.Backward(sessions) {
 			if samePtr(session.ParentSessionID, &parent) {
 				parents = append(parents, session.ID)
 				found = append(found, session)
 			}
 		}
 	}
-	return found, nil
+	return found
 }
 
 func (d *driver) interrupt() error {
@@ -185,13 +186,7 @@ func (d *driver) stop(by stopBy) error {
 	if err := d.closeAgents(&followed, proto.AgentStatusStopped, proto.AgentStatusStopped); err != nil {
 		return err
 	}
-	if err := d.setStatus(proto.SessionStatusCancelled, nil); err != nil {
-		return err
-	}
-	if owesReport && by != stopByAncestor {
-		return d.sendReport(ending{how: endedStopped})
-	}
-	return nil
+	return d.settle(proto.SessionStatusCancelled, nil, owesReport && by != stopByAncestor, ending{how: endedStopped})
 }
 
 // stopWork ends what the session has at work, keeping on record what each part still reports within
@@ -266,14 +261,10 @@ func (d *driver) fail(message string) error {
 		d.expireQuestion,
 		func() error { return d.recordError(message) },
 		func() error { return d.closeAgents(&followed, proto.AgentStatusFailed, proto.AgentStatusFailed) },
-		func() error { return d.setStatus(proto.SessionStatusFailed, &message) },
 	} {
 		if err := step(); err != nil {
 			return err
 		}
 	}
-	if owesReport {
-		return d.sendReport(ending{how: endedFailed, why: message})
-	}
-	return nil
+	return d.settle(proto.SessionStatusFailed, &message, owesReport, ending{how: endedFailed, why: message})
 }
