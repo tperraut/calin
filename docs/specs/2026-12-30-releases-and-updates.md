@@ -40,6 +40,10 @@ are never cancelled: a cancelled publication would stay half done.
    a draft release with both binaries; then the changelog commit and the tag in one atomic push;
    then the draft is made public.
 
+Two releases never race. The publish job holds a lock of its own (`concurrency: release`), whatever
+starts it, on top of the runs of `main` waiting for each other; and the push is refused when `main`
+is not at the commit that was built or when the tag exists.
+
 `main` moved since the run started: publish nothing; the run of the newer push releases both.
 Any failure in step 3 undoes what the job itself made: the draft or release, the tag, and the
 changelog commit, by a push with a lease on that very commit, so that nobody's later work is lost.
