@@ -1,4 +1,5 @@
-// Settings, Behaviour: what a new task does by default, and how often Calin reads GitHub.
+// Settings, Behaviour: what a new task does by default, how often Calin reads GitHub, and how often
+// it looks for a new version of itself.
 import { Show } from "solid-js";
 import { Card, Choice, Field, Page } from "../../ui/Form";
 import { Check } from "../../ui/Check";
@@ -6,6 +7,7 @@ import { NumberInput, SaveBar, TextInput, WhenLoaded } from "./controls";
 import { PERMISSIONS } from "../../model/choices";
 import { ProjectReading } from "./ProjectReading";
 import { useSettingsStore } from "./store";
+import { UpdateChecks } from "../update";
 import { TaskPreferencesFields } from "../newtask/TaskPreferencesFields";
 
 /** `/settings/behaviour`. */
@@ -93,6 +95,10 @@ export function BehaviourPage() {
                 />
               </Field>
             </Card>
+            <UpdateChecks
+              minutes={settings().update_check_minutes}
+              onChange={(update_check_minutes) => store.edit({ update_check_minutes })}
+            />
             <SaveBar store={store} />
           </>
         )}
