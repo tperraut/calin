@@ -311,6 +311,17 @@ func TestNotifiesFailure(t *testing.T) {
 	equal(t, got.Headers["urgency"], "normal")
 }
 
+func TestArchivingAndUnarchivingNotifyNobody(t *testing.T) {
+	n := watched(t, managedOptions{}, true)
+	a := n.playedAs("Migrate the database")
+	a.emit(agents.TurnEnded{})
+	n.forAlice(a.id, proto.PushKindReview, pushSent)
+	n.clock.Advance(push.SessionThrottle)
+	check(t, n.manager.SetArchived(t.Context(), a.id, true))
+	check(t, n.manager.SetArchived(t.Context(), a.id, false))
+	equal(t, n.next(a.id, aliceID), decision{session: a.id, status: proto.SessionStatusReview, outcome: notNotified})
+}
+
 func TestNotifiesGate(t *testing.T) {
 	n := watched(t, managedOptions{}, false)
 	home := n.newClone("home")

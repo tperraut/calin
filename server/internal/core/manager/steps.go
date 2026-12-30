@@ -154,7 +154,7 @@ func (d *driver) setTodo(todo proto.SetTodoRequest) error {
 	if err != nil {
 		return err
 	}
-	if detail.Session.Archived || isClosed(d.status) {
+	if isOver(&detail.Session) {
 		return conflict("the session is archived or closed")
 	}
 	change, err := todoChange(detail.Steps, &todo)

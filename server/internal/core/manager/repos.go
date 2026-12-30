@@ -99,7 +99,7 @@ func (m *Manager) repoNamed(name string) (proto.Repo, error) {
 	return proto.Repo{}, core.Errorf(core.Missing, "no repository is named %s; call list_repos to see the names", name)
 }
 
-// AttachRepo adds a repo to a session that is `running`, `waiting` or `review`: a worktree on the
+// AttachRepo adds a repo to a session that is `running`, `waiting`, `review` or `done`: a worktree on the
 // session's branch for `write`, the clone itself for `live` and `read`. It returns once the repo is
 // ready, its setup command included. Missing for an unknown repo; Conflict in any other status,
 // when the repo is already attached and when it has no clone. A repo attached `read`, other than
@@ -114,8 +114,8 @@ func (m *Manager) attach(ctx context.Context, sessionID string, request proto.At
 	if err != nil {
 		return proto.SessionRepo{}, err
 	}
-	if !takesRepos(detail.Session.Status) {
-		return proto.SessionRepo{}, noAttaching(detail.Session.Status)
+	if err := refuseRepos(detail.Session.Status, detail.Session.Archived); err != nil {
+		return proto.SessionRepo{}, err
 	}
 	request.Mode = core.ClonePtr(request.Mode)
 	wanted := &attachRequest{request: request, agentID: core.ClonePtr(agentID), reply: newReply[proto.SessionRepo]()}

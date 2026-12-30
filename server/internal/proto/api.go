@@ -164,8 +164,9 @@ package proto
 // ## Semantics
 //
 //   - **Messages** are accepted while the session is `running`, `review`,
-//     `waiting`, `failed` or `cancelled`. For the last two the lead agent is
-//     restarted and continues its conversation. A `done` session answers 409.
+//     `waiting`, `done`, `failed` or `cancelled`. For the last three the lead
+//     agent is restarted and continues its conversation. An archived session
+//     answers 409.
 //     During a turn of an agent whose runner takes input mid-turn (Claude
 //     Code, the mock) a message goes into that turn: the agent reads it at
 //     its next step, when its current tool call returns. Calin holds it
@@ -232,8 +233,8 @@ package proto
 //     and has a `url` (409 otherwise). A declared repo cannot be deleted (409);
 //     it disappears when the home repo stops declaring it.
 //   - **Attaching mid-session**: allowed while the session is `running`,
-//     `waiting` or `review`. 409 otherwise, when the repo is already attached,
-//     or when it is not available. The one repeat allowed is a repo attached
+//     `waiting`, `review` or `done`, and not archived. 409 otherwise, when
+//     the repo is already attached, or when it is not available. The one repeat allowed is a repo attached
 //     `read`, other than the primary repo, attached again in `write` mode: its
 //     worktree takes the place of the read entry. The repo is ready when the
 //     response arrives,

@@ -63,6 +63,7 @@ func TestWorktreesListNewestFirst(t *testing.T) {
 	for range 3 {
 		one := f.settledOn(api)
 		check(t, f.m.SetArchived(f.ctx, one.id, true))
+		one.agent.obeyStop(t)
 		ids = append(ids, one.id)
 	}
 	var listed []string

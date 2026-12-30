@@ -35,9 +35,13 @@ type driver struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	status proto.SessionStatus
-	title  string
-	prompt string
+	status   proto.SessionStatus
+	archived bool
+	// releaseOwed is true from the move to `done` until the idle agent is released, once whoever
+	// asked for the move has its answer.
+	releaseOwed bool
+	title       string
+	prompt      string
 	// rootSessionID is the root of the session's tree: the session itself unless it is a child.
 	rootSessionID string
 	// advisor is true when the lead may use its advisor at its next start: the task's option, and
@@ -305,6 +309,9 @@ func (d *driver) afterStep() bool {
 			return false
 		}
 	}
+	if d.releaseOwed && !d.goesOn(d.releaseAgent(), "could not release the agent of a session that is done") {
+		return false
+	}
 	// A slot is for a session that prepares or runs. Every path gives it back with the status; this
 	// holds for the one that does not.
 	if !d.status.IsActive() && d.parked == nil {
@@ -348,7 +355,7 @@ func (d *driver) load() error {
 	session := detail.Session
 	d.setup = *setup
 	d.setup.Model, d.setup.Effort = session.SelectedModel, session.Effort
-	d.status = session.Status
+	d.status, d.archived = session.Status, session.Archived
 	d.title, d.prompt = session.Title, session.Prompt
 	d.rootSessionID = session.RootSessionID
 	d.advisor = session.ParentSessionID == nil && session.Advisor != nil && *session.Advisor

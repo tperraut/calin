@@ -20,12 +20,8 @@ func (m *Manager) SendMessage(ctx context.Context, sessionID, text string, attac
 	if isBlank(text) && len(attachmentIDs) == 0 {
 		return nil, invalid("the message must not be blank")
 	}
-	session, err := m.unarchived(ctx, sessionID)
-	if err != nil {
+	if _, err := m.unarchived(ctx, sessionID); err != nil {
 		return nil, err
-	}
-	if !takesMessages(session.Status) {
-		return nil, closedError(session.Status)
 	}
 	attachments, err := m.staged(attachmentIDs)
 	if err != nil {
@@ -40,7 +36,7 @@ func (m *Manager) unarchived(ctx context.Context, sessionID string) (*proto.Sess
 		return nil, err
 	}
 	if detail.Session.Archived {
-		return nil, conflict("the session is archived: unarchive it first")
+		return nil, archivedError()
 	}
 	return &detail.Session, nil
 }
@@ -102,7 +98,8 @@ func (m *Manager) resumeWith(ctx context.Context, sessionID string, automatic bo
 
 // SetArchived archives the session, or unarchives it (workspace spec, section 5): a
 // `session_archived` event. Archiving one whose agent may still act is a Conflict; asking for what
-// already is changes nothing.
+// already is changes nothing. An archived session is `done`, an unarchived one is in `review`
+// (section 10).
 func (m *Manager) SetArchived(ctx context.Context, sessionID string, archived bool) error {
 	return m.tellExisting(ctx, sessionID, func(d *driver) error { return d.setArchived(archived) })
 }
@@ -127,10 +124,13 @@ func (d *driver) setArchived(archived bool) error {
 	}
 	if archived {
 		d.m.freeBuildFoldersLater(d.id)
-		return nil
+		if d.status == proto.SessionStatusDone {
+			return nil
+		}
+		return d.becomeDone(true)
 	}
-	if d.status == proto.SessionStatusDone {
-		if _, err := d.append(byCalin(&proto.EventSessionStatus{Status: proto.SessionStatusReview}, nil)); err != nil {
+	if d.status != proto.SessionStatusReview {
+		if err := d.moveDone(&proto.EventSessionStatus{Status: proto.SessionStatusReview}, false, nil); err != nil {
 			return err
 		}
 	}

@@ -266,5 +266,9 @@ func (d *driver) fail(message string) error {
 			return err
 		}
 	}
+	if d.status == proto.SessionStatusDone {
+		// What failed is background work the session was archived with.
+		return nil
+	}
 	return d.settle(proto.SessionStatusFailed, &message, owesReport, ending{how: endedFailed, why: message})
 }

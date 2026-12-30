@@ -27,11 +27,11 @@ func importFixture(t *testing.T, root string, home core.Home) []importedTask {
 	t.Run("tasks", func(t *testing.T) {
 		m := startManaged(t, managedOptions{home: home.Root()})
 		repo := m.register(m.clone(root, "api"))
-		for _, state := range []proto.SessionStatus{"running", "waiting", "failed", "review"} {
+		for _, state := range []proto.SessionStatus{"running", "waiting", "failed", "done"} {
 			attachment := m.stage("note.txt", "a note")
 			id := m.create(fmt.Sprintf(`{"prompt":"Make a note","repos":[{"repo_id":%q}],"attachments":[%q]}`, repo.ID, attachment.ID)).ID
 			d := m.review(id)
-			archived := state == "review"
+			archived := state == "done"
 			if archived {
 				m.expect(204, "POST", "/sessions/"+id+"/archive", "")
 			}

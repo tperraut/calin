@@ -89,7 +89,7 @@ func (d *driver) note(agentID, to string, kind proto.MessageKind, text string) (
 	if err := d.m.deliver(delivery{message: message, cause: sent.ID, text: route.handed}); err != nil {
 		return none, err
 	}
-	if isClosed(other.Session.Status) {
+	if isOver(&other.Session) {
 		return NoteOutcome{State: NoteUnread, Status: other.Session.Status}, nil
 	}
 	return NoteOutcome{State: NoteDelivered}, nil
@@ -189,7 +189,7 @@ func (d *driver) receive(one *delivery) error {
 	if err != nil {
 		return err
 	}
-	if isClosed(d.status) {
+	if d.archived || isCutShort(d.status) {
 		// Nothing starts for it; the agent gets it if the user goes on.
 		d.inbox.notes = append(d.inbox.notes, one.text)
 		return nil

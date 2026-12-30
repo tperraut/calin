@@ -223,8 +223,8 @@ func TestMessages(t *testing.T) {
 		}
 	}
 	equal(t, leads, 1)
-	_, err := m.manager.Store().Append(t.Context(), id, store.EventDraft{Body: &proto.EventSessionStatus{Status: "done"}})
-	check(t, err)
+	m.expect(204, "POST", base+"/archive", "")
+	equal(t, m.detail(id).Session.Status, "done")
 	m.expect(409, "POST", messages, `{"text":"too late"}`)
 	m.expect(409, "POST", base+"/stop", "")
 }

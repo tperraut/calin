@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"calin/internal/agents"
 	"calin/internal/core"
 	"calin/internal/core/workspace"
 	"calin/internal/git"
@@ -80,11 +79,20 @@ func (s *cleanupTask) clean(plan proto.CleanupPlan, discard bool) proto.CleanupO
 	return result.Items[0]
 }
 
-func (s *cleanupTask) archiveTask() { s.t.Helper(); check(s.t, s.archive(s.id, true)) }
+// archiveTask archives the task, whose idle agent is let go.
+func (s *cleanupTask) archiveTask() {
+	s.t.Helper()
+	before := s.head(s.id)
+	check(s.t, s.archive(s.id, true))
+	s.agent.obeyStop(s.t)
+	s.untilLabel(s.id, before, "agent_status:done")
+}
+
 func (s *cleanupTask) followUp() {
 	s.t.Helper()
 	check(s.t, s.archive(s.id, false))
 	s.send(s.id, "continue")
+	s.agent = s.fixture.agent()
 }
 
 func restartCleaned(t *testing.T, summary string, clean bool) string {
@@ -102,7 +110,7 @@ func restartCleaned(t *testing.T, summary string, clean bool) string {
 	}
 	s.fixture = s.restart(options{})
 	s.followUp()
-	params := s.fixture.agent().params
+	params := s.agent.params
 	equal(t, params.Resume, (*string)(nil))
 	contains(t, params.Prompt, `"start"`)
 	equal(t, strings.HasSuffix(params.Prompt, "continue"), true)
@@ -140,7 +148,7 @@ func TestCleanupContinueUsesDefault(t *testing.T) {
 	equal(t, runGit(t, s.repo.Path, "branch", "--show-current"), *s.repo.Branch)
 	equal(t, runGit(t, s.repo.Path, "rev-parse", "HEAD"), merged)
 	equal(t, exists(filepath.Join(s.repo.Path, "fix.txt")), true)
-	words := string(s.agent.input(t).(agents.UserMessage))
+	words := s.agent.params.Prompt
 	contains(t, words, "handoff")
 	equal(t, strings.HasSuffix(words, "continue"), true)
 }
@@ -438,7 +446,7 @@ func TestCleanupKeepsLocalCommits(t *testing.T) {
 	equal(t, runGit(t, s.clone, "show", *s.repo.Branch+":draft.txt"), "content")
 	s.followUp()
 	equal(t, runGit(t, s.repo.Path, "rev-parse", "HEAD"), tip)
-	s.agent.wantInput(t, agents.UserMessage("continue"))
+	equal(t, strings.HasSuffix(s.agent.params.Prompt, "continue"), true)
 }
 
 func TestCleanupUncommittedNeedsConsent(t *testing.T) {
