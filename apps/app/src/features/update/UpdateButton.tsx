@@ -39,7 +39,7 @@ export function UpdateIcon(props: { placement: Placement; plain?: boolean }) {
           onClick={() => updates.openDialog()}
         >
           <Show when={props.plain}>
-            <IconBadge tone="error" part="update-badge" />
+            <IconBadge tone="done" part="update-badge" />
           </Show>
         </IconButton>
       )}
