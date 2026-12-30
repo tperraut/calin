@@ -37,7 +37,32 @@ It works on a phone too:
 
 <img src="docs/screenshots/phone.png" alt="A task's agent graph on a phone" width="280">
 
-## Try it
+## Install
+
+Each [release](https://github.com/tperraut/calin/releases/latest) holds one file per system. It is
+the program itself: there is nothing to unpack.
+
+| System | File |
+| --- | --- |
+| Linux on x86-64, any distribution | `calin-linux-amd64` |
+| Mac with Apple silicon | `calin-darwin-arm64` |
+
+```sh
+file=calin-linux-amd64                      # on a Mac: calin-darwin-arm64
+curl -fL -o calin "https://github.com/tperraut/calin/releases/latest/download/$file"
+chmod +x calin
+./calin serve
+```
+
+Open <http://127.0.0.1:4680>. Calin runs the `claude` or `codex` CLI it finds on `PATH`, and `gh`
+with your login for GitHub. To look around with simulated agents, start it with `CALIN_DRY_RUN=1`.
+
+**On a Mac, download with `curl`.** Apple has not checked the program (it is not notarized), so
+macOS blocks a copy downloaded with a browser. To allow that copy, run it once, then open
+System Settings > Privacy & Security, scroll down to Security and click **Open Anyway**. The button
+is there for about an hour ([Apple's steps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)).
+
+## Build from source
 
 You need git, curl, a C compiler and [Go](https://go.dev/dl) 1.21 or newer.
 

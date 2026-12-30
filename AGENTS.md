@@ -14,26 +14,34 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 
 | Command | What it does |
 | --- | --- |
-| `make check` | The validation gate: gofmt, vet, staticcheck, the exhaustive and sum-type linters and the race-enabled tests of the server, generated-type drift, shared client check and tests, then check, tests and build of the web app. `make check-server`, `check-client` and `check-app` run one part |
+| `make check` | The validation gate: gofmt, vet, staticcheck, the exhaustive and sum-type linters and the race-enabled tests of the server, generated-type drift, shared client check and tests, then check, tests and build of the web app, and the release script's tests. `make check-server`, `check-client`, `check-app` and `check-release` run one part |
 | `make ci` | `make check` without the web app build: what the CI workflow runs |
 | `make gen` | Regenerate the JSON codec (`codec_gen.go`) and `packages/client/src/gen/` from `server/internal/proto` |
 | `make samples` | Record again the answers the wire type and session manager tests compare with (`testdata/`). Read the diff: each line is a change of behaviour |
 | `make fmt` | Format Go and web code |
 | `make dev-server` | Server with the mock runner on `127.0.0.1:4680`, its data in `target/dev-home` |
 | `make dev-app` | The web app's dev server on port 5174, proxying `/api` to the server |
-| `make build` | Web app (`apps/app`), then the release binary that embeds it, `target/go/calin`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
+| `make build` | Web app (`apps/app`), then the binary that embeds it, `target/go/calin`, whose version is `dev`. The web build runs only when a file it reads is newer than `apps/app/dist/index.html` |
+| `make release-build VERSION=1.2.3` | The binary a release holds for this system, `target/release/calin-<os>-<arch>`, then a check that it starts, tells its version and serves the web app. On Linux it is static and needs glibc's static library (`libc6-dev` on Debian and Ubuntu, `glibc-static` on Fedora) |
 | `make e2e` | `make -j3 e2e` is faster: its three scripts are independent. Drives the built binary in a headless browser: the mock runner in local mode, then sign-in in public mode against a stand-in provider, then private network mode on `[::1]`. Exit 2 means no browser was found, which is not a pass. |
 | `make load` | Measures the server with ten mock agents (`e2e/load/README.md`) |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
 with the same `PATH` the Makefile exports.
 
-## CI
+## CI and releases
 
-`.github/workflows/ci.yml` runs `make ci` (lint and tests, no build and no browser) on every push to
-`main` and every pull request. The runner's own Go downloads the version `server/go.mod` names, as
-on a developer's machine. The gate has one definition, in the Makefile. Change a check there, not in
-the workflow.
+`.github/workflows/ci.yml` runs `make ci` (lint and tests, no browser) on every push to `main` and
+every pull request. The runner's own Go downloads the version `server/go.mod` names, as on a
+developer's machine. The gate has one definition, in the Makefile. Change a check there, not in the
+workflow.
+
+On `main` the same run also releases (`docs/specs/2026-12-30-releases-and-updates.md`). The commit
+messages decide the version and are its notes: `feat`, `fix`, `perf` and `!` or a `BREAKING CHANGE:`
+footer make a release, the other types do not. `CHANGELOG.md` is written by the release: never edit
+it by hand. The logic is in `scripts/release.sh`, tested by `make check-release`; the workflow only
+calls it. A pull request that changes the workflow, that script or the Makefile builds both release
+binaries and publishes nothing.
 
 ## Merging pull requests
 
