@@ -21,24 +21,19 @@ concurrency:
 
 jobs:
   plan:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      version: ${{ steps.release.outputs.version || steps.trial.outputs.version }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every commit and tag of main; of a pull request, its merge commit and the parents.
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          fetch-depth: 0
 
       - id: release
-        if: github.event_name == 'push'
         run: scripts/release.sh plan >> "$GITHUB_OUTPUT"
-
-      - id: trial
-        if: github.event_name == 'pull_request'
-        run: scripts/release.sh trial HEAD^1 >> "$GITHUB_OUTPUT"
 
   ci:
     runs-on: ubuntu-24.04
