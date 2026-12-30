@@ -130,7 +130,7 @@ func (d *driver) setArchived(archived bool) error {
 		return nil
 	}
 	if d.status == proto.SessionStatusDone {
-		if err := d.settle(proto.SessionStatusReview); err != nil {
+		if _, err := d.append(byCalin(&proto.EventSessionStatus{Status: proto.SessionStatusReview}, nil)); err != nil {
 			return err
 		}
 	}
