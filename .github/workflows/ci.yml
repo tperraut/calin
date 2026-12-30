@@ -1,5 +1,6 @@
-# Lint and test only. The steps are the Makefile's `ci` target, so the local gate
-# (`make check`) and CI share one definition. No build, release or browser run.
+# Checks every pull request and every push to main, and releases what main gained:
+# docs/specs/2026-12-30-releases-and-updates.md, section 3. The steps are the Makefile's `ci` and
+# `release-build` targets and scripts/release.sh, so they run and are tested outside CI too.
 name: CI
 
 on:
@@ -12,13 +13,33 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Supply chain: two actions only, each pinned to a commit hash with its version in a
+# Supply chain: four actions only, each pinned to a commit hash with its version in a
 # comment. No Go action: the runner's own Go downloads the version server/go.mod names,
 # which the Makefile puts in GOTOOLCHAIN.
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version || steps.trial.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit and tag of main; of a pull request, its merge commit and the parents.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+
+      - id: release
+        if: github.event_name == 'push'
+        run: scripts/release.sh plan >> "$GITHUB_OUTPUT"
+
+      - id: trial
+        if: github.event_name == 'pull_request'
+        run: scripts/release.sh trial HEAD^1 >> "$GITHUB_OUTPUT"
+
   ci:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -35,3 +56,62 @@ jobs:
 
       - run: make install
       - run: make ci
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            binary: calin-linux-amd64
+          - runner: macos-15
+            binary: calin-darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          cache: true
+          cache-dependency-path: apps/app/bun.lock
+          run-install: false
+
+      - run: make install
+      - run: make release-build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.binary }}
+          path: target/release/${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [plan, ci, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: calin-*
+          path: target/release
+          merge-multiple: true
+
+      - run: scripts/release.sh publish "$VERSION" target/release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
