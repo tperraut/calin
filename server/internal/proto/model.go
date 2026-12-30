@@ -14,7 +14,8 @@ const (
 	// The agent finished; the user reads the changes.
 	SessionStatusReview SessionStatus = "review"
 
-	// A placeholder: nothing sets it any more, and a session that has it is over.
+	// Its work was merged, or it was archived (workspace spec, section 10). An
+	// archived session is always `done`; one that is not still takes messages.
 	SessionStatusDone      SessionStatus = "done"
 	SessionStatusFailed    SessionStatus = "failed"
 	SessionStatusCancelled SessionStatus = "cancelled"

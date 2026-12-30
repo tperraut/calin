@@ -127,7 +127,7 @@ func (m *Manager) SendFailingCI(ctx context.Context, id string, n uint32, target
 		}
 	} else {
 		for _, one := range slices.Backward(p.Sessions) {
-			if one.Status == proto.SessionStatusDone || m.refuseImported(one.SessionID) != nil {
+			if m.refuseImported(one.SessionID) != nil {
 				continue
 			}
 			if d, err := m.Get(ctx, one.SessionID); err == nil && !d.Session.Archived {

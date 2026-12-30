@@ -48,20 +48,26 @@ func (d *driver) startModel() *string {
 
 // atCleanBoundary is true when the lead rests and nothing is on its way.
 func (d *driver) atCleanBoundary() bool {
-	return d.id == d.rootSessionID && d.status == proto.SessionStatusReview &&
-		!d.defersInput() && !d.waitsOnUser() && !d.isTransitioning() && !d.hasWaitingInput() &&
+	return d.id == d.rootSessionID && atRest(d.status) && d.isIdle() && !d.restartNeeded() &&
+		len(d.inbox.notes) == 0 && d.commands.isEmpty()
+}
+
+// isIdle is true while the lead does nothing, nothing is about to make it, and no agent it started
+// runs.
+func (d *driver) isIdle() bool {
+	return !d.defersInput() && !d.waitsOnUser() && !d.isTransitioning() && !d.hasWaitingInput() &&
 		len(d.agent.subagents) == 0
 }
 
 func (d *driver) isTransitioning() bool {
 	return d.compaction.pending() || d.overload.pending != nil || d.turn.limitHit != nil ||
 		d.paused != nil || d.workflow.isRunning() || d.workflow.toStart() ||
-		d.attach.current != nil || d.restartNeeded()
+		d.attach.current != nil
 }
 
 func (d *driver) hasWaitingInput() bool {
 	return len(d.inbox.pending) > 0 || len(d.inbox.sent) > 0 || len(d.inbox.waited) > 0 ||
-		len(d.held) > 0 || len(d.inbox.notes) > 0 || !d.commands.isEmpty()
+		len(d.held) > 0
 }
 
 // isAtCheckpoint is true while the session is as it was at that event, at rest and unarchived.
@@ -71,7 +77,8 @@ func (d *driver) isAtCheckpoint(seq uint64) bool {
 	}
 	detail, err := d.m.store.Session(d.ctx, d.id)
 	return err == nil && detail.Session.HeadSeq == seq && !detail.Session.Archived &&
-		detail.Session.Attention != nil && *detail.Session.Attention == proto.AttentionReview &&
+		detail.Session.Attention != nil &&
+		(*detail.Session.Attention == proto.AttentionReview || *detail.Session.Attention == proto.AttentionDone) &&
 		sameRepos(detail.Repos, d.repos)
 }
 
@@ -271,8 +278,8 @@ func (d *driver) freshConversation(id string, model *string) error {
 // message takes what the user sent: it is recorded and handed on. The offer, when there is one,
 // asks the user to choose first; nothing is recorded then.
 func (d *driver) message(said string, attachments []proto.Attachment, choice proto.IdleChoice) (*proto.IdleOffer, error) {
-	if !takesMessages(d.status) {
-		return nil, closedError(d.status)
+	if d.archived {
+		return nil, archivedError()
 	}
 	arrived, err := d.arrival(said, choice)
 	if err != nil {

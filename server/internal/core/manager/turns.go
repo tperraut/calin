@@ -250,7 +250,7 @@ func (d *driver) rest() error {
 		d.leadRested()
 		return nil
 	}
-	if d.status == proto.SessionStatusReview {
+	if atRest(d.status) {
 		return nil
 	}
 	return d.settle(proto.SessionStatusReview, nil, !d.status.IsSettled(), ending{how: endedRested})

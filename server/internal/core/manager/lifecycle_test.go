@@ -493,19 +493,6 @@ func TestDryRunPutsEverySessionOnTheMockRunner(t *testing.T) {
 	}
 }
 
-func TestMessagesAndStopConflictOnceASessionIsDone(t *testing.T) {
-	f := newFixture(t)
-	id := f.session("x", "")
-	f.until(id, 0, proto.SessionStatusReview)
-	f.append(id, &proto.EventSessionStatus{Status: proto.SessionStatusDone})
-	head := f.get(id).Session.HeadSeq
-	_, err := f.m.SendMessage(f.ctx, id, "one more thing", nil, nil)
-	refused(t, err, core.Conflict, "the session is done")
-	refused(t, f.m.Stop(f.ctx, id), core.Conflict, "")
-	refused(t, f.m.Interrupt(f.ctx, id), core.Conflict, "")
-	equal(t, f.get(id).Session.HeadSeq, head)
-}
-
 // append writes to a session's log behind its driver's back.
 func (f *fixture) append(id string, body proto.EventBody) *proto.Event {
 	f.t.Helper()

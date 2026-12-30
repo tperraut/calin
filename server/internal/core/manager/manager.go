@@ -122,6 +122,10 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		m.Shutdown()
 		return nil, err
 	}
+	if err := m.finishArchived(ctx); err != nil {
+		m.Shutdown()
+		return nil, err
+	}
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
 	if config.Automations {

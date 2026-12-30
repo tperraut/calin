@@ -18,23 +18,33 @@ func isRefusal(err error) bool {
 	return errors.As(err, &refused) && refused.IsRefusal()
 }
 
-// isClosed is true once the session is over for good or until the user continues it.
+// isClosed is true once the session is over, until the user continues it.
 func isClosed(status proto.SessionStatus) bool {
 	return status == proto.SessionStatusDone || isCutShort(status)
 }
+
+// isOver is true once nothing starts the session's agent but the user, who continues it by hand.
+func isOver(session *proto.Session) bool { return session.Archived || isCutShort(session.Status) }
 
 func isCutShort(status proto.SessionStatus) bool {
 	return status == proto.SessionStatusFailed || status == proto.SessionStatusCancelled
 }
 
-// takesMessages is false only for `done`: a `failed` or `cancelled` session is continued by a
-// message (the semantics in `internal/proto/api.go`).
-func takesMessages(status proto.SessionStatus) bool { return status != proto.SessionStatusDone }
+// atRest is true for a session whose agent waits for the next message.
+func atRest(status proto.SessionStatus) bool {
+	return status == proto.SessionStatusReview || status == proto.SessionStatusDone
+}
 
-// takesRepos is true while a repo can join the session: its agent is at work or waits for the next
-// message (the semantics in `internal/proto/api.go`).
-func takesRepos(status proto.SessionStatus) bool {
-	return hasTurn(status) || status == proto.SessionStatusReview
+// refuseRepos refuses unless a repo can join the session: its agent is at work or at rest (the
+// semantics in `internal/proto/api.go`).
+func refuseRepos(status proto.SessionStatus, archived bool) error {
+	switch {
+	case archived:
+		return archivedError()
+	case hasTurn(status) || atRest(status):
+		return nil
+	}
+	return core.Errorf(core.Conflict, "a repo can only be attached while the session is running, waiting, in review or done; it is %s", status)
 }
 
 // hasTurn is true while an agent's turn is in progress.
@@ -53,9 +63,7 @@ func noTurn(status proto.SessionStatus) error {
 	return core.Errorf(core.Conflict, "there is no turn to interrupt: the session's status is %s", status)
 }
 
-func noAttaching(status proto.SessionStatus) error {
-	return core.Errorf(core.Conflict, "a repo can only be attached while the session is running, waiting or in review; it is %s", status)
-}
+func archivedError() error { return conflict("the session is archived: unarchive it first") }
 
 // expired closes a request nobody answered in time.
 func expired(requestID string) proto.EventBody {

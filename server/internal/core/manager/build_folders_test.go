@@ -33,10 +33,11 @@ func (f *tree) archiveBuilt(child string) []*proto.EventBuildFoldersFreed {
 	id := f.root.id
 	before := f.head(id)
 	check(f.t, f.m.SetArchived(f.ctx, id, true))
+	f.root.obeyStop(f.t)
 	first := f.untilLabel(id, before, "build_folders_freed")
 	second := f.untilLabel(id, first[len(first)-1].Seq, "build_folders_freed")
 	events := append(first, second...)
-	wantLabels(f.t, events, "session_archived:true", "build_folders_freed", "build_folders_freed")
+	wantLabels(f.t, events, "session_archived:true", "session_status:done", "agent_status:done", "build_folders_freed", "build_folders_freed")
 	freed := bodiesOf[*proto.EventBuildFoldersFreed](events)
 	for i, session := range []string{id, child} {
 		equal(f.t, freed[i].WorktreeSessionID, session)

@@ -56,7 +56,11 @@ func (d *driver) record(body proto.EventBody) error {
 }
 
 func (d *driver) setStatus(status proto.SessionStatus, reason *string) error {
-	return d.record(&proto.EventSessionStatus{Status: status, Reason: reason})
+	move := &proto.EventSessionStatus{Status: status, Reason: reason}
+	if d.status == proto.SessionStatusDone || status == proto.SessionStatusDone {
+		return d.moveDone(move, false, d.turn.cause)
+	}
+	return d.record(move)
 }
 
 // recordError says why the agent cannot go on, as the lead when there is one.
@@ -103,6 +107,8 @@ func (d *driver) append(draft store.EventDraft) (*proto.Event, error) {
 		}
 	case *proto.EventRepoAttached:
 		d.repoAttached(body.Repo)
+	case *proto.EventSessionArchived:
+		d.archived = body.Archived
 	case *proto.EventAdvisorChanged, *proto.EventAgentSpawned, *proto.EventAttachmentsDeleted,
 		*proto.EventAutoResumeArmed, *proto.EventAutoResumeChanged, *proto.EventBranchDeleted,
 		*proto.EventBuildFoldersFreed, *proto.EventCompaction, *proto.EventContextUsage,
@@ -113,7 +119,7 @@ func (d *driver) append(draft store.EventDraft) (*proto.Event, error) {
 		*proto.EventMessageReceived, *proto.EventMessageSent, *proto.EventModelChanged,
 		*proto.EventPermissionRequested, *proto.EventPermissionResolved, *proto.EventPlanUpdated,
 		*proto.EventQuestionAnswered, *proto.EventQuestionAsked, *proto.EventRepoCommandsProposed,
-		*proto.EventSessionArchived, *proto.EventSessionPinned, *proto.EventSessionRenamed,
+		*proto.EventSessionPinned, *proto.EventSessionRenamed,
 		*proto.EventStepsSet, *proto.EventTodoChanged, *proto.EventToolOutputMeasured,
 		*proto.EventUsage, *proto.EventUserMessage, *proto.EventWorkLinked,
 		*proto.EventWorkUnlinked, *proto.EventWorkflowFinished, *proto.EventWorkflowNode,

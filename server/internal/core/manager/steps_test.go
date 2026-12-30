@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"calin/internal/agents"
 	"calin/internal/core"
 	"calin/internal/proto"
 )
@@ -101,7 +102,7 @@ func TestManualTodosAndArchivingCannotBothWakeAndHideTheLead(t *testing.T) {
 		refused(t, ticked, core.Conflict, "")
 		equal(t, detail.Session.Archived, true)
 		equal(t, detail.Steps[0].State, proto.StepStateNeedsUser)
-		root.wantNoInput(t)
+		root.wantInput(t, agents.Stop{})
 	default:
 		t.Fatalf("both were refused: %v, %v", ticked, archived)
 	}
@@ -137,9 +138,10 @@ func TestManualTodosCannotRestartAStoppedOrArchivedSession(t *testing.T) {
 	check(t, f.tick(root.id, "a"))
 	root.endLastTurn()
 	check(t, f.archive(root.id, true))
+	root.obeyStop(t)
 	refused(t, f.tick(root.id, "b"), core.Conflict, "")
 	check(t, f.archive(root.id, false))
-	f.stopObeyed(root.id, root)
+	check(t, f.m.Stop(f.ctx, root.id))
 	refused(t, f.tick(root.id, "b"), core.Conflict, "")
 	f.wantStatus(root.id, proto.SessionStatusCancelled)
 }

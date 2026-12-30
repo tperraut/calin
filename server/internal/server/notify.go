@@ -111,6 +111,10 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 		return
 	}
 	kind := pushKind(session)
+	if previous == proto.SessionStatusDone && session.Status == proto.SessionStatusReview {
+		// Unarchived: no work of an agent's ended.
+		kind = ""
+	}
 	if kind == "" {
 		if slices.Contains(notifying, session.Status) {
 			w.onDecision(decision{session: session.ID, status: session.Status, outcome: notNotified})

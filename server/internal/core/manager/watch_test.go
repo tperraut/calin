@@ -137,8 +137,9 @@ func TestALinkedRepoIsWatchedUntilItsPullRequestIsOver(t *testing.T) {
 	watched(true)
 	board.storeDetails([]proto.WorkPullRequest{listedPull(1, proto.PullRequestStateMerged)})
 	watched(false)
+	// Back in review, it may open another.
 	check(t, f.m.SetArchived(f.ctx, id, false))
-	watched(false)
+	watched(true)
 }
 
 func TestWatcherSkipsImported(t *testing.T) {

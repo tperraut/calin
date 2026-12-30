@@ -79,8 +79,8 @@ func (d *driver) beginAttach(wanted *attachRequest) error {
 }
 
 func (d *driver) planAttach(request *proto.AttachRepoRequest) (attachPlan, reservation, error) {
-	if !takesRepos(d.status) {
-		return attachPlan{}, nil, noAttaching(d.status)
+	if err := refuseRepos(d.status, d.archived); err != nil {
+		return attachPlan{}, nil, err
 	}
 	repo := d.m.repos.Get(request.RepoID)
 	if repo == nil {
