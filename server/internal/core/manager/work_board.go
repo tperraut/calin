@@ -84,15 +84,28 @@ type repoWork struct {
 	retryAt                                   time.Time
 }
 
+// answering is the list to answer states from, nil when GitHub has to be asked
+// (docs/specs/2026-11-29-github-work.md, section 4, "Open ones from two lists").
+func (r *repoWork) answering(states git.PullRequestStates, keep time.Duration) *fetched[[]uint32] {
+	if states == git.OpenPullRequests && r.open.young(keep) {
+		return r.open
+	}
+	if !r.all.young(keep) {
+		return nil
+	}
+	holdsEveryOpen := len(r.all.items) < maxPullRequests
+	if states == git.OpenPullRequests && !holdsEveryOpen && keep != keptForever {
+		return nil
+	}
+	return r.all
+}
+
 func (r *repoWork) pulls(states git.PullRequestStates, keep time.Duration) (fetched[[]proto.WorkPullRequest], bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	list := r.all
-	if states == git.OpenPullRequests && r.open.young(keep) {
-		list = r.open
-	}
+	list := r.answering(states, keep)
 	var out fetched[[]proto.WorkPullRequest]
-	if !list.young(keep) {
+	if list == nil {
 		return out, false
 	}
 	out.at = list.at
@@ -256,7 +269,7 @@ func (r *repoWork) failed(interval time.Duration) {
 func (r *repoWork) pullsDue(states git.PullRequestStates, interval time.Duration) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return !time.Now().Before(r.retryAt) && !r.all.young(interval) && (states == git.AllPullRequests || !r.open.young(interval))
+	return !time.Now().Before(r.retryAt) && r.answering(states, interval) == nil
 }
 
 func (r *repoWork) runsDue(interval time.Duration) bool {
