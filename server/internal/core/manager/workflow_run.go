@@ -53,8 +53,6 @@ type run struct {
 	loops map[string]uint32
 	// work is the check or the commit of the active node.
 	work *job[worked]
-	// shipped is true once a `ship` node left pull requests: the session ends in `shipping`.
-	shipped bool
 	// notes are what the next lead turn is told first: the branches of the child sessions that
 	// reported since the last one.
 	notes []string
@@ -93,7 +91,6 @@ type answerWait struct {
 type (
 	checkWait  struct{ node string }
 	commitWait struct{ node string }
-	shipWait   struct{ node string }
 )
 
 func (w *leadWait) nodeID() string     { return w.node }
@@ -101,7 +98,6 @@ func (w *childrenWait) nodeID() string { return w.node }
 func (w answerWait) nodeID() string    { return w.node }
 func (w checkWait) nodeID() string     { return w.node }
 func (w commitWait) nodeID() string    { return w.node }
-func (w shipWait) nodeID() string      { return w.node }
 
 // out are the steps of the active node's background work.
 func (w *workflowState) out() <-chan worked {
@@ -330,7 +326,7 @@ func (d *driver) begin(action workflow.Action) error {
 		return d.beginQuestion(action.Node, proto.Question{Text: action.Message, Options: []string{gateApprove, gateReject}, Gate: true})
 	case workflow.AskQuestion:
 		return d.beginQuestion(action.Node, proto.Question{Text: action.Question, Options: append([]string{}, action.Options...)})
-	case workflow.RunAgent, workflow.StartParallel, workflow.RunCheck, workflow.Commit, workflow.Ship:
+	case workflow.RunAgent, workflow.StartParallel, workflow.RunCheck, workflow.Commit:
 	}
 	// Everything else is work: the session runs, which takes a slot.
 	if d.status != proto.SessionStatusRunning {
@@ -358,16 +354,13 @@ func (d *driver) beginWork(action workflow.Action) error {
 		return d.beginCheck(&action)
 	case workflow.Commit:
 		return d.beginCommit(&action)
-	case workflow.Ship:
-		return d.beginShipNode(&action)
 	case workflow.Finish, workflow.AskGate, workflow.AskQuestion:
 	}
 	return nil
 }
 
-// endRun records the end of the run and brings the session to rest: `shipping` when a `ship` node
-// left pull requests, `review` otherwise, also for a run that failed (workflows spec, section 6).
-// From here on the session is an ordinary one.
+// endRun records the end of the run and brings the session to `review`, also after a run that failed
+// (workflows spec, section 6). From here on the session is an ordinary one.
 func (d *driver) endRun(status proto.WorkflowStatus, reason *string) error {
 	run := d.workflow.run
 	d.workflow.run = nil
@@ -379,7 +372,7 @@ func (d *driver) endRun(status proto.WorkflowStatus, reason *string) error {
 	if d.agent.handle != nil {
 		d.inbox.notes = append(d.inbox.notes, run.notes...)
 	}
-	if err := d.settleRun(run.shipped); err != nil {
+	if err := d.settleRun(); err != nil {
 		return err
 	}
 	// What arrived for the lead meanwhile starts a turn once this step is over. After a failure it
@@ -393,15 +386,11 @@ func (d *driver) runFinished(run *run, status proto.WorkflowStatus, reason *stri
 	return err
 }
 
-func (d *driver) settleRun(shipped bool) error {
-	wanted := proto.SessionStatusReview
-	if shipped && len(d.pullRequests) > 0 {
-		wanted = proto.SessionStatusShipping
-	}
-	if d.status == wanted {
+func (d *driver) settleRun() error {
+	if d.status == proto.SessionStatusReview {
 		return nil
 	}
-	return d.setStatus(wanted, nil)
+	return d.setStatus(proto.SessionStatusReview, nil)
 }
 
 // spent follows a rise of what the tree costs: the budget of the run is checked here, and in the
@@ -434,14 +423,11 @@ func (d *driver) overBudget(why string) error {
 	run := d.workflow.run
 	d.workflow.run = nil
 	defer run.leaveWork()
-	if _, ships := run.waits.(shipWait); ships {
-		d.shipping.abort()
-	}
 	if err := d.cutRun(run, "the budget was passed", why); err != nil {
 		return err
 	}
 	if !d.turn.running {
-		return d.settleRun(run.shipped)
+		return d.settleRun()
 	}
 	// The turn is asked to end; the session rests when it has.
 	if err := d.expirePermissions(); err != nil {
@@ -451,8 +437,7 @@ func (d *driver) overBudget(why string) error {
 	return d.askToEndTurn()
 }
 
-// stopRun ends the workflow of a session that is being stopped. A ship under way is the stop's to
-// end, so that what it opened is on record.
+// stopRun ends the workflow of a session that is being stopped.
 func (d *driver) stopRun() error {
 	defer d.workflow.abort()
 	run := d.workflow.run
@@ -482,7 +467,7 @@ func (d *driver) cutRun(run *run, nodeLine, why string) error {
 		if err := d.expireQuestion(); err != nil {
 			return err
 		}
-	case *leadWait, commitWait, shipWait:
+	case *leadWait, commitWait:
 	}
 	if run.waits != nil {
 		closed := &proto.EventWorkflowNode{NodeID: run.waits.nodeID(), Phase: proto.NodePhaseFinished, Outcome: new("stopped: " + nodeLine)}

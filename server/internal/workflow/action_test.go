@@ -48,16 +48,14 @@ nodes:
     - {id: api, prompt: "API part of {{task}}", repos: [api]}
     - {id: web, prompt: "Web part"}
  - {id: save, type: commit, message: "{{session.title}}: {{nodes.par.summary}}"}
- - {id: ship, type: ship, title: "{{session.title}}", draft: false}
  - {id: ok, type: end}
  - {id: bad, type: end, status: failed}
 edges:
  - {from: start, to: par}
  - {from: par.done, to: save}
- - {from: save.done, to: ship}
+ - {from: save.done, to: ok}
  - {from: save.nothing, to: ok}
- - {from: ship.done, to: ok}
- - {from: ship.failed, to: bad}
+ - {from: save.failed, to: bad}
 `
 
 func TestParallel(t *testing.T) {
@@ -80,14 +78,10 @@ func TestParallel(t *testing.T) {
 	if _, _, err := Advance(s, NewResult("save", "done").With("summary", "x")); err == nil || err.Error() != "node `save` has no output `summary`; its outputs are none" {
 		t.Fatal(err)
 	}
-	ship := answer(t, &s, "done").(Ship)
-	if *ship.Title != "Verbose flag" || ship.Draft {
-		t.Fatal(ship)
-	}
 	if answer(t, &s, "failed") != (Finish{Failed, FinishReason{Kind: "end_node", Node: "bad"}}) {
 		t.Fatal(s)
 	}
-	for ports, want := range map[string]EndStatus{"failed": Failed, "done nothing": Success, "done failed": Failed, "done done done": Success} {
+	for ports, want := range map[string]EndStatus{"failed": Failed, "done nothing": Success, "done failed": Failed, "done done": Success} {
 		s, _ = Start(w, context)
 		for _, port := range strings.Fields(ports) {
 			answer(t, &s, port)
@@ -99,7 +93,7 @@ func TestParallel(t *testing.T) {
 }
 
 func TestActionJSON(t *testing.T) {
-	for _, a := range []Action{RunAgent{Node: "n", Verdicts: []string{"yes"}}, RunCheck{"c", CheckCommand{Kind: "command", Command: new("ls")}, 20}, AskGate{"g", "?"}, AskQuestion{"q", "?", []string{"y"}}, StartParallel{"p", []ParallelBranch{{ID: "one"}}}, Commit{"m", "hi"}, Ship{"s", nil, true}, Finish{Success, FinishReason{Kind: "end_node", Node: "ok"}}} {
+	for _, a := range []Action{RunAgent{Node: "n", Verdicts: []string{"yes"}}, RunCheck{"c", CheckCommand{Kind: "command", Command: new("ls")}, 20}, AskGate{"g", "?"}, AskQuestion{"q", "?", []string{"y"}}, StartParallel{"p", []ParallelBranch{{ID: "one"}}}, Commit{"m", "hi"}, Finish{Success, FinishReason{Kind: "end_node", Node: "ok"}}} {
 		b, err := MarshalAction(a)
 		if err != nil {
 			t.Fatal(err)

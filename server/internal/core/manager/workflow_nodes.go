@@ -313,32 +313,6 @@ func (c committed) result(node string) *nodeDone {
 	}
 }
 
-// beginShipNode is a `ship` node: the session's pull requests, as the Ship action opens them.
-func (d *driver) beginShipNode(node *workflow.Ship) error {
-	// It names a commit and a pull request: one line, whatever the template made of it.
-	var title *string
-	line := "Open pull requests"
-	if node.Title != nil {
-		line = firstLine(*node.Title)
-		title = &line
-	}
-	if err := d.nodeStarted(node.Node, line); err != nil {
-		return err
-	}
-	run := d.workflow.run
-	if problem := d.m.githubProblem(d.ctx, true); problem != "" {
-		run.done = nodeLeft(node.Node, "failed", "pull requests cannot be opened: "+problem)
-		return nil
-	}
-	if d.shipping.isShipping() {
-		run.done = nodeLeft(node.Node, "failed", "the session is already being shipped")
-		return nil
-	}
-	d.startShip(title, nil, node.Draft)
-	run.waits = shipWait{node.Node}
-	return nil
-}
-
 // firstLine is the first line that says something, or what a pull request is called without one.
 func firstLine(title string) string {
 	for line := range strings.Lines(title) {
@@ -347,34 +321,6 @@ func firstLine(title string) string {
 		}
 	}
 	return "Calin session"
-}
-
-// runShipped follows the end of a ship, which has attempted every repo. True when a node had started
-// it, and took the result.
-func (d *driver) runShipped() bool {
-	run := d.workflow.run
-	if run == nil {
-		return false
-	}
-	waits, ok := run.waits.(shipWait)
-	if !ok {
-		return false
-	}
-	if len(d.pullRequests) == 0 {
-		run.done = nodeLeft(waits.node, "failed", "no pull request was opened")
-		return true
-	}
-	run.shipped = true
-	urls := make([]string, len(d.pullRequests))
-	for i, pull := range d.pullRequests {
-		urls[i] = pull.URL
-	}
-	count := "1 pull request"
-	if len(urls) != 1 {
-		count = fmt.Sprintf("%d pull requests", len(urls))
-	}
-	run.done = nodeLeft(waits.node, "done", count).with("urls", strings.Join(urls, "\n"))
-	return true
 }
 
 // beginQuestion is a `gate` or an `ask` node: a question of the workflow's own, through what an

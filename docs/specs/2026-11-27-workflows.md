@@ -35,8 +35,7 @@ nodes:
       The checks failed (attempt {{nodes.retry.iteration}} of {{nodes.retry.max}}):
       {{nodes.tests.output}}
   - { id: review, type: agent, fresh: true, prompt: "Review the changes on this branch.", verdicts: [approve, changes] }
-  - { id: gate, type: gate, message: "Open pull requests?" }
-  - { id: ship, type: ship }
+  - { id: gate, type: gate, message: "Is the result good?" }
   - { id: ok, type: end, status: success }
   - { id: gave-up, type: end, status: failed }
 edges:
@@ -49,8 +48,7 @@ edges:
   - { from: fix.done, to: tests }
   - { from: review.approve, to: gate }
   - { from: review.changes, to: retry }
-  - { from: gate.approve, to: ship }
-  - { from: ship.done, to: ok }
+  - { from: gate.approve, to: ok }
 ```
 
 Rules that hold for every file:
@@ -80,7 +78,6 @@ Rules that hold for every file:
 | `ask` | `question` (required), `options` | `answered` | `answer` |
 | `parallel` | `branches`: a list of `{ id, prompt, repos? }` (2 to 4) | `done`, `failed` | `summary` |
 | `commit` | `message` (required) | `done`, `nothing`, `failed` | |
-| `ship` | `title`, `draft` (default true) | `done`, `failed` | `urls` |
 
 Failure ports are `failed`, `fail`, `exhausted` and `reject`, by name: a verdict called `reject`
 is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400.
@@ -133,14 +130,11 @@ is a failure port too. All outputs are strings. `timeout_seconds` is 1 to 86,400
   `summary` is the reports joined, each under its branch id.
 - **`commit`** commits uncommitted work in every `write` repo of the session with `message`.
   `nothing` when no repo had anything to commit.
-- **`ship`** opens or updates the session's pull requests, as the Ship action does.
-  (2026-12-11: the web app no longer offers the Ship tool or the "Open draft pull requests"
-  button; `POST /sessions/{id}/ship` remains, for workflows.)
 
 ## 4. Templates
 
-A string field marked as a template (`prompt`, `command`, `message`, `question`, `title`, and each
-branch's `prompt`) may contain:
+A string field marked as a template (`prompt`, `command`, `message`, `question`, and each branch's
+`prompt`) may contain:
 
 - `{{task}}`: the session's prompt.
 - `{{session.title}}`, `{{session.branch}}`.
@@ -163,7 +157,7 @@ advance(state, result)           -> (state, [action])
 
 - Actions: run an agent turn (node, rendered prompt, fresh or not, verdicts, runner, model), run a
   check (node, command and repo, or "repo defaults", timeout), ask a gate, ask a question, start
-  parallel branches, commit (rendered message), ship (rendered title, draft), and finish (status).
+  parallel branches, commit (rendered message), and finish (status).
 - A result names the node it answers, the port it leaves through and its outputs.
 - At most one node is active at a time; `parallel` is one node whose branches the orchestrator runs
   together.
@@ -179,12 +173,12 @@ advance(state, result)           -> (state, [action])
 - The run is recorded in the session's log: a `workflow_started` event with the workflow's id,
   name and its graph (nodes and edges, so the picture is right even if the file changes later),
   then a `workflow_node` event each time a node starts and each time it finishes (node id, port,
-  a short outcome), then `workflow_finished` with the status. Agent turns, checks, questions and
-  pull requests keep producing their usual events; a check appears as a tool item of kind
-  `execute` with no agent.
+  a short outcome), then `workflow_finished` with the status. Agent turns, checks and
+  questions keep producing their usual events; a check appears as a tool item of kind `execute`
+  with no agent.
 - While a run is active the session is `running`, or `waiting` at a gate or question. When the
-  run finishes the session goes to `review` (or to `shipping` if a `ship` node opened pull
-  requests). A failed run still ends in `review`: the user decides what to do with the work.
+  run finishes the session goes to `review`. A failed run ends there too: the user decides what to
+  do with the work.
 - A user message during a run is delivered to the lead agent at the next turn boundary and does
   not change the run's position. Interrupt ends the current agent turn and fails that node. Stop
   ends the run and the session.

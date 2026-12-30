@@ -93,7 +93,7 @@ func (l location) fields(n Node, p *Problems) {
 		l.list(p, "options", "option", k.Options)
 	case ParallelNode:
 		l.parallel(p, k.Branches)
-	case StartNode, EndNode, GateNode, CommitNode, ShipNode:
+	case StartNode, EndNode, GateNode, CommitNode:
 	}
 }
 

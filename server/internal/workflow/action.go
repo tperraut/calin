@@ -61,12 +61,6 @@ type Commit struct {
 	Message string `json:"message"`
 }
 
-type Ship struct {
-	Node  string  `json:"node"`
-	Title *string `json:"title"`
-	Draft bool    `json:"draft"`
-}
-
 type Finish struct {
 	Status EndStatus    `json:"status"`
 	Reason FinishReason `json:"reason"`
@@ -104,8 +98,6 @@ func (a StartParallel) NodeID() string   { return a.Node }
 func (StartParallel) actionName() string { return "start_parallel" }
 func (a Commit) NodeID() string          { return a.Node }
 func (Commit) actionName() string        { return "commit" }
-func (a Ship) NodeID() string            { return a.Node }
-func (Ship) actionName() string          { return "ship" }
 func (a Finish) NodeID() string          { return "" }
 func (Finish) actionName() string        { return "finish" }
 
@@ -140,8 +132,6 @@ func UnmarshalAction(b []byte) (Action, error) {
 		return decodeAction[StartParallel](header.Fields)
 	case (Commit{}).actionName():
 		return decodeAction[Commit](header.Fields)
-	case (Ship{}).actionName():
-		return decodeAction[Ship](header.Fields)
 	case (Finish{}).actionName():
 		return decodeAction[Finish](header.Fields)
 	}
@@ -198,12 +188,6 @@ func (s RunState) PendingAction() Action {
 		return StartParallel{id, branches}
 	case CommitNode:
 		return Commit{id, render(k.Message)}
-	case ShipNode:
-		var title *string
-		if k.Title != nil {
-			title = new(render(*k.Title))
-		}
-		return Ship{id, title, k.Draft}
 	case StartNode, EndNode, LoopNode:
 	}
 	return nil

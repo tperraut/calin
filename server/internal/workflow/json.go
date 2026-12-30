@@ -88,8 +88,6 @@ func (n *Node) UnmarshalJSON(data []byte) error {
 		k, err = decodeKind[ParallelNode](data, fields, "branches")
 	case TypeCommit:
 		k, err = decodeKind[CommitNode](data, fields, "message")
-	case TypeShip:
-		k, err = decodeKind[ShipNode](data, fields, "draft")
 	default:
 		return fmt.Errorf("unknown node type %q", h.Type)
 	}

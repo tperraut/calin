@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-var homeFiles = []string{".calin/repos.yaml", ".calin/workflows/implement-and-check.yaml", ".calin/workflows/implement-review-ship.yaml", ".calin/workflows/cross-review.yaml", "scripts/link-claude.sh", "README.md", "skills/.gitkeep", "agents/.gitkeep", "commands/.gitkeep"}
+var homeFiles = []string{".calin/repos.yaml", ".calin/workflows/implement-and-check.yaml", ".calin/workflows/implement-review.yaml", ".calin/workflows/cross-review.yaml", "scripts/link-claude.sh", "README.md", "skills/.gitkeep", "agents/.gitkeep", "commands/.gitkeep"}
 
 func read(t *testing.T, path string) string {
 	t.Helper()
@@ -223,5 +223,21 @@ func TestInitAfterCancellation(t *testing.T) {
 	must(t, err)
 	if !r.Initialized || !holdsGit(dir) || len(r.Created) != len(homeFiles) {
 		t.Fatal(r)
+	}
+}
+
+func TestAnApprovedReviewEndsTheReviewWorkflowInSuccess(t *testing.T) {
+	flow, problems := workflow.Parse("implement-review", template("implement-review.yaml"))
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	state, _ := workflow.Start(flow, workflow.Context{})
+	for _, result := range []workflow.NodeResult{workflow.NewResult("implement", "done"), workflow.NewResult("checks", "pass"), workflow.NewResult("commit", "done"), workflow.NewResult("review", "approve")} {
+		next, _, e := workflow.Advance(state, result)
+		must(t, e)
+		state = next
+	}
+	if state.Finish == nil || state.Finish.Status != workflow.Success {
+		t.Fatal(state.Finish)
 	}
 }

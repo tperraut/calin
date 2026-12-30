@@ -57,7 +57,6 @@ const (
 	TypeAsk      NodeType = "ask"
 	TypeParallel NodeType = "parallel"
 	TypeCommit   NodeType = "commit"
-	TypeShip     NodeType = "ship"
 )
 
 //sumtype:decl
@@ -108,11 +107,6 @@ type CommitNode struct {
 	Message Template `json:"message"`
 }
 
-type ShipNode struct {
-	Title *Template `json:"title,omitzero"`
-	Draft bool      `json:"draft"`
-}
-
 func (StartNode) nodeType() NodeType    { return TypeStart }
 func (EndNode) nodeType() NodeType      { return TypeEnd }
 func (AgentNode) nodeType() NodeType    { return TypeAgent }
@@ -122,7 +116,6 @@ func (GateNode) nodeType() NodeType     { return TypeGate }
 func (AskNode) nodeType() NodeType      { return TypeAsk }
 func (ParallelNode) nodeType() NodeType { return TypeParallel }
 func (CommitNode) nodeType() NodeType   { return TypeCommit }
-func (ShipNode) nodeType() NodeType     { return TypeShip }
 
 type nodeSpec struct{ fields, ports, outputs []string }
 
@@ -136,7 +129,6 @@ var specs = map[NodeType]nodeSpec{
 	TypeAsk:      {[]string{"question", "options"}, []string{"answered"}, []string{"answer"}},
 	TypeParallel: {[]string{"branches"}, []string{"done", "failed"}, []string{"summary"}},
 	TypeCommit:   {[]string{"message"}, []string{"done", "nothing", "failed"}, nil},
-	TypeShip:     {[]string{"title", "draft"}, []string{"done", "failed"}, []string{"urls"}},
 }
 
 func (t NodeType) Fields() []string       { return slices.Clone(specs[t].fields) }
@@ -191,10 +183,6 @@ func (n Node) Templates() iter.Seq2[string, Template] {
 			yield("message", k.Message)
 		case AskNode:
 			yield("question", k.Question)
-		case ShipNode:
-			if k.Title != nil {
-				yield("title", *k.Title)
-			}
 		case ParallelNode:
 			for _, b := range k.Branches {
 				if !yield("branches["+b.ID+"].prompt", b.Prompt) {
@@ -219,10 +207,6 @@ func (n Node) Label() string {
 	case CheckNode:
 		if k.Command == nil {
 			return "Repository checks"
-		}
-	case ShipNode:
-		if k.Title == nil {
-			return "Open pull requests"
 		}
 	case AgentNode, GateNode, AskNode, CommitNode:
 	}

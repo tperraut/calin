@@ -112,75 +112,6 @@ func TestACommitUnderWayWhenTheSessionStopsIsMadeAndSaysNothing(t *testing.T) {
 	equal(t, f.head(id), lastSeq(events))
 }
 
-const shipFlow = `
-version: 1
-name: Ship it
-nodes:
-  - { id: start, type: start }
-  - { id: work, type: agent, prompt: "{{task}}" }
-  - { id: ship, type: ship, title: "Ship: {{task}}" }
-  - { id: after, type: agent, prompt: "Announce {{nodes.ship.urls}}" }
-  - { id: ok, type: end }
-edges:
-  - { from: start, to: work }
-  - { from: work.done, to: ship }
-  - { from: ship.done, to: after }
-  - { from: after.done, to: ok }
-`
-
-func TestAShipNodeInDryRunRecordsPullRequestsAndTheSessionEndsInShipping(t *testing.T) {
-	f := newFlowWith(t, options{dryRun: true}, "", map[string]string{"ship": shipFlow})
-	wanted := request("Add the thing", "")
-	wanted.Workflow = new("ship")
-	wanted.Repos = []proto.AttachRepoRequest{attach(f.repo("api"))}
-	id := f.create(wanted).Session.ID
-	events := f.until(id, 0, proto.SessionStatusShipping)
-
-	wantFinish(t, events, proto.WorkflowStatusSuccess, "")
-	const url = "https://example.invalid/api/pull/1"
-	wantLeft(t, events, "ship", [2]string{"done", "1 pull request"})
-	opened := bodiesOf[*proto.EventPullRequestOpened](events)
-	equal(t, len(opened), 1)
-	equal(t, opened[0].PullRequest.URL, url)
-	// No `review` on the way: the run ends where the pull requests are.
-	equal(t, anyLabel(events, func(label string) bool { return label == "session_status:review" }), false)
-	wantSteps(t, lastOf(events, 4),
-		"workflow_node:ok:started",
-		"workflow_node:ok:finished",
-		"workflow_finished:success",
-		"session_status:shipping",
-	)
-	// The node after it was told where the pull requests are.
-	equal(t, linesOfCalin(events), []string{"Add the thing", "Announce " + url})
-	detail := f.get(id)
-	equal(t, detail.Session.Status, proto.SessionStatusShipping)
-	equal(t, len(detail.PullRequests), 1)
-	equal(t, detail.PullRequests[0].Title, "Ship: Add the thing")
-	run := f.run(id)
-	equal(t, run.Status, proto.WorkflowStatusSuccess)
-	// The mock agent took two turns.
-	if run.CostUSD < 0.0249 || run.CostUSD > 0.0251 {
-		t.Fatalf("the run cost %v", run.CostUSD)
-	}
-	f.wantReindexed(id)
-}
-
-func TestAShipNodeFailsWhenNoPullRequestCanBeOpened(t *testing.T) {
-	// Outside dry run, with a GitHub CLI that does not exist.
-	f := newFlow(t, map[string]string{"ship": shipFlow})
-	id := f.follow("ship", "Add the thing", f.repo("api"))
-	lead := f.lead()
-	lead.prompt()
-	lead.answer("Added.")
-	events := f.reviewed(id)
-	wantFinish(t, events, proto.WorkflowStatusFailed, "node `ship` left through `failed`, which has no outgoing edge")
-	took := left(events, "ship")
-	equal(t, len(took), 1)
-	equal(t, took[0][0], "failed")
-	wantPrefix(t, took[0][1], "pull requests cannot be opened: ")
-	equal(t, len(f.get(id).PullRequests), 0)
-}
-
 func TestAPullRequestIsNamedAfterTheFirstLineThatSaysSomething(t *testing.T) {
 	for title, want := range map[string]string{
 		"Ship it": "Ship it", "\n  \n  Ship it  \nand more": "Ship it", " \n ": "Calin session", "": "Calin session",
@@ -337,29 +268,6 @@ func TestTheChecksOfARepoWhoseWorkIsCommittedStillRun(t *testing.T) {
 	events := f.reviewed(id)
 	equal(t, checksIn(t, events), []ranCheck{{"echo docs-one", proto.ItemStatusCompleted, "docs-one\n"}})
 	wantLeft(t, events, "tests", [2]string{"pass", "passed"})
-}
-
-func TestAShipNodeAsksAgainWhetherGitHubCanBeUsed(t *testing.T) {
-	gh := newWorkGH(t)
-	f := newFlowWith(t, options{config: gh.config}, "", map[string]string{"ship": shipFlow})
-	id := f.follow("ship", "a task")
-	lead := f.lead()
-	lead.prompt()
-	gh.set("unsigned", "")
-	contains(t, f.m.GitHubProblem(f.ctx), "not signed in")
-	gh.clear("unsigned")
-	lead.answer("added")
-	wantLeft(t, f.reviewed(id), "ship", [2]string{"failed", "no pull request was opened"})
-}
-
-func TestARunTakesTheEndOfAShipItStarted(t *testing.T) {
-	d := &driver{}
-	equal(t, d.runShipped(), false)
-	for _, pulls := range [][]proto.PullRequest{nil, {{URL: "one"}, {URL: "two"}}} {
-		d.pullRequests = pulls
-		d.workflow.run = &run{waits: shipWait{"ship"}}
-		equal(t, d.runShipped(), true)
-	}
 }
 
 func TestAGateTakesNoAnswerToAnotherQuestion(t *testing.T) {
