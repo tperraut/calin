@@ -5,7 +5,7 @@ printf '%s|%s\n' "$repo" "$*" >> "$root/log"
 limited() { if [ -f "$root/limit" ]; then cat "$root/limit" >&2; exit 1; fi; }
 case "$1 $2" in
 "auth status") test ! -e "$root/unsigned" ;;
-"api user") echo octocat ;;
+"api user") if [ -f "$root/user-fail" ]; then cat "$root/user-fail" >&2; exit 1; fi; echo octocat ;;
 "api --include") limited; while [ -e "$root/wait" ]; do sleep 0.02; done; cat "$root/attachment" ;;
 "api rate_limit") if [ -f "$root/rate-fail" ]; then exit 1; fi; cat "$root/rate_limit.json" ;;
 "issue list")

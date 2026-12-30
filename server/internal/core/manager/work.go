@@ -92,6 +92,9 @@ func (m *Manager) githubViewer(ctx context.Context) *string {
 		return b.viewer.items
 	}
 	var login *string
+	if b.viewer != nil {
+		login = b.viewer.items
+	}
 	if name, err := m.github.Viewer(ctx); err == nil && name != "" {
 		login = &name
 	}
