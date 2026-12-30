@@ -6,6 +6,12 @@ export PATH := $(HOME)/.local/share/vite-plus/bin:$(HOME)/.vite-plus/bin:$(PATH)
 SERVER := server
 PROTO := $(SERVER)/internal/proto
 SERVER_BINARY := target/go/calin
+# The release binary of this system, named as a release's asset.
+RELEASE_BINARY = target/release/calin-$(shell cd $(SERVER) && go env GOOS)-$(shell cd $(SERVER) && go env GOARCH)
+# On Linux the release is static. The tags replace what glibc would load at run time: name and user
+# lookups, and SQLite's extensions.
+RELEASE_TAGS_Linux := -tags netgo,osusergo,sqlite_omit_load_extension
+RELEASE_LDFLAGS_Linux := -linkmode external -extldflags -static
 SIGNIN_PROVIDER := target/go/signin-provider
 # GOTOOLCHAIN makes any Go from 1.21 on download and run the version server/go.mod names.
 export GOTOOLCHAIN := go$(shell sed -n "s/^go //p" $(SERVER)/go.mod)
@@ -21,7 +27,7 @@ APP_DIST := $(APP)/dist/index.html
 APP_INPUTS := $(shell find $(APP)/src $(APP)/public $(CLIENT)/src -type f ! -name '*.test.*') \
   $(wildcard $(APP)/index.html $(APP)/vite.config.ts $(APP)/package.json $(APP)/bun.lock $(APP)/tsconfig*.json)
 
-.PHONY: help setup install check ci check-server check-client check-app build-app gen gen-check samples fmt build dev-server dev-app e2e e2e-deps e2e-app e2e-signin e2e-private load readme-shots
+.PHONY: help setup install check ci check-server check-client check-app check-release build-app embed-app gen gen-check samples fmt build release-build dev-server dev-app e2e e2e-deps e2e-app e2e-signin e2e-private load readme-shots
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -35,7 +41,7 @@ install: ## install web dependencies
 
 check: ci build-app ## the validation gate: run before every commit
 
-ci: check-server gen-check check-client check-app ## the gate without the web build: what CI runs
+ci: check-server gen-check check-client check-app check-release ## the gate without the web build: what CI runs
 
 check-server: ## format, lint and test the server
 	@files=$$(cd $(SERVER) && "$$(go env GOROOT)/bin/gofmt" -l .); \
@@ -51,6 +57,9 @@ check-client: ## format, lint, type-check and test the shared wire types and API
 
 check-app: ## format, lint, type-check and test the web app
 	cd $(APP) && vp check && vp test run
+
+check-release: ## test the release script against throwaway repositories
+	scripts/release_test.sh
 
 build-app: $(APP_DIST) ## build the web app when its sources changed (a check that it compiles, part of make check)
 
@@ -79,10 +88,22 @@ fmt: ## format everything
 	cd $(CLIENT) && vp fmt
 	cd $(APP) && vp fmt
 
-build: $(APP_DIST) ## release build: web app first, then the binary that embeds it, target/go/calin
+# $(1): the binary, $(2): more build flags, $(3): more linker flags
+define build_calin
+cd $(SERVER) && go build -trimpath $(2) -ldflags="-s -w $(3)" -o ../$(1) ./cmd/calin
+endef
+
+embed-app: $(APP_DIST)
 	rm -rf $(SERVER)/internal/server/web/dist
 	cp -R $(APP)/dist $(SERVER)/internal/server/web/
-	cd $(SERVER) && go build -trimpath -ldflags="-s -w" -o ../$(SERVER_BINARY) ./cmd/calin
+
+build: embed-app ## production build: web app first, then the binary that embeds it, target/go/calin
+	$(call build_calin,$(SERVER_BINARY))
+
+release-build: embed-app ## build and check the release binary of this system, target/release/calin-<os>-<arch> (VERSION=1.2.3; on Linux needs the static glibc)
+	@[[ "$$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] || { echo "error: run make release-build VERSION=1.2.3"; exit 1; }
+	$(call build_calin,$(RELEASE_BINARY),$(RELEASE_TAGS_$(shell uname -s)),$(RELEASE_LDFLAGS_$(shell uname -s)) -X calin/internal/server.Version=$$VERSION)
+	scripts/release.sh check $(RELEASE_BINARY) "$$VERSION"
 
 dev-server: ## run the server with the mock runner on 127.0.0.1:4680, its data in target/dev-home
 	cd $(SERVER) && CALIN_DRY_RUN=1 go run ./cmd/calin serve --home "$(CURDIR)/target/dev-home"
