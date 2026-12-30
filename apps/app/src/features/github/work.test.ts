@@ -56,6 +56,18 @@ describe("the Copilot wait of the store", () => {
     expect(reviewing()).toBe(false);
   });
 
+  it("does not take a review it once read for the new one, though a later read left it out", async () => {
+    const { begin, start, reviewing } = store();
+    const reviewed = makePullDetail(pull, { reviews: [review] });
+    await begin()(reviewed);
+    await begin()(unlisted);
+    start();
+    await begin()(reviewed);
+    expect(reviewing()).toBe(true);
+    await begin()(makePullDetail(pull, { reviews: [review, { ...review, submitted_at: 2 }] }));
+    expect(reviewing()).toBe(false);
+  });
+
   it.each(["merged", "closed"] as const)("does not start on a %s pull request", async (state) => {
     const { begin, start, reviewing } = store();
     await begin()(makePullDetail({ ...pull, state }));

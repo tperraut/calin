@@ -458,6 +458,24 @@ describe("the preview's Copilot review", () => {
     expect(one.requestReview).not.toHaveBeenCalled();
   });
 
+  it("does not ask when a newer read showed it merged before the click's own read landed", async () => {
+    const one = copilotServer({ state: "open" });
+    const { host, readAgain } = await open(one);
+    const late = deferred<PullRequestDetail>();
+    const stillOpen = makePullDetail(one.github.pull);
+    const reads = one.getPullRequest.mock.calls.length;
+    one.getPullRequest.mockReturnValueOnce(late.promise);
+    copilot(host)?.click();
+    await until(() => one.getPullRequest.mock.calls.length > reads);
+    one.github.pull = { ...one.github.pull, state: "merged" };
+    await readAgain();
+    await until(() => text(preview(host)).includes("is merged"));
+    late.resolve(stillOpen);
+    await until(() => host.querySelector('aside [role="alert"]') !== null);
+    expect(text(find(host, 'aside [role="alert"]'))).toContain("web #77 is merged");
+    expect(one.requestReview).not.toHaveBeenCalled();
+  });
+
   it("still says so when the preview is closed and opened again", async () => {
     const one = copilotServer({ state: "open", checks: "passing" });
     const { host } = await open(one);
@@ -545,6 +563,27 @@ describe("the preview's Copilot review", () => {
       await settle();
       await pass(COPILOT_POLL_MS - 10_000);
       expect(reads()).toBe(before + 3);
+    });
+
+    it("starts its 30 s again for another pull request that Copilot reviews too", async () => {
+      const one = copilotServer({ state: "open" }, { review_requests: [COPILOT] });
+      const other = makeWorkPull("web", 78);
+      one.api.listWorkPullRequests = () =>
+        Promise.resolve({ items: [one.github.pull, other], problems: [], updated_at: 1 });
+      one.getPullRequest.mockImplementation((_, number) =>
+        Promise.resolve(makePullDetail(number === 77 ? one.github.pull : other, one.github.detail)),
+      );
+      const { host, api } = await open(one, REVIEWING);
+      await workStoreOf(api).readPull("web", 78);
+      await pass(10_000);
+      find<HTMLElement>(host, 'a[href*="preview=acme%2Fweb%2F78"]').click();
+      await until(() => text(preview(host)).includes(other.title));
+      const reads = one.getPullRequest.mock.calls.length;
+      await pass(COPILOT_POLL_MS - 10_000);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads);
+      await pass(10_000);
+      expect(one.getPullRequest).toHaveBeenCalledTimes(reads + 1);
+      expect(one.getPullRequest.mock.lastCall?.[1]).toBe(78);
     });
 
     it("stops when the preview closes", async () => {

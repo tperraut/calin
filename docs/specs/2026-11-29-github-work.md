@@ -227,13 +227,14 @@ the page shows what the click did.
 - **A Copilot review that is running** (2026-12-30). The click reads the pull request again first
   and asks nothing when it cannot be read or is no longer open or a draft. The page says "Copilot
   reviewing…" on an open or draft pull request from the moment GitHub took the user's request,
-  whether or not a read lists it yet. Reads can land out of order: they count by when they began,
-  so one that began before the newest one followed, or before GitHub took the request, is ignored.
-  Once a read listed Copilot among the reviewers asked, GitHub's list decides. While no read lists
-  it, or when the call that names the bots failed (`review_threads_problem`), only a Copilot review
-  that was not known at the click, or at the last read that listed the request, ends it. Meanwhile
-  the open preview reads the pull request again every 30 s. A merged or closed pull request can
-  keep its request on GitHub: it is never shown as being reviewed.
+  whether or not a read lists it yet. Reads can land out of order: they count by when they began, so
+  one that began before the newest one followed, or before GitHub took the request, gives way to it,
+  also for the click. Once a read listed Copilot among the reviewers asked, GitHub's list decides.
+  While no read lists it, or when the call that names the bots failed (`review_threads_problem`),
+  only a Copilot review that no read had shown when GitHub took the request, or at the last read
+  that listed the request, ends it. Meanwhile the open preview reads the pull request again every 30
+  s. A merged or closed pull request can keep its request on GitHub: it is never shown as being
+  reviewed.
 - **Merge.** Only from a button whose confirmation dialog names the pull request (number, title,
   repo), the method (merge, squash, rebase) and the head commit. The dialog asks for its
   confirmation token when it opens and again when the method changes; the token is bound to the
