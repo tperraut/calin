@@ -5,7 +5,7 @@ package proto
 // | Method | Path | Request | Response |
 // | --- | --- | --- | --- |
 // | GET | `/health` | | [`Health`], or [`PublicHealth`] when sign-in is required and absent |
-// | GET | `/system/memory` | | [`SystemMemory`]: resident memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
+// | GET | `/system/memory` | | [`SystemMemory`]: memory of the server process, and of the processes it started (read at most every 5 s: macOS runs `ps`) |
 // | GET | `/gcloud` | | [`GcloudStatus`]: whether `gcloud` is installed and signed in (asked at most once a minute; the access token is never read) and the sign-in in progress |
 // | POST | `/gcloud/login` | [`StartGcloudLoginRequest`] | [`GcloudStatus`] after starting `gcloud auth login` (with `--no-launch-browser` when `remote`); a sign-in already waiting is kept; `409` when `gcloud` is not installed |
 // | POST | `/gcloud/login/code` | [`GcloudLoginCodeRequest`] | [`GcloudStatus`]; hands the code to the waiting sign-in; `400` for an empty, long or multi-word code, `409` when none waits for a code |
@@ -514,7 +514,8 @@ type Health struct {
 // runs on, as the operating system counts them (`GET /system/memory`).
 //
 // The memory of a process is its proportional share on Linux (a page that
-// several processes share is split between them), else its resident memory.
+// several processes share is split between them) and its physical footprint on
+// macOS (as in Activity Monitor), else its resident memory.
 type SystemMemory struct {
 	// Memory of the `calin` process, in bytes.
 	ServerBytes uint64 `json:"server_bytes"`

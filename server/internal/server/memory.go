@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"runtime"
 	"strconv"
@@ -80,11 +79,8 @@ func processTable(ctx context.Context) ([]proc, error) {
 }
 
 func proportional(p proc) uint64 {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/smaps_rollup", p.pid))
-	if err == nil {
-		if bytes, ok := kbBytes(field(string(data), "Pss")); ok {
-			return bytes
-		}
+	if bytes, ok := sharedOnce(p.pid); ok {
+		return bytes
 	}
 	return p.rss
 }

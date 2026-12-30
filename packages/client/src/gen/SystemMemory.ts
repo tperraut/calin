@@ -5,7 +5,8 @@
  * runs on, as the operating system counts them (`GET /system/memory`).
  *
  * The memory of a process is its proportional share on Linux (a page that
- * several processes share is split between them), else its resident memory.
+ * several processes share is split between them) and its physical footprint on
+ * macOS (as in Activity Monitor), else its resident memory.
  */
 export type SystemMemory = { 
 /**

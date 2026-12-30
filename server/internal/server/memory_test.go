@@ -1,6 +1,7 @@
 package server
 
 import (
+	"os"
 	"os/exec"
 	"reflect"
 	"testing"
@@ -52,6 +53,9 @@ func TestProportional(t *testing.T) {
 	equal(t, ok, true)
 	equal(t, n, 300*1024)
 	equal(t, proportional(proc{^uint32(0), 1, 4096}), 4096)
+	if got := proportional(proc{uint32(os.Getpid()), 1, 1}); got < 1<<20 {
+		t.Fatalf("a live process counts %d bytes, its resident memory", got)
+	}
 }
 func TestProcessMemory(t *testing.T) {
 	child, err := process.Start(exec.Command("sleep", "30"), 0)
