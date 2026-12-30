@@ -18,6 +18,8 @@ import (
 	"golang.org/x/crypto/x509roots/fallback/bundle"
 )
 
+const maxRedirects = 5
+
 type Config struct {
 	MaxIdleConnsPerHost int
 	Timeout             time.Duration
@@ -116,11 +118,8 @@ func (c *Client) Do(req *http.Request) (Response, error) {
 func (c *Client) DoPrefix(req *http.Request) (Response, error) { return c.do(req, true) }
 
 func (c *Client) do(req *http.Request, prefix bool) (Response, error) {
-	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil && !(c.config.HTTPProbe && req.Method == "GET" && req.URL.Scheme == "http" && req.URL.Hostname() != "") {
-		return Response{}, fmt.Errorf("the URL %w", err)
-	}
-	if req.URL.Fragment != "" {
-		return Response{}, errors.New("the URL must not have a fragment")
+	if err := c.check(req); err != nil {
+		return Response{}, err
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), c.config.Timeout)
 	defer cancel()
@@ -129,6 +128,59 @@ func (c *Client) do(req *http.Request, prefix bool) (Response, error) {
 		return Response{}, Deadline(c.config.Timeout)
 	}
 	return r, err
+}
+
+func (c *Client) check(req *http.Request) error {
+	if err := CheckScheme(req.URL, c.config.LoopbackHTTP); err != nil && !(c.config.HTTPProbe && req.Method == "GET" && req.URL.Scheme == "http" && req.URL.Hostname() != "") {
+		return fmt.Errorf("the URL %w", err)
+	}
+	if req.URL.Fragment != "" {
+		return errors.New("the URL must not have a fragment")
+	}
+	return nil
+}
+
+// Save writes the body of a 200 answer to w as it arrives, and gives the status. It follows
+// redirects, each under the same rules as the first URL.
+func (c *Client) Save(req *http.Request, w io.Writer) (int, error) {
+	ctx, cancel := context.WithTimeout(req.Context(), c.config.Timeout)
+	defer cancel()
+	status, err := c.save(req.WithContext(ctx), w)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return 0, Deadline(c.config.Timeout)
+	}
+	return status, err
+}
+
+func (c *Client) save(req *http.Request, w io.Writer) (int, error) {
+	for range maxRedirects + 1 {
+		if err := c.check(req); err != nil {
+			return 0, err
+		}
+		resp, err := c.transport.RoundTrip(req)
+		if err != nil {
+			return 0, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			n, err := io.Copy(w, io.LimitReader(resp.Body, c.config.MaxBytes+1))
+			if n > c.config.MaxBytes {
+				return 0, TooLarge(c.config.MaxBytes)
+			}
+			return resp.StatusCode, err
+		}
+		if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+			return resp.StatusCode, nil
+		}
+		next, err := resp.Location()
+		if err != nil {
+			return 0, err
+		}
+		next.Fragment = ""
+		req = req.Clone(req.Context())
+		req.URL, req.Host = next, ""
+	}
+	return 0, errors.New("too many redirects")
 }
 
 func (c *Client) exchange(req *http.Request, prefix bool) (Response, error) {
