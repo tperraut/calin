@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Show, useContext } from "solid-js";
-import { UpdateButton } from "../features/update";
+import { UpdateIcon } from "../features/update";
 import { Icon } from "../ui/Icon";
 import { BottomBar } from "./BottomBar";
 import { AppDataContext } from "./data";
@@ -30,7 +30,7 @@ export function PhoneLayout(props: { children: JSX.Element }) {
           {heading().title}
         </h1>
         <Show when={heading().back === undefined}>
-          <UpdateButton />
+          <UpdateIcon placement="below" />
         </Show>
       </header>
       <main class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">{props.children}</main>

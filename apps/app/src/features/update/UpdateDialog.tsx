@@ -8,7 +8,8 @@ import { AppDataContext } from "../../app/data";
 import { failureTitle } from "../../app/updates";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
-import { CodeBlock, Markdown } from "../flow/Markdown";
+import { CodeBlock } from "../flow/Markdown";
+import { PullMarkdown } from "../github/PullMarkdown";
 import { Problem } from "./Problem";
 
 const NOTICE = "m-0 rounded-box border px-3 py-2";
@@ -78,13 +79,13 @@ function Offer(props: { status: UpdateStatus; available: AvailableUpdate }) {
       <section
         aria-label="Release notes"
         tabindex={0}
-        class="max-h-80 min-h-24 overflow-y-auto rounded-box border border-line bg-panel px-4 py-3"
+        class="min-h-24 overflow-x-hidden overflow-y-auto rounded-box border border-line bg-panel px-4 py-3"
       >
         <Show
           when={props.available.notes.trim()}
           fallback={<p class="m-0 text-muted">This release has no notes.</p>}
         >
-          {(notes) => <Markdown text={notes()} look="document" />}
+          {(notes) => <PullMarkdown text={notes()} />}
         </Show>
       </section>
       <Show when={props.available.manual === null}>

@@ -103,8 +103,8 @@ and never updates. Nor does a dry run.
 
 The same page says when the last check ran and why it failed, and **Check now** looks at once.
 
-When there is a new version, an **Update** button shows by Calin's version at the top of the left
-panel; on a phone it is in the top bar of the main pages. It opens a dialog with the release notes.
+When there is a new version, a filled icon shows in the status bar, after **Google Cloud**; on a
+phone it is in the top bar of the main pages. It opens a dialog with the release notes.
 Nothing installs by itself: you press **Update** there to confirm. Calin then
 
 1. downloads the new binary beside the one that runs, compares its size and SHA-256 with the
@@ -2145,4 +2145,4 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | Jump to new, mark above | `arrow_upward` | Jump to new, mark below | `arrow_downward` |
 | Open in the GitHub page | `arrow_outward` | Open on GitHub | the GitHub mark (simple-icons, CC0), in the text colour |
 | Edit a queued message | `edit` | Preview Markdown | `visibility` |
-| Processor | `memory` | | |
+| Processor | `memory` | Update Calin | `system_update_alt` |
