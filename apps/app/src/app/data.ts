@@ -11,6 +11,7 @@ import { createMemory, type MemoryStore } from "./memory";
 import { createSessions, type SessionsStore } from "./sessions";
 import { createToasts, type ToastsStore } from "./toasts";
 import { createUiStore, type UiStore } from "./ui";
+import { createUpdates, type UpdatesStore } from "./updates";
 import { createUsage, type UsageStore } from "./usage";
 
 /** What every screen reads: the server's data and this browser's screen state. */
@@ -22,6 +23,8 @@ export type AppData = {
   usage: UsageStore;
   /** The memory Calin uses and the use of its machine. */
   memory: MemoryStore;
+  /** New versions of Calin, and the update being applied. */
+  updates: UpdatesStore;
   ui: UiStore;
   /** The files of the task being written: an upload goes on while the user is on another screen. */
   newTaskFiles: Staging;
@@ -47,6 +50,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
   const usage = createUsage(api);
   const memoryStore = createMemory(api);
   const toasts = createToasts();
+  const updates = createUpdates(api, socket, toasts);
   const ui = createUiStore();
   // Doctor shows the account at once, not at its next check.
   const gcloud = createGcloud(api, toasts, { onSignedIn: () => void doctorOf(api).run() });
@@ -58,6 +62,7 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
     sessions,
     usage,
     memory: memoryStore,
+    updates,
     ui,
     newTaskFiles: createStaging(api, {
       files: untrack(() => ui.newTask().files),
@@ -83,11 +88,13 @@ export function createAppData(api: Api, socket: SocketClient): AppData {
       const stopUsage = usage.start();
       const stopMemory = memoryStore.start();
       const stopGcloud = gcloud.start();
+      const stopUpdates = updates.start();
       return () => {
         stopSessions();
         stopUsage();
         stopMemory();
         stopGcloud();
+        stopUpdates();
         socket.close();
       };
     },

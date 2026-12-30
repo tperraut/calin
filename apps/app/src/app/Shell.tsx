@@ -4,6 +4,7 @@ import { createEffect, Loading, Match, onSettled, Show, Switch } from "solid-js"
 import favicon from "../../public/favicon.svg?raw";
 import { PairScreen } from "../features/pairing";
 import { createTaskChanges, TaskChangesContext } from "../features/changes/useTaskChanges";
+import { UpdateLock } from "../features/update";
 import { countTasks } from "../model/task";
 import { Toasts } from "../ui/Toasts";
 import { AppDataContext, type AppData } from "./data";
@@ -35,6 +36,12 @@ function Keys(props: { data: AppData }) {
     return () => document.removeEventListener("keydown", onKey);
   });
   return null;
+}
+
+/** An artifact's own page: of the server's news, it follows only an update of Calin. */
+function ArtifactFrame(props: { data: AppData; children: JSX.Element }) {
+  onSettled(() => props.data.updates.start());
+  return <>{props.children}</>;
 }
 
 /** The layout of this form factor, reading the server while it is on screen. */
@@ -110,8 +117,11 @@ export function Shell(props: { data: AppData; children: JSX.Element }) {
           {/* Not the frame before the server said who this is: started for nothing, its event
               socket would be closed for good when the pairing screen replaced it. */}
           <Match when={props.data.auth.state().status === "checking"}>{null}</Match>
-          <Match when={address().view === "artifact"}>{props.children}</Match>
+          <Match when={address().view === "artifact"}>
+            <ArtifactFrame data={props.data}>{props.children}</ArtifactFrame>
+          </Match>
         </Switch>
+        <UpdateLock />
       </FormFactorContext>
     </AppDataContext>
   );
