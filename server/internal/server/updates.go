@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"calin/internal/proto"
@@ -9,7 +10,11 @@ import (
 
 func (a *App) updateStatus() proto.UpdateStatus {
 	status := a.updates.Status()
-	status.RunningTasks = uint32(a.manager.RunningTasks())
+	running, err := a.manager.TasksARestartStops(context.Background())
+	if err != nil {
+		slog.Error("cannot count the tasks a restart stops", "error", err)
+	}
+	status.RunningTasks = uint32(running)
 	return status
 }
 

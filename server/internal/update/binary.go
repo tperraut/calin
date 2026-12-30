@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -52,8 +53,18 @@ func BinaryAt(path string) Binary {
 	return Binary{real, was, err}
 }
 
-func (b Binary) previous() string  { return b.path + ".previous" }
-func (b Binary) temporary() string { return filepath.Base(b.path) + ".new-" }
+func (b Binary) previous() string { return b.path + ".previous" }
+
+// temporary is the pattern os.CreateTemp names a download by.
+func (b Binary) temporary() string { return filepath.Base(b.path) + ".update-*.tmp" }
+
+func (b Binary) isTemporary(name string) bool {
+	prefix, suffix, _ := strings.Cut(b.temporary(), "*")
+	middle, starts := strings.CutPrefix(name, prefix)
+	middle, ends := strings.CutSuffix(middle, suffix)
+	_, err := strconv.ParseUint(middle, 10, 64)
+	return starts && ends && err == nil
+}
 
 // obstacle says why this process cannot replace its binary; empty when it can.
 func (b Binary) obstacle() string {
@@ -76,7 +87,7 @@ func (b Binary) sweep() {
 	}
 	for _, entry := range entries {
 		info, err := entry.Info()
-		if err == nil && info.Mode().IsRegular() && strings.HasPrefix(entry.Name(), b.temporary()) && time.Since(info.ModTime()) > staleAfter {
+		if err == nil && info.Mode().IsRegular() && b.isTemporary(entry.Name()) && time.Since(info.ModTime()) > staleAfter {
 			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
 				slog.Warn("cannot remove what an earlier update left", "file", entry.Name(), "error", err)
 			}
@@ -86,7 +97,7 @@ func (b Binary) sweep() {
 
 // write makes a whole file beside the binary, with its permissions. The caller renames or removes it.
 func (b Binary) write(fill func(*os.File) error) (path string, err error) {
-	file, err := os.CreateTemp(filepath.Dir(b.path), b.temporary()+"*")
+	file, err := os.CreateTemp(filepath.Dir(b.path), b.temporary())
 	if err != nil {
 		return "", notWritten(err)
 	}

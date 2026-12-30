@@ -221,8 +221,30 @@ func (m *Manager) WorkflowRun(ctx context.Context, sessionID string) (*proto.Wor
 	return run, err
 }
 
-// RunningTasks counts the root sessions that are preparing or running.
-func (m *Manager) RunningTasks() int { return m.queue.running() }
+// TasksARestartStops counts the root sessions that are queued, at work or waiting for the user, or
+// that have a child session or background work that is.
+func (m *Manager) TasksARestartStops(ctx context.Context) (int, error) {
+	sessions, err := m.store.Sessions(ctx)
+	if err != nil {
+		return 0, err
+	}
+	stopped := map[string]bool{}
+	for _, session := range sessions {
+		if m.refuseImported(session.ID) != nil || !lostByRestart(&session) && !leavesBackgroundWork(&session) {
+			continue
+		}
+		root := &session
+		for root.ParentSessionID != nil {
+			parent := sessionByID(sessions, *root.ParentSessionID)
+			if parent == nil {
+				break
+			}
+			root = parent
+		}
+		stopped[root.ID] = true
+	}
+	return len(stopped), nil
+}
 
 // List gives every session, newest first.
 func (m *Manager) List(ctx context.Context) ([]proto.Session, error) { return m.store.Sessions(ctx) }

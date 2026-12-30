@@ -318,7 +318,7 @@ func TestAnUpdateReplacesTheBinary(t *testing.T) {
 	f.config.Arrival.binary = BinaryAt(link)
 	must(t, os.Chmod(f.path, 0o711))
 	f.config.Arrival.binary = BinaryAt(link)
-	old, young := filepath.Join(f.dir, "calin.new-1"), filepath.Join(f.dir, "calin.new-2")
+	old, young := filepath.Join(f.dir, "calin.update-1.tmp"), filepath.Join(f.dir, "calin.update-2.tmp")
 	for _, leftover := range []string{old, young} {
 		must(t, os.WriteFile(leftover, nil, 0o600))
 	}
@@ -338,7 +338,7 @@ func TestAnUpdateReplacesTheBinary(t *testing.T) {
 	}
 	f.holds("calin", "1.1.0")
 	f.holds("calin.previous", "1.0.0")
-	if names := f.files(); !slices.Equal(names, []string{"calin", "calin.new-2", "calin.previous"}) {
+	if names := f.files(); !slices.Equal(names, []string{"calin", "calin.previous", "calin.update-2.tmp"}) {
 		t.Errorf("the folder holds %q", names)
 	}
 	for _, name := range []string{"calin", "calin.previous"} {
@@ -412,13 +412,18 @@ func TestAFileStillOpenElsewhereIsTriedAgain(t *testing.T) {
 
 func TestAStartRemovesWhatAKilledUpdateLeft(t *testing.T) {
 	f := installed(t, next())
-	left := filepath.Join(f.dir, "calin.new-1")
-	must(t, os.WriteFile(left, nil, 0o600))
-	must(t, os.Chtimes(left, time.Time{}, time.Now().Add(-2*staleAfter)))
+	kept := []string{"calin", "calin.update-.tmp", "calin.update-1", "calin.update-notes.tmp"}
+	for _, name := range append([]string{"calin.update-1.tmp"}, kept[1:]...) {
+		file := filepath.Join(f.dir, name)
+		must(t, os.WriteFile(file, nil, 0o600))
+		must(t, os.Chtimes(file, time.Time{}, time.Now().Add(-2*staleAfter)))
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 	f.Run(ctx, func() time.Duration { return 0 })
-	f.untouched()
+	if names := f.files(); !slices.Equal(names, kept) {
+		t.Errorf("the folder holds %q, want %q", names, kept)
+	}
 }
 
 func TestADiskThatIsFull(t *testing.T) {

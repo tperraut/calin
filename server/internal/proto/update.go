@@ -20,7 +20,8 @@ type UpdateStatus struct {
 
 	Available *AvailableUpdate `json:"available"`
 
-	// Root sessions preparing or running: a restart stops their agents.
+	// Root sessions a restart stops: queued, at work or waiting for the user, themselves or through
+	// a child session or background work.
 	RunningTasks uint32 `json:"running_tasks"`
 
 	// Where the update being applied stands; absent when none is.

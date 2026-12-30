@@ -183,6 +183,7 @@ func TestAVersionThatDoesNotStartGivesWayToThePreviousOne(t *testing.T) {
 	for name, c := range map[string]struct{ broken, says string }{
 		"error": {"return errBroken", "broken on purpose"},
 		"panic": {"panic(errBroken)", "panic: broken on purpose"},
+		"end":   {"return nil", "it ended before it listened"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

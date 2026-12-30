@@ -147,6 +147,24 @@ func TestParallelLimit(t *testing.T) {
 	equal(t, *m.configure(`{"max_parallel":1}`).MaxParallel, 1)
 }
 
+func TestCountOfTheTasksARestartStops(t *testing.T) {
+	m := manage(t, managedOptions{})
+	m.configure(`{"max_parallel":1}`)
+	m.review(m.start("done already"))
+	for _, one := range []struct {
+		prompt string
+		mode   proto.PermissionMode
+		status proto.SessionStatus
+	}{
+		{"ask me", proto.PermissionModeAsk, proto.SessionStatusWaiting},
+		{"demo: ponder", proto.PermissionModeAutonomous, proto.SessionStatusRunning},
+		{"next", proto.PermissionModeAutonomous, proto.SessionStatusQueued},
+	} {
+		m.reaches(m.startAs(one.prompt, one.mode), one.status)
+	}
+	equal(t, getOne[proto.UpdateStatus](m, "/update").RunningTasks, 3)
+}
+
 func TestQueueBehindWorkflow(t *testing.T) {
 	m := manage(t, managedOptions{})
 	home := m.clone(t.TempDir(), "home")
