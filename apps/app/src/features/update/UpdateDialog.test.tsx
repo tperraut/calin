@@ -48,6 +48,7 @@ describe("the Update button", () => {
       installed ? ["Sign in to Google Cloud", last] : [last],
     );
     expect(names.includes("Sign in to Google Cloud")).toBe(installed);
+    expect(find(host, `footer ${opener} [data-part="update-badge"]`)).not.toBeNull();
   });
 
   it("is not there without one, and a build that is no release says dev", async () => {

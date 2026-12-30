@@ -1,6 +1,7 @@
 import { Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { Button } from "../../ui/Button";
+import { IconBadge } from "../../ui/IconBadge";
 import { IconButton } from "../../ui/IconButton";
 import type { Placement } from "../../ui/place";
 
@@ -24,21 +25,23 @@ export function UpdateButton() {
   );
 }
 
-/** The same as an icon, filled so that it stands out among the plain ones of a bar. */
-export function UpdateIcon(props: { placement: Placement }) {
+/** The same as an icon: plain with a badge among the icons of the status bar, else filled. */
+export function UpdateIcon(props: { placement: Placement; plain?: boolean }) {
   const { updates } = useContext(AppDataContext);
   return (
     <Show when={updates.status()?.available}>
       {(available) => (
         <IconButton
           icon="updateCalin"
-          variant="primary"
-          size={18}
+          variant={props.plain === true ? "plain" : "primary"}
           label={`New calin version ${available().version} available !`}
           tooltipPlacement={props.placement === "above" ? "above" : "below"}
-          class="desk:px-2! desk:py-1!"
           onClick={() => updates.openDialog()}
-        />
+        >
+          <Show when={props.plain}>
+            <IconBadge tone="error" part="update-badge" />
+          </Show>
+        </IconButton>
       )}
     </Show>
   );

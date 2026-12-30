@@ -43,7 +43,7 @@ export function StatusBar() {
         />
         <TaskCounts />
         <GcloudButton placement="above" />
-        <UpdateIcon placement="above" />
+        <UpdateIcon placement="above" plain />
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />
