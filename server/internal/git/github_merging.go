@@ -28,8 +28,7 @@ func ghMerges(args []string) bool {
 		if call.endpoint == "graphql" {
 			return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(word, "mergePullRequest") })
 		}
-		parts := strings.Split(strings.TrimLeft(call.endpoint, "/"), "/")
-		return call.method == "PUT" && len(parts) == 6 && parts[0] == "repos" && parts[3] == "pulls" && parts[5] == "merge"
+		return call.method == "PUT" && strings.Contains(call.endpoint, "/pulls/") && strings.HasSuffix(call.endpoint, "/merge")
 	}
 	return false
 }

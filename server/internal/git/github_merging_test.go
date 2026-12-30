@@ -15,6 +15,9 @@ func TestCommandThatMergesAPullRequest(t *testing.T) {
 		"gh api --method=PUT /repos/acme/api/pulls/5/merge",
 		"gh api --hostname github.com -X PUT repos/acme/api/pulls/5/merge",
 		"gh api -XPUT repos/acme/api/pulls/5/merge",
+		"gh api -X=PUT repos/acme/api/pulls/5/merge",
+		"repo=acme/api; gh api -X PUT repos/$repo/pulls/5/merge",
+		"gh api -X PUT \"repos/{owner}/{repo}/pulls/$n/merge\"",
 		"gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
 	} {
 		isTrue(t, MergesPullRequest(command), command)
@@ -26,6 +29,7 @@ func TestCommandThatMergesAPullRequest(t *testing.T) {
 		"gh pr",
 		"gh",
 		"gh api repos/acme/api/pulls/5",
+		"gh api -X PUT repos/acme/api/pulls/5/update-branch",
 		"gh api repos/acme/api/pulls/5/merge",
 		"gh api -X GET repos/acme/api/pulls/5/merge",
 		"gh api repos/acme/api/merges -f base=main -f head=x",
