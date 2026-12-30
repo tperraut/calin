@@ -260,7 +260,7 @@ the page shows what the click did.
   refuses one the repo does not allow, and the dialog shows its answer. Dry run allows all three.
 - **Send failing CI.** The newest failed run of the pull request's branch: its failed jobs'
   names and the end of their log (`gh run view --log-failed`, the last 80 lines, at most 12 KB)
-  go as a message to the session named, else to the newest linked session that is not `done`,
+  go as a message to the session named, else to the newest linked session that is not archived,
   else to a new session started with the `fix` preset. 409 when no run of it failed.
 - **Start a session from a pull request.** The session attaches the pull request's repo as a
   `write` worktree on the pull request's own head branch (fetched from `origin` when the clone

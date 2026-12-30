@@ -507,7 +507,8 @@ server (the message stays and says the file was deleted).
 
 When a session is over (in review, done, failed or cancelled), **Archive** in its header
 takes it out of the session list. Its transcript, worktrees, branches and links stay, and its
-address and every link to it still open it. In the background, archiving frees the disk the task's
+address and every link to it still open it. Its state becomes **Done**; unarchiving returns it to
+review. In the background, archiving frees the disk the task's
 worktrees use for build outputs and installed dependencies (`target/`, `node_modules/`, `.venv/`
 and the like, only when git ignores them; never a file, nor a session with a terminal open), and
 the transcript says what was freed. A repo with a **Clean** command gets it run first in each
@@ -526,6 +527,18 @@ the unarchive is refused, nothing is sent and the draft stays. The session list 
 **Sessions**, and **Archived** with the number of archived sessions. Each archived row has its own
 **Unarchive** button. The tab you chose is remembered in this browser, and **Order** applies to
 both.
+
+### When a task is done
+
+A task in review moves to **Done** by itself once its work is merged: at least one of its linked pull
+requests (or of the tasks it started) is merged, none is still open, every step is done and every
+to-do is checked, and none of its agents works or waits for you. A pull request closed without a
+merge does not hold it back. Calin sees a merge when it reads GitHub, or at once when you merge from
+Calin. It sends no notification for it.
+
+A done task still takes messages: its agent starts again where it left off. The task then stays in
+review until it merges another pull request, or until you archive it. **Stop** is not offered on a
+done task, as nothing of it runs.
 
 ### Renaming a session
 
@@ -1245,8 +1258,8 @@ Each automation has a prompt template (`{{date}}`; for issues and pull requests 
 `{{number}}`, `{{title}}`, `{{body}}`, `{{url}}`, `{{author}}`), a workflow, repos and a
 permission mode, which must be Accept edits or Autonomous since nobody is there to answer. At
 most one session of an automation is active at a time; a fire that finds one is skipped. After
-three failed runs in a row an automation switches itself off and says why. **Run now** starts one
-at once.
+three failed runs in a row an automation switches itself off and says why; archiving a failed run
+does not reset that count. **Run now** starts one at once.
 
 On the **Scheduled tasks** page (Settings) each row has a switch, a play button (run now), an edit
 button and a delete button. The form, for a new or an edited task, chooses the schedule from
@@ -1831,7 +1844,7 @@ reason it waits, and its team (a root session covers its whole team).
 | `working`, for a session in review whose agent left a subagent or a background command running | Working | In progress |
 | `done`, `stopped` | Done | Done |
 | pinned (`Session.pinned`, any state) | its state | Pinned, first |
-| archived (any state) | its state | Archived |
+| archived (always `done`) | Done | Archived |
 
 Pinning is `POST /sessions/{id}/pin` and `/unpin` (any signed-in browser); archiving needs the
 paired browser, and its refusal is shown under the list.

@@ -494,8 +494,9 @@ by its address and from every link to it, and can be unarchived at any time.
   paired-browser routes (GitHub work spec, section 7.1): archiving hides an agent's work from the
   user, so a local process must not do it. Archiving a session whose agent may still act
   (`queued`, `preparing`, `running` or `waiting`) is a 409; archiving an archived session, or
-  unarchiving one that is not, changes nothing and answers 204. Unarchiving a `done` session
-  returns it to `review` so it can take a follow-up. Unarchiving alone starts no turn.
+  unarchiving one that is not, changes nothing and answers 204. Archiving makes the session
+  `done`, and unarchiving always returns it to `review` (section 10). Unarchiving alone starts no
+  turn.
 - Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
   index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
   schema 11). Worktrees, branches and links stay; only build folders are freed (below). The web
@@ -974,3 +975,37 @@ can identify the worktree. Changes has no recipient picker. It ignores saved
 recipients and keeps the original attribution on sent comments. If the planner
 is missing or cannot take a message, Changes disables sending, explains why and
 keeps the drafts.
+
+## 10. When a task is done (2026-12-30)
+
+`done` says that nothing is left to do: the user archived the session, or a task's work was
+merged. Calin never merges or closes anything to get there.
+
+- **Archiving.** Archiving a session, from `review`, `failed` or `cancelled`, makes it `done`.
+  Unarchiving always returns it to `review`. A session archived before this rule gets its `done`
+  when the server starts: one event, dated as the session's last one, so that no list changes its
+  order. Imported sessions are left as they are.
+- **By itself.** A task (a root session, neither archived nor imported) in `review` becomes `done`
+  when all of these hold:
+  1. The task and the sessions below it have at least one linked pull request that is merged, and
+     none that is open. A link counts whatever made it, except an impact report's. One closed
+     without a merge holds nothing back; one GitHub was not asked about yet counts as open.
+  2. One of those merged pull requests was not merged yet when the task was last `done`. So a
+     follow-up on a done task ends in `review` and stays there unless it merges a new one, and an
+     unarchived task is not `done` again at the next read of GitHub.
+  3. Every step is `done` and every to-do in the steps is checked. A task without steps passes.
+  4. Nobody works or waits: the attention of the task's team is `review`, its lead has no turn,
+     input or question pending, and no report is on its way up the team.
+- **What is on record.** GitHub's state is only in memory, so each move to or from `done` carries
+  `merged`: the linked pull requests that count as merged from then on. When archiving, one whose
+  state is not known counts. A merged pull request that GitHub last changed before the last such
+  move counts too, on record or not: it was merged before then.
+- **When it is decided.** The session's driver decides. It is asked each time the task or a session
+  below it changes (a turn, a step, a to-do, a link, background work), each time the pull requests
+  of a repo change (a read of GitHub, a merge from Calin's dialog), and when the server starts.
+- **Afterwards.** The idle agent's process ends; background work of a session that is archived goes
+  on. A done task that is not archived takes a message, a repo and a tick as one in `review` does:
+  the message starts its agent again on its conversation. It cannot be stopped, since nothing of it
+  runs. No notification is sent for `done` or for unarchiving.
+- **How the work ended is kept.** An archived run that failed still counts among an automation's
+  failures in a row, and a task's duration in Usage ends with its work, not when it became `done`.
