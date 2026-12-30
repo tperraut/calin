@@ -71,7 +71,7 @@ func (r *lineReader) next() (line []byte, whole bool, err error) {
 
 // parseLine checks that a line, without its newline, is the event expected at this point.
 func (ids RepoIDs) parseLine(line []byte, sessionID string, expectedSeq uint64) (*proto.Event, error) {
-	event, err := proto.Unmarshal[proto.Event](line)
+	event, err := proto.UnmarshalStored(line)
 	switch {
 	case err != nil:
 		return nil, core.CorruptLog(sessionID, fmt.Sprintf("line %d does not parse: %v", expectedSeq, err))

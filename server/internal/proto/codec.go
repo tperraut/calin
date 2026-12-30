@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -53,6 +54,26 @@ func Unmarshal[T any](data []byte) (T, error) {
 		return zero, d.err
 	}
 	return v, nil
+}
+
+// UnmarshalStored reads an event of a stored log. A log is never rewritten, so an event with a value
+// this build no longer knows reads as [EventIgnored], as one of an unknown type does.
+func UnmarshalStored(line []byte) (Event, error) {
+	event, err := Unmarshal[Event](line)
+	refused, ok := errors.AsType[*DecodeError](err)
+	if !ok || !refused.unknownValue {
+		return event, err
+	}
+	var members map[string]jsontext.Value
+	if json.Unmarshal(line, &members) != nil {
+		return event, err
+	}
+	members["body"] = jsontext.Value(`{"type":"ignored"}`)
+	ignored, failure := json.Marshal(members)
+	if failure != nil {
+		return event, err
+	}
+	return Unmarshal[Event](ignored)
 }
 
 // MarshalList returns the JSON array of items.

@@ -219,7 +219,7 @@ func readLogStart(lines *lineReader) (*logStart, error) {
 			}
 			return start, nil
 		}
-		event, err := proto.Unmarshal[proto.Event](line)
+		event, err := proto.UnmarshalStored(line)
 		if err != nil {
 			return start, nil
 		}
