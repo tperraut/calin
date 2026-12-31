@@ -1007,8 +1007,11 @@ merged. Calin never merges or closes anything to get there.
   between has it decide again. It is asked each time the task or a session
   below it changes (a turn, a step, a to-do, a link, background work), each time the pull requests
   of a repo change (a read of GitHub, a merge from Calin's dialog), and when the server starts.
-- **Afterwards.** The idle agent's process ends. Background work of a session that is archived goes
-  on: the session's attention is `working` until it ends, and the process ends then. A done task that is not archived takes a message, a repo and a tick as one in `review` does:
+- **Afterwards.** The idle agent's process ends. Archiving also ends those of every session below
+  it, at any depth, in the background: they keep their status, and a stop that fails is logged and
+  does not fail the archive (2026-12-31). Background work of a session that is archived goes
+  on: the session's attention is `working` until it ends, and the process ends then, unless the task
+  was unarchived meanwhile. A done task that is not archived takes a message, a repo and a tick as one in `review` does:
   the message starts its agent again on its conversation. It cannot be stopped, since nothing of it
   runs. No notification is sent for `done` or for unarchiving.
 - **How the work ended is kept.** An archived run that failed still counts among an automation's
