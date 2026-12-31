@@ -14,6 +14,7 @@ describe("http api: system", () => {
       cpu_percent: 23,
       disk_free_bytes: 5000,
       disk_total_bytes: 8000,
+      calin_disk: { worktrees_bytes: 300, tasks_bytes: 200, database_bytes: 100 },
     };
     const fetchFn = vi.fn<FetchLike>(() =>
       Promise.resolve(

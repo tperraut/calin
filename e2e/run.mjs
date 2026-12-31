@@ -373,6 +373,7 @@ try {
       return left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight && element.scrollWidth <= element.clientWidth;
     });
     check(`at ${width} px the machine's tooltip has a block for the processor, the memory and the disk, inside the window`, tip && (await blocks.evaluateAll((all) => all.map((one) => one.dataset.reading).join())) === "cpu,memory,disk");
+    await wide.page.locator("[role=tooltip] [data-reading=disk]", { hasText: "Used by Calin (estimate)" }).waitFor({ timeout: 15000 });
     await wide.shot("machine-tooltip");
   }
   // Two real providers cannot run in dry run: the browser is given a made-up limits answer instead.
