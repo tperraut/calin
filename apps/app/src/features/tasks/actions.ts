@@ -1,15 +1,21 @@
 // Archive, unarchive and pin, with the line that says why one failed. The left panel, the archived
 // page share it. Archiving needs the paired browser (the server's guard says so
 // in its answer, which the line quotes); pinning does not. Archiving a task whose work is all
-// merged first offers to clean it up (workspace spec, section 2, "Cleaning up merged work").
-import type { CleanupItem } from "@calin/client/gen/CleanupItem";
+// merged, or that has containers, first offers to clean it up (workspace spec, section 2, "Cleaning
+// up merged work").
 import type { CleanupPlan } from "@calin/client/gen/CleanupPlan";
 import type { CleanupResult } from "@calin/client/gen/CleanupResult";
 import type { Session } from "@calin/client/gen/Session";
 import { createSignal, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
-import { archiveNotice, offersCleanup, requestFor } from "../cleanup/model";
+import {
+  archiveNotice,
+  archiveOffer,
+  type CleanupChoice,
+  isEmpty,
+  requestFor,
+} from "../cleanup/model";
 
 /** A task being archived whose clean-up the dialog offers. */
 export type PendingArchive = { session: Session; plan: CleanupPlan };
@@ -33,12 +39,16 @@ export function useTaskActions() {
     pending,
     /**
      * Archives the task, or first offers to clean it up when every repo of its tree is merged or
-     * empty. A plan that cannot be read never holds the archive up: it archives as before.
+     * empty, or when it has containers. A plan that cannot be read never holds the archive up: it archives as before.
      */
     archive: (session: Session) => {
       setProblem(undefined);
       api.cleanupPlan(session.id).then(
-        (plan) => (offersCleanup(plan) ? setPending({ session, plan }) : archiveNow(session)),
+        (read) => {
+          const plan = archiveOffer(read);
+          if (plan) setPending({ session, plan });
+          else archiveNow(session);
+        },
         () => archiveNow(session),
       );
     },
@@ -46,15 +56,15 @@ export function useTaskActions() {
      * The dialog's "Archive and clean up": archived first, as the server requires. The work goes
      * on after the dialog closed, and a notice says what it came to.
      */
-    archiveAndClean: (session: Session, items: readonly CleanupItem[]): void => {
+    archiveAndClean: (session: Session, choice: CleanupChoice): void => {
       const work = async (): Promise<CleanupResult> => {
         await sessions.setArchived(session.id, true);
-        if (items.length === 0) return { items: [] };
+        if (isEmpty(choice)) return { items: [] };
         const scope = { scope: "task" as const, session_id: session.id };
-        return api.cleanUp(requestFor(scope, items));
+        return api.cleanUp(requestFor(scope, choice));
       };
       work().then(
-        (result) => toasts.show(archiveNotice(session.title, items, result)),
+        (result) => toasts.show(archiveNotice(session.title, choice, result)),
         (error: unknown) =>
           toasts.show({
             tone: "error",

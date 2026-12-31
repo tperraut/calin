@@ -1,7 +1,7 @@
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
-import { makeCleanupItem, makeSession } from "@calin/client/testing/fixtures";
+import { makeCleanupContainer, makeCleanupItem, makeSession } from "@calin/client/testing/fixtures";
 import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, PHONE, until } from "../../test/app";
@@ -227,6 +227,7 @@ describe("Current tasks", () => {
             unsaved_commits: 0,
           },
         ],
+        containers: [],
       });
       const notice = find(document.body, '[data-part="toasts"] [role="status"]');
       expect(notice.textContent).toContain(
@@ -278,6 +279,81 @@ describe("Current tasks", () => {
       expect(alerts()[1]?.textContent).toContain(
         "calin/fix-abc123: worktree deleted. Refused: the branch moved",
       );
+    });
+
+    const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+
+    it("offers the containers of a merged task, none of them ticked", async () => {
+      const cleanUp = vi.fn((_body: CleanupRequest) => Promise.resolve({ items: [] }));
+      const containers = [
+        makeCleanupContainer({ session_id: "ask" }),
+        makeCleanupContainer({ id: "d".repeat(64), name: "cache", auto_remove: true }),
+      ];
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: {
+          cleanupPlan: () => Promise.resolve({ ...merged(), containers }),
+          setArchived: () => Promise.resolve(),
+          cleanUp,
+        },
+      });
+      await archiveAsk(host);
+      expect(boxes().map((box) => [box.getAttribute("aria-label"), box.checked])).toEqual([
+        ["Remove the container shop-db-1", false],
+        ["Remove the container cache", false],
+      ]);
+      expect(dialog().textContent).toContain("The data inside a removed container is lost.");
+      expect(dialog().textContent).toContain("Its volumes are kept");
+      expect(dialog().textContent).toContain("its anonymous volumes are deleted with it");
+      expect(dialog().getAttribute("aria-label")).toBe(
+        "Archive, and clean up 1 worktree and 1 branch?",
+      );
+      boxes()[0]?.click();
+      await settle();
+      expect(dialog().getAttribute("aria-label")).toBe(
+        "Archive, and clean up 1 worktree, 1 branch and 1 container?",
+      );
+      button(dialog(), "Archive and clean up")?.click();
+      await until(() => cleanUp.mock.calls.length === 1);
+      expect(cleanUp.mock.calls[0]?.[0].items).toHaveLength(1);
+      expect(cleanUp.mock.calls[0]?.[0].containers).toEqual([
+        { id: "c".repeat(64), engine: "podman", session_id: "ask" },
+      ]);
+    });
+
+    it("offers only the containers of a task that is not merged", async () => {
+      const cleanUp = vi.fn((_body: CleanupRequest) => Promise.resolve({ items: [] }));
+      const setArchived = vi.fn(() => Promise.resolve());
+      const unmerged = {
+        ...merged({ merged: undefined, branch_kept: "not merged" }),
+        all_merged: false,
+        containers: [makeCleanupContainer({ session_id: "ask" })],
+      };
+      const { host } = await mountApp("/", {
+        sessions: tasks(),
+        api: { cleanupPlan: () => Promise.resolve(unmerged), setArchived, cleanUp },
+      });
+      await archiveAsk(host);
+      expect(setArchived).not.toHaveBeenCalled();
+      expect(dialog().getAttribute("aria-label")).toBe("Archive and clean up?");
+      expect(dialog().textContent).not.toContain("worktree");
+      expect(dialog().textContent).not.toContain("calin/fix-abc123");
+      const confirm = () => button(dialog(), "Archive and clean up");
+      expect(confirm()?.disabled).toBe(true);
+      expect(button(dialog(), "Archive only")?.disabled).toBe(false);
+      boxes()[0]?.click();
+      await settle();
+      boxes()[0]?.click();
+      await settle();
+      expect(confirm()?.disabled).toBe(true);
+      boxes()[0]?.click();
+      await settle();
+      confirm()?.click();
+      await until(() => cleanUp.mock.calls.length === 1);
+      expect(cleanUp.mock.calls[0]?.[0]).toMatchObject({
+        items: [],
+        containers: [{ id: "c".repeat(64), engine: "podman", session_id: "ask" }],
+      });
     });
 
     it("archives only, or not at all, as chosen", async () => {

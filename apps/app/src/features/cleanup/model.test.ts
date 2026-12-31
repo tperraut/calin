@@ -1,10 +1,12 @@
-import { makeCleanupItem } from "@calin/client/testing/fixtures";
+import { makeCleanupContainer, makeCleanupItem } from "@calin/client/testing/fixtures";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  archiveNotice,
+  archiveOffer,
+  containerWords,
   countWords,
   deletesWords,
   isUnsaved,
-  offersCleanup,
   outcomeWords,
   requestFor,
   unsavedWords,
@@ -46,9 +48,16 @@ describe("a clean-up in words", () => {
       makeCleanupItem({ worktree: false }),
       makeCleanupItem({ merged: undefined }),
     ];
-    expect(countWords(items)).toBe("2 worktrees and 2 branches");
-    expect(countWords([makeCleanupItem({ merged: undefined })])).toBe("1 worktree");
-    expect(countWords([])).toBe("nothing");
+    expect(countWords({ items, containers: [] })).toBe("2 worktrees and 2 branches");
+    expect(countWords({ items: [makeCleanupItem({ merged: undefined })], containers: [] })).toBe(
+      "1 worktree",
+    );
+    expect(countWords({ items: [], containers: [] })).toBe("nothing");
+    const container = makeCleanupContainer();
+    expect(countWords({ items: [], containers: [container] })).toBe("1 container");
+    expect(countWords({ items: [makeCleanupItem()], containers: [container, container] })).toBe(
+      "1 worktree, 1 branch and 2 containers",
+    );
   });
 
   it("marks what would be lost", () => {
@@ -62,7 +71,10 @@ describe("a clean-up in words", () => {
   });
 
   it("asks for exactly the items shown, with their commits and the unsaved work shown", () => {
-    const request = requestFor({ scope: "unused" }, [makeCleanupItem({ uncommitted: 2 })]);
+    const request = requestFor(
+      { scope: "unused" },
+      { items: [makeCleanupItem({ uncommitted: 2 })], containers: [makeCleanupContainer()] },
+    );
     expect(request).toEqual({
       scope: { scope: "unused" },
       discard_unsaved: true,
@@ -77,14 +89,58 @@ describe("a clean-up in words", () => {
           unsaved_commits: 0,
         },
       ],
+      containers: [{ id: "c".repeat(64), engine: "podman", session_id: "s1" }],
     });
   });
 
-  it("offers the archive dialog only when everything is merged", () => {
+  it("offers a task's worktrees only when everything is merged, and its containers always", () => {
     const items = [makeCleanupItem()];
-    expect(offersCleanup({ items, skipped: [], all_merged: true })).toBe(true);
-    expect(offersCleanup({ items, skipped: [], all_merged: false })).toBe(false);
-    expect(offersCleanup({ items: [], skipped: [], all_merged: true })).toBe(false);
+    const skip = { ...makeCleanupItem(), reason: "git could not read it" };
+    const containers = [makeCleanupContainer()];
+    const merged = { items, skipped: [], all_merged: true };
+    const unmerged = { items, skipped: [skip], all_merged: false };
+    expect(archiveOffer(merged)).toEqual(merged);
+    expect(archiveOffer({ ...merged, containers })).toEqual({ ...merged, containers });
+    expect(archiveOffer(unmerged)).toBeUndefined();
+    expect(archiveOffer({ ...unmerged, containers: [] })).toBeUndefined();
+    expect(archiveOffer({ ...unmerged, containers })).toEqual({
+      items: [],
+      skipped: [],
+      all_merged: false,
+      containers,
+    });
+    expect(archiveOffer({ items: [], skipped: [], all_merged: true })).toBeUndefined();
+  });
+
+  it("says what a container is, and when its anonymous volumes go too", () => {
+    expect(containerWords(makeCleanupContainer())).toEqual([
+      "podman, running (stopped first), id cccccccccccc",
+    ]);
+    const passing = makeCleanupContainer({ running: false, auto_remove: true });
+    expect(containerWords(passing)).toEqual([
+      "podman, stopped, id cccccccccccc",
+      "Started with --rm: its anonymous volumes are deleted with it.",
+    ]);
+  });
+
+  it("says in the notice which containers went and why one stayed", () => {
+    const cache = makeCleanupContainer({ id: "d".repeat(64), name: "cache" });
+    const choice = { items: [], containers: [makeCleanupContainer(), cache] };
+    const result = { items: [], containers: [{ id: "c".repeat(64) }, { id: cache.id }] };
+    expect(archiveNotice("Shop", choice, result)).toEqual({
+      tone: "done",
+      text: "Archived “Shop”. Cleaned up 2 containers.",
+      lines: [],
+    });
+    const refusing = {
+      items: [],
+      containers: [{ id: "c".repeat(64) }, { id: cache.id, refused: "podman: busy" }],
+    };
+    expect(archiveNotice("Shop", choice, refusing)).toEqual({
+      tone: "error",
+      text: "Archived “Shop”. Cleaned up 1 container.",
+      lines: ["Container cache: not removed: podman: busy"],
+    });
   });
 
   it("tells each outcome in one line", () => {
