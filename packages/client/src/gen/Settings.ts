@@ -60,7 +60,7 @@ default_permission_mode?: PermissionMode,
 github_refresh_minutes?: number, 
 /**
  * How often the server looks for a new version of Calin, in minutes: 0 to
- * 1440, 0 is never. The server fills in its default (60) when this is absent.
+ * 1440, 0 is never. The server fills in its default (15) when this is absent.
  * Never in dry run.
  */
 update_check_minutes?: number, 

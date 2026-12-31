@@ -168,7 +168,13 @@ try {
   check("Check now finds a newer version", (await second.getByText("Last checked just now.").count()) === 1);
   await second.getByRole("alert").getByRole("button", { name: "Dismiss notification" }).click();
   await second.mouse.move(DESKTOP.width / 2, 0);
-  await second.getByRole("group", { name: "Look for a new version" }).scrollIntoViewIfNeeded();
+  const interval = second.getByRole("textbox", { name: "Minutes between looks for a new version" });
+  check("it looks every 15 minutes unless told otherwise", (await interval.inputValue()) === "15");
+  await interval.fill("30");
+  await second.getByRole("button", { name: "Save", exact: true }).click();
+  await second.getByText("Saved.", { exact: true }).waitFor({ timeout: 5000 });
+  check("the typed interval is saved", (await api("GET", "/settings")).body.update_check_minutes === 30);
+  await interval.scrollIntoViewIfNeeded();
   await second.screenshot({ path: join(shots, "desk-setting.png") });
   await page.getByRole("button", { name: "New calin version 1.2.0 available !" }).waitFor({ timeout: 10000 });
   await page.getByRole("button", { name: "Dismiss notification" }).click();
@@ -185,6 +191,19 @@ try {
   await second.waitForFunction(async () => (await navigator.serviceWorker.getRegistrations()).length === 0, undefined, { timeout: 10000 });
   check("no service worker stays, and the page came from the server", await second.evaluate(() => navigator.serviceWorker.controller === null && performance.getEntriesByType("navigation")[0].workerStart === 0));
   check("the previous version is kept beside the new one", existsSync(join(scratch, "calin.previous")));
+
+  // ---- The status bar's icon looks for an update when none is known.
+  const lookButton = page.locator("footer").getByRole("button", { name: "Look for a new version of Calin" });
+  await lookButton.click();
+  await page.getByText("Calin v1.2.0 is the latest version.").waitFor({ timeout: 10000 });
+  check("without an update the icon stays, and a click says that this version is the latest", (await lookButton.isVisible()) && (await updateDialog(page).count()) === 0);
+  await desk.shot("latest");
+  await publish("1.3.0", "new");
+  await lookButton.click();
+  await page.getByRole("dialog", { name: "Update Calin to 1.3.0" }).waitFor({ timeout: 10000 });
+  check("a click that finds an update opens its dialog", await updateButton(page.locator("footer")).isVisible());
+  await updateDialog(page).getByRole("button", { name: "Cancel" }).click();
+
   await page.locator('nav > header a[href="/search"]').click();
   await page.waitForURL(`${base}/search`);
   // What a page logs while its server is away.

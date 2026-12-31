@@ -30,7 +30,7 @@ export function PhoneLayout(props: { children: JSX.Element }) {
           {heading().title}
         </h1>
         <Show when={heading().back === undefined}>
-          <UpdateIcon placement="below" />
+          <UpdateIcon />
         </Show>
       </header>
       <main class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">{props.children}</main>

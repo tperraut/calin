@@ -268,3 +268,58 @@ it("stops with the page's frame", async () => {
   await pass(LOCK_LIMIT_MS);
   expect(getUpdate).toHaveBeenCalledTimes(before);
 });
+
+describe("a look whose answer arrives after newer news", () => {
+  const upToDate = makeUpdateStatus();
+  const looking = async (before: UpdateStatus, newer: UpdateStatus, late: UpdateStatus) => {
+    const check = deferred<UpdateStatus>();
+    const app = await setup({ checkForUpdate: () => check.promise });
+    app.frame(before);
+    const done = app.updates.checkAndShow();
+    app.answers(newer);
+    app.frame(newer);
+    check.resolve(late);
+    await done;
+    await app.pass(0);
+    return app;
+  };
+
+  it("opens the dialog of an update announced meanwhile", async () => {
+    const { updates, show } = await looking(upToDate, offered(), upToDate);
+    expect(updates.dialogOpen()).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("opens no dialog for an update withdrawn meanwhile, and reads nothing more", async () => {
+    const { updates, show, getUpdate, pass } = await looking(upToDate, upToDate, offered());
+    expect(updates.dialogOpen()).toBe(false);
+    expect(show).toHaveBeenCalledExactlyOnceWith({
+      tone: "done",
+      text: "Calin v1.0.0 is the latest version.",
+      lines: [],
+    });
+    const before = getUpdate.mock.calls.length;
+    await pass(5 * WATCH_MS);
+    expect(getUpdate).toHaveBeenCalledTimes(before);
+  });
+
+  it("opens the dialog when the server announced what the look found first", async () => {
+    const { updates, show } = await looking(upToDate, offered(), offered());
+    expect(updates.dialogOpen()).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("opens the dialog when a status read before the find overtook the answer", async () => {
+    const check = deferred<UpdateStatus>();
+    const { updates, answers, pass, show } = await setup({ checkForUpdate: () => check.promise });
+    answers(upToDate);
+    const done = updates.checkAndShow();
+    await updates.refresh();
+    answers(offered());
+    check.resolve(offered());
+    await done;
+    await pass(0);
+    expect(updates.dialogOpen()).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+  });
+});

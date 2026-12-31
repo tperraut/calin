@@ -15,7 +15,7 @@ import (
 const (
 	DefaultMaxParallel          = 4
 	DefaultGithubRefreshMinutes = 5
-	DefaultUpdateCheckMinutes   = 60
+	DefaultUpdateCheckMinutes   = 15
 	maxUpdateCheckMinutes       = 24 * 60
 )
 
