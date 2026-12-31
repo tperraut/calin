@@ -349,7 +349,105 @@ func TestASessionWhoseChildIsStillAtWorkIsNotArchived(t *testing.T) {
 	f.until(root.id, 0, proto.SessionStatusFailed)
 	// The root is over, its child is not: it would report into a session out of sight.
 	refused(t, f.m.SetArchived(f.ctx, root.id, true), core.Conflict, "")
+	f.stepOver(child.id)
+	child.wantNoInput(t)
 	child.endLastTurn()
 	check(t, f.m.SetArchived(f.ctx, root.id, true))
 	refused(t, f.m.Resume(f.ctx, root.id), core.Conflict, "")
+}
+
+func TestArchivingATaskLetsGoOfTheAgentsAtEveryLevelBelowIt(t *testing.T) {
+	f := newTree(t)
+	planner, coder := f.restingTeam()
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	for _, one := range []*played{f.root, planner, coder} {
+		one.obeyStop(t)
+		eventually(t, "the driver ended", func() bool { return !f.m.hasDriver(one.id) })
+		wantNoneRunning(t, f.get(one.id))
+	}
+	f.wantStatus(f.root.id, proto.SessionStatusDone)
+	f.wantStatus(planner.id, proto.SessionStatusReview)
+	f.wantStatus(coder.id, proto.SessionStatusReview)
+}
+
+func TestAChildWhoseTaskWasArchivedGoesOnWithItsConversation(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Fix the parser")
+	child.emit(t, agents.NativeSession{ID: "talk"})
+	child.endLastTurn()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	child.obeyStop(t)
+	f.root.obeyStop(t)
+	eventually(t, "the driver ended", func() bool { return !f.m.hasDriver(child.id) })
+	check(t, f.m.SetArchived(f.ctx, f.root.id, false))
+	f.send(child.id, "go on")
+	equal(t, orEmpty(f.play().params.Resume), "talk")
+}
+
+func TestAnArchivedTasksChildKeepsItsAgentUntilItsBackgroundWorkEnds(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Fix the parser")
+	child.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	child.endLastTurn()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	f.stepOver(child.id)
+	child.wantNoInput(t)
+	child.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+	child.obeyStop(t)
+}
+
+func TestUnarchivingATaskKeepsTheAgentOfAChildStillAtBackgroundWork(t *testing.T) {
+	f := newTree(t)
+	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder := f.dispatchIn(planner.ref, "Code", "coder")
+	for _, one := range []*played{planner, coder} {
+		one.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	}
+	coder.endLastTurn()
+	planner.hearsReport()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	check(t, f.m.SetArchived(f.ctx, f.root.id, false))
+	for _, one := range []*played{planner, coder} {
+		after := f.head(one.id)
+		one.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+		f.untilLabel(one.id, after, "agent_status:done")
+		f.stepOver(one.id)
+		one.wantNoInput(t)
+	}
+}
+
+func TestUnarchivingATaskStillLetsGoOfWhatAnArchivedChildCovers(t *testing.T) {
+	f := newTree(t)
+	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder := f.dispatchIn(planner.ref, "Code", "coder")
+	coder.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	coder.endLastTurn()
+	planner.hearsReport()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, planner.id, true))
+	planner.obeyStop(t)
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	check(t, f.m.SetArchived(f.ctx, f.root.id, false))
+	coder.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+	coder.obeyStop(t)
+}
+
+func (f *tree) restingTeam() (planner, coder *played) {
+	planner = f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder = f.dispatchIn(planner.ref, "Code", "coder")
+	coder.endLastTurn()
+	planner.hearsReport()
+	f.root.hearsReport()
+	return planner, coder
+}
+
+// hearsReport ends the turn, then the one the agent has with its child's report.
+func (p *played) hearsReport() {
+	p.f.t.Helper()
+	p.endTurn()
+	p.message()
+	p.endLastTurn()
 }
