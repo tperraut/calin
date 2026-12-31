@@ -53,6 +53,9 @@ func (m *Manager) unarchived(ctx context.Context, sessionID string) (*proto.Sess
 func (m *Manager) isBelowArchived(ctx context.Context, session *proto.Session) (bool, error) {
 	for above := session.ParentSessionID; above != nil; {
 		parent, err := m.Get(ctx, *above)
+		if core.IsKind(err, core.NotFound) {
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}

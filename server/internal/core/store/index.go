@@ -186,7 +186,8 @@ func querySessions(db *database, of scope, clauses string, id ...string) ([]prot
 // readSession is nil for an unknown session.
 func readSession(db *database, sessionID string) (*proto.Session, error) {
 	found, err := querySessions(db, ofTree, "WHERE root_session_id = ?1 ORDER BY id != ?1", sessionID)
-	if len(found) == 0 && err == nil {
+	// A root whose log is lost may have left sessions below it.
+	if err == nil && (len(found) == 0 || found[0].ID != sessionID) {
 		found, err = querySessions(db, ofSession, "WHERE id = ?1", sessionID)
 	}
 	if len(found) == 0 || err != nil {
