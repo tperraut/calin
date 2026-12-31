@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.0 (2026-12-31)
+
+### Features
+
+- **app:** show the disk space Calin uses in the machine's tooltip ([714d80a](https://github.com/tperraut/calin/commit/714d80a5fbf4ec263ae22eb6d990ddcd304067a7))
+- **app:** show the disk's space after the memory in the status bar ([39faf4f](https://github.com/tperraut/calin/commit/39faf4f8f5eb32b15da5fe049be640980b30f8f7))
+- **github:** list every open item, keep the rows a failed read had, and say how old they are ([157af24](https://github.com/tperraut/calin/commit/157af248c6812ecc3adf9cc7be65bf31c5ad3187))
+
+### Fixes
+
+- **git:** free a build folder even when it holds a git repository ([04bf606](https://github.com/tperraut/calin/commit/04bf6068509a74a3cf5b7990442e939862bf3a63))
+- **app:** keep a tooltip that grows inside the window ([c9e35d5](https://github.com/tperraut/calin/commit/c9e35d54476132a16293679b6e1da7e5c1ec2446))
+- **github:** keep rows through a restart, an unreadable clone and a list that replaces another ([8c1390b](https://github.com/tperraut/calin/commit/8c1390b6faf5570bae5ff0cd72da8f37a461981b))
+- **app:** keep the notes above the phone's GitHub lists off its edge ([b8c85e1](https://github.com/tperraut/calin/commit/b8c85e13a6fa3ac409a82a0446d572c5eee08a00))
+- **github:** read the server's null as an absent field, and keep the login a failed read had ([e4903c9](https://github.com/tperraut/calin/commit/e4903c9ca5c5581388f57d5155707b06e967da62))
+- **server:** never answer the open pull requests from a cut list of every state ([4740cea](https://github.com/tperraut/calin/commit/4740cea2fa84e71265ffa8c9a32332c973c73110))
+
 ## v0.2.1 (2026-12-30)
 
 ### Fixes
