@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"calin/internal/containers"
 	"calin/internal/core"
@@ -211,6 +212,17 @@ func TestATaskUnarchivedWhileContainersGoKeepsItsWorktree(t *testing.T) {
 	check(t, err)
 	equal(t, orEmpty(result.Containers[0].Refused), "")
 	contains(t, orEmpty(result.Items[0].Refused), "archived")
+}
+
+func TestNoTurnStartsWhileTheContainerOfItsSessionGoes(t *testing.T) {
+	c := startWithContainers(t)
+	check(t, c.archive(c.root, true))
+	c.meanwhile = func() {
+		soon, cancel := context.WithTimeout(c.ctx, 100*time.Millisecond)
+		defer cancel()
+		equal(t, errors.Is(c.m.tell(soon, c.child, func(*driver) error { return nil }), context.DeadlineExceeded), true)
+	}
+	equal(t, c.remove(c.ofTask(c.root), targetOf(c.childs)), []string{""})
 }
 
 func TestTheContainerOfASessionAtWorkStays(t *testing.T) {

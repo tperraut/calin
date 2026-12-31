@@ -378,13 +378,14 @@ automation, workflow, poller, retention rule or agent tool.
   containers. If the task is not all merged, the dialog shows its containers alone.
 - **Removing.** `CleanupRequest::containers` names the chosen ones (full id, engine, session) and
   `ConfirmCleanUp` carries them, so the token is bound to exactly these. They go before the
-  worktrees, which they may still write in, and what the worktrees' rules go by is read after that. For each, in the driver of the task's root (the task
-  cannot be unarchived meanwhile), the server checks that the task is archived and that the
-  container's session is not at work, reads the container
+  worktrees, which they may still write in; what may go of those is read
+  after. For each, in the driver of the container's session (no turn of it starts meanwhile), the
+  server checks that the task is archived and the session is not in a turn, reads the container
   again by its full id, and refuses when its label is not the one the dialog showed. Then it runs
   `container rm --force <full id>`, which stops it first, for at most one minute, and never with a
   flag that deletes volumes. `CleanupResult::containers` says what became of each; one refusal stops
-  no other. Nothing is recorded in the session's log.
+  no other. A background command the session left does not hold a removal back: it may be the one
+  that runs the container. Nothing is recorded in the session's log.
 
 ## 3. Keyboard shortcuts
 
@@ -540,8 +541,8 @@ by its address and from every link to it, and can be unarchived at any time.
   schema 11). Worktrees, branches, containers and links stay; only build folders are freed (below).
   The web app may offer the clean-up of section 2, "Cleaning up merged work" and "Containers of a
   task", which is a confirmed action of its own.
-- An archived session, and every session below it, takes no message and no resume (409 "unarchive it
-  first"). Its page opens
+- An archived session, and every session below it, takes no message and no resume (409
+  "unarchive it first"). Its page opens
   as any task's, message box included: sending from it unarchives the task first, then sends,
   and a refused unarchive sends nothing and keeps the draft (2026-12-16, replacing a line in
   place of the message box). The session header has **Archive** while the session is settled.
