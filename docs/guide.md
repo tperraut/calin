@@ -659,8 +659,8 @@ click.
   ignored files, such as `.env` and build output. The preview shows how many.
 - **Containers.** Agents label the containers they start (`calin.session=<session id>`), and the
   dialog lists those of the task, or of every archived task from Settings. Each has its own box,
-  unticked. Removing one stops it and loses the data inside it. Its volumes stay, except the
-  anonymous ones of a container started with `--rm`. A container without the label is not listed.
+  unticked. Removing one stops it and loses the data inside it. Its volumes stay, except that the
+  engine may delete the anonymous ones of a container started with `--rm`. A container without the label is not listed.
 - **Changes during cleanup.** Calin checks the selected items again. It skips an item if
   the branch it plans to delete has moved or either count of unsaved work has increased.
   The remaining items can still go ahead.
