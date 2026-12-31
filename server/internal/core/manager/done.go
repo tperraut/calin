@@ -215,6 +215,19 @@ func (m *Manager) countedMerged(ctx context.Context, links *pullLinks, sessionID
 	return merged, nil
 }
 
+func (d *driver) releaseIfOver() error {
+	if !d.releaseOwed && !d.belowArchived || !d.isIdle() {
+		return nil
+	}
+	if !d.releaseOwed && d.agent.handle != nil {
+		// It may have been unarchived meanwhile.
+		if err := d.readBelowArchived(); err != nil || !d.belowArchived {
+			return err
+		}
+	}
+	return d.releaseAgent()
+}
+
 // releaseAgent ends the process of an agent at rest. The next turn starts it again on its
 // conversation.
 func (d *driver) releaseAgent() error {

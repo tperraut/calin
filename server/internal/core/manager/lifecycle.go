@@ -1,12 +1,16 @@
 package manager
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"calin/internal/core"
 	"calin/internal/core/settings"
+	"calin/internal/core/store"
 	"calin/internal/proto"
 )
 
@@ -39,7 +43,35 @@ func (m *Manager) unarchived(ctx context.Context, sessionID string) (*proto.Sess
 	if detail.Session.Archived {
 		return nil, archivedError()
 	}
+	if covered, err := m.isBelowArchived(ctx, &detail.Session); err != nil || covered {
+		return nil, cmp.Or(err, belowArchivedError())
+	}
 	return &detail.Session, nil
+}
+
+// isBelowArchived is true for a session dispatched, directly or not, from one that is archived.
+func (m *Manager) isBelowArchived(ctx context.Context, session *proto.Session) (bool, error) {
+	for above := session.ParentSessionID; above != nil; {
+		parent, err := m.Get(ctx, *above)
+		if err != nil {
+			return false, err
+		}
+		if parent.Session.Archived {
+			return true, nil
+		}
+		above = parent.Session.ParentSessionID
+	}
+	return false, nil
+}
+
+// readBelowArchived reads again whether a session above is archived.
+func (d *driver) readBelowArchived() error {
+	detail, err := d.m.Get(d.ctx, d.id)
+	if err != nil {
+		return err
+	}
+	d.belowArchived, err = d.m.isBelowArchived(d.ctx, &detail.Session)
+	return err
 }
 
 // ResumeOn is Resume, or with a runner named, goes on with a lead on that runner (and model): from
@@ -116,14 +148,10 @@ func (m *Manager) tellExisting(ctx context.Context, sessionID string, do func(*d
 }
 
 func (d *driver) setArchived(archived bool) error {
-	needed, err := d.m.archiveChangeNeeded(d.ctx, d.id, archived)
-	if err != nil || !needed {
+	if changed, err := d.recordArchived(archived); err != nil || !changed {
 		return err
 	}
-	if _, err := d.append(byCalin(&proto.EventSessionArchived{Archived: archived}, nil)); err != nil {
-		return err
-	}
-	d.m.releaseAgentsBelow(d.ctx, d.id, archived)
+	d.m.releaseAgentsBelow(d.ctx, d.id)
 	if archived {
 		d.m.freeBuildFoldersLater(d.id)
 		if d.status == proto.SessionStatusDone {
@@ -140,37 +168,52 @@ func (d *driver) setArchived(archived bool) error {
 	return nil
 }
 
-// releaseAgentsBelow has every session below this one, which was just archived or unarchived, release
-// its agent once it rests, or keep it. It waits for none of them.
-func (m *Manager) releaseAgentsBelow(ctx context.Context, sessionID string, archived bool) {
+// recordArchived writes the change only if no session of the task moved since it was decided. It is
+// false when nothing was to change.
+func (d *driver) recordArchived(archived bool) (bool, error) {
+	for {
+		sessions, err := d.m.store.Sessions(d.ctx)
+		if err != nil {
+			return false, err
+		}
+		if needed, err := archiveChangeNeeded(sessions, d.id, archived); err != nil || !needed {
+			return false, err
+		}
+		change := byCalin(&proto.EventSessionArchived{Archived: archived}, nil)
+		if d.id == d.rootSessionID {
+			change.Team = teamOf(sessions, d.id)
+		}
+		if _, err := d.append(change); !errors.Is(err, store.ErrTeamMoved) {
+			return err == nil, err
+		}
+	}
+}
+
+// releaseAgentsBelow has every session below this one, which was just archived or unarchived, look
+// at whether it releases its agent. It waits for none of them.
+func (m *Manager) releaseAgentsBelow(ctx context.Context, sessionID string) {
 	below, err := m.descendants(ctx, sessionID)
 	if err != nil {
 		slog.Warn("could not look for the agents below the session", "session", sessionID, "err", err)
 		return
 	}
-	hidden := map[string]bool{sessionID: archived}
 	for _, session := range below {
-		release := session.Archived || hidden[*session.ParentSessionID]
-		hidden[session.ID] = release
 		if !m.hasDriver(session.ID) {
 			continue
 		}
-		err := m.notify(session.ID, "could not release the agent of an archived task", func(d *driver) error {
-			d.releaseOwed = release
-			return nil
-		})
-		if err != nil {
-			slog.Warn("could not release the agent of an archived task", "session", session.ID, "err", err)
+		const what = "could not release the agent of an archived task"
+		if err := m.notify(session.ID, what, (*driver).readBelowArchived); err != nil {
+			slog.Warn(what, "session", session.ID, "err", err)
 		}
 	}
 }
 
-func (m *Manager) archiveChangeNeeded(ctx context.Context, sessionID string, archived bool) (bool, error) {
-	detail, err := m.Get(ctx, sessionID)
-	if err != nil {
-		return false, err
+func archiveChangeNeeded(sessions []proto.Session, sessionID string, archived bool) (bool, error) {
+	at := slices.IndexFunc(sessions, func(s proto.Session) bool { return s.ID == sessionID })
+	if at < 0 {
+		return false, core.SessionNotFound(sessionID)
 	}
-	session := &detail.Session
+	session := &sessions[at]
 	if session.Archived == archived {
 		return false, nil
 	}
@@ -182,11 +225,7 @@ func (m *Manager) archiveChangeNeeded(ctx context.Context, sessionID string, arc
 	}
 	// A child still at work would report into the archived session and wake it out of sight: the whole
 	// tree must be over.
-	below, err := m.descendants(ctx, sessionID)
-	if err != nil {
-		return false, err
-	}
-	for _, child := range below {
+	for _, child := range sessionsBelow(sessions, sessionID) {
 		if !child.Status.IsSettled() {
 			return false, conflict("its child session \"%s\" is %s: let it finish before archiving", child.Title, child.Status)
 		}

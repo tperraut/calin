@@ -65,6 +65,10 @@ func noTurn(status proto.SessionStatus) error {
 
 func archivedError() error { return conflict("the session is archived: unarchive it first") }
 
+func belowArchivedError() error {
+	return conflict("a session above this one is archived: unarchive that one first")
+}
+
 // expired closes a request nobody answered in time.
 func expired(requestID string) proto.EventBody {
 	return &proto.EventPermissionResolved{
