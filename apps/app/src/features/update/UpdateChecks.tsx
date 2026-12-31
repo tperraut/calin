@@ -2,25 +2,16 @@ import type { UpdateStatus } from "@calin/client/gen/UpdateStatus";
 import { Match, onSettled, Show, Switch, useContext } from "solid-js";
 import { createAction } from "../../app/action";
 import { AppDataContext } from "../../app/data";
+import { whyNoChecks } from "../../app/updates";
 import { useNow } from "../../app/useNow";
 import { Button } from "../../ui/Button";
-import { Card, Choice, Field } from "../../ui/Form";
+import { Card, Field } from "../../ui/Form";
 import { agoOf } from "../github/model";
+import { NumberInput } from "../settings/controls";
 import { Problem } from "./Problem";
 import { UpdateButton } from "./UpdateButton";
 
-const INTERVALS = [
-  { value: "60", label: "Every hour" },
-  { value: "360", label: "Every 6 hours" },
-  { value: "1440", label: "Every day" },
-  { value: "0", label: "Never" },
-];
-
-/** The offered intervals, with the one set by hand when it is none of them. */
-const intervalsWith = (minutes: number) =>
-  INTERVALS.some((one) => one.value === String(minutes))
-    ? INTERVALS
-    : [{ value: String(minutes), label: `Every ${minutes} min` }, ...INTERVALS];
+const MAX_MINUTES = 24 * 60;
 
 function LastCheck(props: { status: UpdateStatus }) {
   const { updates } = useContext(AppDataContext);
@@ -72,30 +63,24 @@ export function UpdateChecks(props: {
   onSettled(() => {
     void updates.refresh();
   });
-  const minutes = () => props.minutes ?? 60;
   return (
     <Card title="Updates of Calin">
       <Field
-        label="Look for a new version"
-        hint="On GitHub, when Calin starts and then this often. Nothing installs by itself."
+        label="Look for a new version every"
+        hint="On GitHub, when Calin starts and then this often. 0 is never, 1440 (a day) the most. Nothing installs by itself."
       >
-        <Choice
-          label="Look for a new version"
-          value={String(minutes())}
-          options={intervalsWith(minutes())}
-          onChange={(value) => props.onChange(Number(value))}
+        <NumberInput
+          label="Minutes between looks for a new version"
+          value={props.minutes ?? 15}
+          unit="minutes"
+          max={MAX_MINUTES}
+          onChange={props.onChange}
         />
         <Show when={updates.status()}>
           {(status) => (
             <Show
               when={status().checks}
-              fallback={
-                <p class="m-0 text-small text-muted">
-                  {status().version === "dev"
-                    ? "This Calin never looks: it is a build of your own (dev), not a release."
-                    : "This Calin does not look: it is a dry run."}
-                </p>
-              }
+              fallback={<p class="m-0 text-small text-muted">{whyNoChecks(status())}</p>}
             >
               <LastCheck status={status()} />
             </Show>

@@ -65,31 +65,30 @@ const click = async (element: HTMLElement) => {
 };
 
 describe("Behaviour", () => {
-  const chosen = (host: HTMLElement) =>
-    [
-      ...find(host, '[aria-label="Look for a new version"]').querySelectorAll<HTMLElement>(
-        "[aria-pressed]",
-      ),
-    ]
-      .filter((one) => one.getAttribute("aria-pressed") === "true")
-      .map((one) => one.textContent);
+  const interval = (host: HTMLElement) =>
+    find<HTMLInputElement>(host, '[aria-label="Minutes between looks for a new version"]');
 
-  it("looks for a new version every hour unless told otherwise, and saves the choice", async () => {
+  it.each([
+    ["40", 40],
+    ["0", 0],
+    ["5000", 1440],
+  ])("saves %s typed as the minutes between looks for a new version", async (typed, saved) => {
     const putSettings = vi.fn((body: Settings) => Promise.resolve(body));
     const { host } = await mountApp("/settings/behaviour", { api: server({ putSettings }) });
     await until(() => host.textContent?.includes("Look for a new version") === true);
-    expect(chosen(host)).toEqual(["Every hour"]);
-    await click(button(host, "Never"));
+    expect(interval(host).value).toBe("15");
+    interval(host).value = typed;
+    interval(host).dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
     await click(button(host, "Save"));
-    expect(putSettings.mock.calls[0]?.[0].update_check_minutes).toBe(0);
+    expect(putSettings.mock.calls[0]?.[0].update_check_minutes).toBe(saved);
   });
 
-  it("keeps an interval set by hand among the choices", async () => {
+  it("shows the interval that was saved", async () => {
     const getSettings = () => Promise.resolve(settings({ update_check_minutes: 90 }));
     const { host } = await mountApp("/settings/behaviour", { api: server({ getSettings }) });
     await until(() => host.textContent?.includes("Look for a new version") === true);
-    expect(chosen(host)).toEqual(["Every 90 min"]);
-    expect(button(host, "Every hour")).toBeDefined();
+    expect(interval(host).value).toBe("90");
   });
 
   it("says when the last check ran and why it failed, and checks now", async () => {

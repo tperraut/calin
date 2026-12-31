@@ -5,6 +5,7 @@ import type { UpdatePhase } from "@calin/client/gen/UpdatePhase";
 import type { UpdateStatus } from "@calin/client/gen/UpdateStatus";
 import { readStored, writeStored } from "@calin/client/storage";
 import { createSignal } from "solid-js";
+import { messageOf } from "./errors";
 import type { ToastsStore } from "./toasts";
 
 /** How often the status is read while a dialog shows it or the page is locked. */
@@ -33,6 +34,14 @@ export type UpdatesStore = ReturnType<typeof createUpdates>;
 /** `1.2.3` as the app writes it, `v1.2.3`; the version of a build that is no release as it is. */
 export const versionName = (version: string): string =>
   /^\d/.test(version) ? `v${version}` : version;
+
+/** Why this server never looks for a new version; `undefined` when it does. */
+export const whyNoChecks = (status: UpdateStatus): string | undefined => {
+  if (status.checks) return undefined;
+  return status.version === "dev"
+    ? "This Calin never looks: it is a build of your own (dev), not a release."
+    : "This Calin does not look: it is a dry run.";
+};
 
 export const failureTitle = (failure: UpdateFailure, running: string): string =>
   failure.went_back
@@ -146,15 +155,16 @@ export function createUpdates(
     if (wasLocked || !told) tell(next.failure, next.version);
   };
 
-  const read = async (ask: () => Promise<UpdateStatus>): Promise<void> => {
+  /** Answers the status it took, `undefined` when newer news made it drop the server's answer. */
+  const read = async (ask: () => Promise<UpdateStatus>): Promise<UpdateStatus | undefined> => {
     const mine = ++news;
     pendingSince = Date.now();
     try {
       const next = await ask();
-      if (mine > taken) {
-        taken = mine;
-        take(next);
-      }
+      if (mine <= taken) return undefined;
+      taken = mine;
+      take(next);
+      return next;
     } catch (error) {
       // The server stops at once after its last phase, whose frame may not have arrived.
       const gone = error instanceof HttpError && error.unreachable;
@@ -166,7 +176,24 @@ export function createUpdates(
   };
 
   /** Reads the status again. A failed read keeps the last one. */
-  const refresh = (): Promise<void> => read(api.getUpdate).catch(() => undefined);
+  const refresh = async (): Promise<void> => {
+    await read(api.getUpdate).catch(() => undefined);
+  };
+
+  /** Shows the update on offer, and keeps the number of running tasks current meanwhile. */
+  const openDialog = () => {
+    asking = true;
+    setDialogOpen(true);
+    void refresh();
+    watch();
+  };
+
+  const tellCheckFailed = (reason: string) =>
+    toasts.show({
+      tone: "error",
+      text: "Calin could not look for a new version.",
+      lines: [reason],
+    });
 
   return {
     /** `undefined` until the first read. */
@@ -174,17 +201,31 @@ export function createUpdates(
     /** Set while Calin is being replaced: the page must not be used. */
     lock,
     dialogOpen,
-    /** Shows the update on offer, and keeps the number of running tasks current meanwhile. */
-    openDialog(): void {
-      asking = true;
-      setDialogOpen(true);
-      void refresh();
-      watch();
-    },
+    openDialog,
     closeDialog: close,
     refresh,
     /** Looks for a new version now; rejects with the server's refusal. */
-    check: (): Promise<void> => read(api.checkForUpdate),
+    async check(): Promise<void> {
+      await read(api.checkForUpdate);
+    },
+    /** Looks for a new version now, then opens its dialog or says why there is none. */
+    async checkAndShow(): Promise<void> {
+      try {
+        let found = await read(api.checkForUpdate);
+        while (found === undefined) found = await read(api.getUpdate);
+        if (held !== undefined) return;
+        if (found.available !== null) openDialog();
+        else if (found.check_error !== null) tellCheckFailed(found.check_error);
+        else
+          toasts.show({
+            tone: "done",
+            text: `Calin ${versionName(found.version)} is the latest version.`,
+            lines: [],
+          });
+      } catch (error) {
+        tellCheckFailed(messageOf(error));
+      }
+    },
     /** Starts the update the user confirmed and locks the page; rejects when it did not start. */
     async apply(version: string): Promise<void> {
       const before = locks;

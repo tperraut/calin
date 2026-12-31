@@ -70,7 +70,7 @@ func TestCompaction(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	h := core.NewHome(t.TempDir())
 	v := Load(h).Get()
-	if v.HomeRepo != nil || len(v.ScanRoots) != 0 || *v.CloneRoot != h.DefaultCloneRoot() || *v.MaxParallel != 4 || *v.GithubRefreshMinutes != 5 || *v.UpdateCheckMinutes != 60 || *v.DefaultPermissionMode != proto.PermissionModeAutonomous || *v.LeadRole != "planner" || *v.MaxChildren != 4 || *v.MaxDepth != 3 || *v.CompactionThresholdPercent != 25 || len(*v.Roles) != 6 {
+	if v.HomeRepo != nil || len(v.ScanRoots) != 0 || *v.CloneRoot != h.DefaultCloneRoot() || *v.MaxParallel != 4 || *v.GithubRefreshMinutes != 5 || *v.UpdateCheckMinutes != 15 || *v.DefaultPermissionMode != proto.PermissionModeAutonomous || *v.LeadRole != "planner" || *v.MaxChildren != 4 || *v.MaxDepth != 3 || *v.CompactionThresholdPercent != 25 || len(*v.Roles) != 6 {
 		t.Fatal(v)
 	}
 	if _, e := os.Stat(h.SettingsPath()); !os.IsNotExist(e) {

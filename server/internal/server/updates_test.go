@@ -119,7 +119,7 @@ func TestTheIntervalOfTheChecksAppliesAtOnce(t *testing.T) {
 	github := releases.Start(t, releases.Release{Tag: "v1.1.0", Binary: calinScript("1.1.0")})
 	var restarts atomic.Int32
 	m := manage(t, updatable(t, github, &restarts))
-	equal(t, *getOne[proto.Settings](m, "/settings").UpdateCheckMinutes, 60)
+	equal(t, *getOne[proto.Settings](m, "/settings").UpdateCheckMinutes, 15)
 	m.configure(`{"scan_roots":[],"update_check_minutes":0}`)
 	m.expect(400, "PUT", "/settings", `{"scan_roots":[],"update_check_minutes":1441}`)
 	watching := make(chan struct{})

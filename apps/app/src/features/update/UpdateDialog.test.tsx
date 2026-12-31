@@ -51,17 +51,93 @@ describe("the Update button", () => {
     expect(find(host, `footer ${opener} [data-part="update-badge"]`)).not.toBeNull();
   });
 
-  it("is not there without one, and a build that is no release says dev", async () => {
-    const { host } = await mountApp("/settings", {
-      api: { health: () => Promise.resolve(makeHealth({ version: "dev" })) },
-    });
-    expect(find(host, "nav > header a").textContent).toBe("Calin - dev");
-    expect(host.querySelector(opener)).toBeNull();
-  });
-
-  it("is in the phone's top bar", async () => {
+  it("is in the phone's top bar, only with an update", async () => {
     const { host } = await mountApp("/settings", { api: offering(), width: PHONE });
     expect(host.querySelector(`header ${opener}`)).not.toBeNull();
+    const without = await mountApp("/settings", {
+      api: offering({ available: null }),
+      width: PHONE,
+    });
+    expect(without.host.querySelector('header [aria-label*="new version"]')).toBeNull();
+    expect(without.host.querySelector(`header ${opener}`)).toBeNull();
+  });
+});
+
+describe("the status bar's icon without an update", () => {
+  const checker = 'footer button[aria-label="Look for a new version of Calin"]';
+  const checking = async (checkForUpdate: Api["checkForUpdate"]) => {
+    const app = await mountApp("/settings", {
+      api: offering({ available: null }, { checkForUpdate }),
+    });
+    const icon = find<HTMLButtonElement>(app.host, checker);
+    expect(icon.querySelector('[data-part="update-badge"]')).toBeNull();
+    await press(icon);
+    return app;
+  };
+
+  it("looks once at a time, and says that this version is the latest", async () => {
+    let answer: (status: UpdateStatus) => void = () => undefined;
+    const checkForUpdate = vi.fn(() => new Promise<UpdateStatus>((resolve) => (answer = resolve)));
+    const app = await checking(checkForUpdate);
+    const icon = find<HTMLButtonElement>(app.host, checker);
+    expect(icon.getAttribute("aria-busy")).toBe("true");
+    await press(icon);
+    expect(checkForUpdate).toHaveBeenCalledOnce();
+    answer(makeUpdateStatus({ checked_at: Date.now() }));
+    await settle();
+    expect(icon.getAttribute("aria-busy")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(app.data.toasts.list()).toMatchObject([
+      { tone: "done", text: "Calin v1.0.0 is the latest version." },
+    ]);
+  });
+
+  it("opens the dialog when it finds an update", async () => {
+    const found = makeUpdateStatus({ available, checked_at: Date.now() });
+    let status = makeUpdateStatus();
+    const app = await mountApp("/settings", {
+      api: {
+        getUpdate: () => Promise.resolve(status),
+        checkForUpdate: () => Promise.resolve((status = found)),
+      },
+    });
+    await press(find<HTMLButtonElement>(app.host, checker));
+    expect(dialog().textContent).toContain("Update Calin to 1.1.0");
+    expect(app.host.querySelector(`footer ${opener}`)).not.toBeNull();
+    expect(app.data.toasts.list()).toEqual([]);
+  });
+
+  it.each<[string, Api["checkForUpdate"]]>([
+    [
+      "GitHub answered 503",
+      () => Promise.resolve(makeUpdateStatus({ check_error: "GitHub answered 503" })),
+    ],
+    ["Not paired.", () => Promise.reject(badRequest("Not paired."))],
+  ])("says why the look failed: %s", async (reason, checkForUpdate) => {
+    const app = await checking(checkForUpdate);
+    expect(app.data.toasts.list()).toMatchObject([
+      { tone: "error", text: "Calin could not look for a new version.", lines: [reason] },
+    ]);
+  });
+
+  it("does not open the dialog when an update is already being applied", async () => {
+    const app = await checking(() =>
+      Promise.resolve(makeUpdateStatus({ available, phase: "downloading" })),
+    );
+    expect(app.data.updates.lock()?.step).toBe("downloading");
+    expect(app.data.updates.dialogOpen()).toBe(false);
+  });
+
+  it("is greyed out in a build that is no release, and looks for nothing", async () => {
+    const checkForUpdate = vi.fn(() => Promise.resolve(makeUpdateStatus()));
+    const { host } = await mountApp("/settings", {
+      api: { health: () => Promise.resolve(makeHealth({ version: "dev" })), checkForUpdate },
+    });
+    expect(find(host, "nav > header a").textContent).toBe("Calin - dev");
+    const icon = find<HTMLButtonElement>(host, checker);
+    expect(icon.getAttribute("aria-disabled")).toBe("true");
+    await press(icon);
+    expect(checkForUpdate).not.toHaveBeenCalled();
   });
 });
 
