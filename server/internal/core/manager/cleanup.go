@@ -69,12 +69,13 @@ func (m *Manager) CleanUp(ctx context.Context, request proto.CleanupRequest) (pr
 		}
 	}
 	ctx = context.WithoutCancel(ctx)
+	// First: a container may still write in a worktree that goes, and it takes long enough for the
+	// user to unarchive a task meanwhile.
+	removed := m.removeContainers(ctx, request)
 	fresh, err := m.gather(ctx, request.Scope, m.knownPulls)
 	if err != nil {
 		return proto.CleanupResult{}, err
 	}
-	// First: a container may still write in a worktree that goes.
-	removed := m.removeContainers(ctx, request)
 	result := m.applyCleanup(ctx, request, fresh)
 	result.Containers = removed
 	return result, nil
