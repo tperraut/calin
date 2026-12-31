@@ -1,6 +1,8 @@
 // What a clean-up of merged work does, in words, and the request that carries out exactly what
 // the dialog showed (workspace spec, section 2, "Cleaning up merged work"). Pure. Archiving a task
 // and Settings, Worktrees share it.
+import type { CleanupContainer } from "@calin/client/gen/CleanupContainer";
+import type { CleanupContainerOutcome } from "@calin/client/gen/CleanupContainerOutcome";
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";
 import type { CleanupMerged } from "@calin/client/gen/CleanupMerged";
 import type { CleanupOutcome } from "@calin/client/gen/CleanupOutcome";
@@ -10,6 +12,21 @@ import type { CleanupResult } from "@calin/client/gen/CleanupResult";
 import type { CleanupScope } from "@calin/client/gen/CleanupScope";
 import type { WorktreeInfo } from "@calin/client/gen/WorktreeInfo";
 import type { Toast } from "../../app/toasts";
+
+/** What the user picked in the dialog. */
+export type CleanupChoice = {
+  items: readonly CleanupItem[];
+  containers: readonly CleanupContainer[];
+};
+
+export const isEmpty = (choice: CleanupChoice): boolean =>
+  choice.items.length === 0 && choice.containers.length === 0;
+
+/** All that a plan offers to choose from. */
+export const offeredBy = (plan: CleanupPlan): CleanupChoice => ({
+  items: plan.items,
+  containers: plan.containers ?? [],
+});
 
 export const isUnsaved = (item: CleanupItem): boolean =>
   item.uncommitted > 0 || item.unsaved_commits > 0;
@@ -24,13 +41,25 @@ export function counts(items: readonly CleanupItem[]): { worktrees: number; bran
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** "2 worktrees and 1 branch", "1 worktree", "3 branches". */
-export function countWords(items: readonly CleanupItem[]): string {
+/** "2 worktrees and 1 branch", "1 worktree", "1 worktree, 1 branch and 2 containers". */
+export function countWords({ items, containers }: CleanupChoice): string {
   const { worktrees, branches } = counts(items);
   const parts = [];
   if (worktrees > 0) parts.push(plural(worktrees, "worktree", "worktrees"));
   if (branches > 0) parts.push(plural(branches, "branch", "branches"));
-  return parts.length === 0 ? "nothing" : parts.join(" and ");
+  if (containers.length > 0) parts.push(plural(containers.length, "container", "containers"));
+  const last = parts.pop();
+  if (last === undefined) return "nothing";
+  return parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
+}
+
+/** What is known of a container, and what goes with it. */
+export function containerWords(container: CleanupContainer): string[] {
+  const state = container.running ? "running (stopped first)" : "stopped";
+  const lines = [`${container.engine}, ${state}, id ${container.id.slice(0, 12)}`];
+  if (container.auto_remove)
+    lines.push("Started with --rm: its anonymous volumes are deleted with it.");
+  return lines;
 }
 
 /** Why a branch may go. */
@@ -83,10 +112,13 @@ export function unsavedWords(item: CleanupItem | WorktreeInfo): string | undefin
 }
 
 /**
- * The request for these items of the plan, each as shown: the confirmation the server checks is
- * bound to this, so a tip that moved, or unsaved work that grew, since is refused there.
+ * The request for this choice, each item and container as shown: the confirmation the server checks
+ * is bound to this, so a tip that moved, or unsaved work that grew, since is refused there.
  */
-export function requestFor(scope: CleanupScope, items: readonly CleanupItem[]): CleanupRequest {
+export function requestFor(
+  scope: CleanupScope,
+  { items, containers }: CleanupChoice,
+): CleanupRequest {
   return {
     scope,
     discard_unsaved: items.some(isUnsaved),
@@ -101,39 +133,60 @@ export function requestFor(scope: CleanupScope, items: readonly CleanupItem[]): 
       uncommitted: item.uncommitted,
       unsaved_commits: item.unsaved_commits,
     })),
+    containers: containers.map(({ id, engine, session_id }) => ({ id, engine, session_id })),
   };
 }
 
 /** What an archive with its clean-up came to, for the notice shown when it ends. */
 export function archiveNotice(
   title: string,
-  items: readonly CleanupItem[],
+  choice: CleanupChoice,
   result: CleanupResult,
 ): Omit<Toast, "id"> {
   const outcomeOf = (item: CleanupItem) =>
     result.items.find(
       (one) => one.session_id === item.session_id && one.session_repo_id === item.session_repo_id,
     );
-  const cleaned = items.filter((item) => outcomeOf(item)?.refused === undefined);
-  const lines = items.flatMap((item) => {
+  const refusalOf = (container: CleanupContainer) =>
+    result.containers?.find((one) => one.id === container.id)?.refused;
+  const cleaned = {
+    items: choice.items.filter((item) => outcomeOf(item)?.refused === undefined),
+    containers: choice.containers.filter((one) => refusalOf(one) === undefined),
+  };
+  const lines = choice.items.flatMap((item) => {
     const outcome = outcomeOf(item);
     return outcome?.refused === undefined
       ? []
       : [`${item.repo_name} ${outcome.branch}: ${outcomeWords(outcome)}`];
   });
+  for (const container of choice.containers) {
+    const refused = refusalOf(container);
+    if (refused !== undefined)
+      lines.push(`Container ${container.name}: ${containerOutcomeWords({ refused })}`);
+  }
   return {
     tone: lines.length === 0 ? "done" : "error",
-    text:
-      cleaned.length === 0
-        ? `Archived “${title}”.`
-        : `Archived “${title}”. Cleaned up ${countWords(cleaned)}.`,
+    text: isEmpty(cleaned)
+      ? `Archived “${title}”.`
+      : `Archived “${title}”. Cleaned up ${countWords(cleaned)}.`,
     lines,
   };
 }
 
-/** The archive dialog shows only when every repo of the task is merged or empty. */
-export const offersCleanup = (plan: CleanupPlan): boolean =>
-  plan.all_merged && plan.items.length > 0;
+/**
+ * What archiving a task offers to clean up, or nothing: its worktrees and branches only when every
+ * repo is merged or empty, its containers always.
+ */
+export function archiveOffer(plan: CleanupPlan): CleanupPlan | undefined {
+  const offer = plan.all_merged ? plan : { ...plan, items: [], skipped: [] };
+  return isEmpty(offeredBy(offer)) ? undefined : offer;
+}
+
+/** What became of one container, in one line. */
+export const containerOutcomeWords = ({
+  refused,
+}: Pick<CleanupContainerOutcome, "refused">): string =>
+  refused === undefined ? "removed" : `not removed: ${refused}`;
 
 /** What became of one item, in one line. */
 export function outcomeWords(outcome: CleanupOutcome): string {
