@@ -372,7 +372,8 @@ automation, workflow, poller, retention rule or agent tool.
   none, unless `CALIN_CONTAINER_BIN` is set (the browser checks name a stand-in).
 - **The dialog.** The containers show in the clean-up dialog, each with its own box, unticked. It
   says that the data inside a removed container is lost, that its volumes are kept, and that one
-  started with `--rm` loses its anonymous volumes (the engine deletes them itself). When a task is
+  started with `--rm` may lose its anonymous volumes (podman 5.8 keeps them on this removal; for
+  docker it is not checked). When a task is
   archived, the dialog appears when the clean-up of its merged work is offered, or when it has
   containers. If the task is not all merged, the dialog shows its containers alone.
 - **Removing.** `CleanupRequest::containers` names the chosen ones (full id, engine, session) and

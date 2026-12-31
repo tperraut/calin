@@ -29,9 +29,9 @@ func (m *Manager) isImported(sessionID string) (bool, error) {
 	}
 }
 
-// refuseImported is asked before anything changes a session or its files.
 func isImport(s *proto.Session) bool { return s.Imported != nil && *s.Imported }
 
+// refuseImported is asked before anything changes a session or its files.
 func (m *Manager) refuseImported(sessionID string) error {
 	imported, err := m.isImported(sessionID)
 	if err != nil {

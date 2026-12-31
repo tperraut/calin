@@ -98,7 +98,7 @@ func (e *Engines) Get(ctx context.Context, engine, id string) (Container, error)
 }
 
 // Remove stops the container when it runs and removes it. Volumes stay, but the engine itself
-// deletes the anonymous ones of a container started with `--rm`.
+// may delete the anonymous ones of a container started with `--rm`.
 func (e *Engines) Remove(ctx context.Context, engine, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, e.removeLimit)
 	defer cancel()

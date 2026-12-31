@@ -58,7 +58,7 @@ export function containerWords(container: CleanupContainer): string[] {
   const state = container.running ? "running (stopped first)" : "stopped";
   const lines = [`${container.engine}, ${state}, id ${container.id.slice(0, 12)}`];
   if (container.auto_remove)
-    lines.push("Started with --rm: its anonymous volumes are deleted with it.");
+    lines.push("Started with --rm: its anonymous volumes may be deleted with it.");
   return lines;
 }
 

@@ -209,7 +209,7 @@ type CleanupContainer struct {
 	Image   string `json:"image"`
 	Running bool   `json:"running"`
 
-	// Started with `--rm`: its anonymous volumes go with it.
+	// Started with `--rm`: its anonymous volumes may go with it.
 	AutoRemove   bool   `json:"auto_remove"`
 	SessionID    string `json:"session_id"`
 	SessionTitle string `json:"session_title"`

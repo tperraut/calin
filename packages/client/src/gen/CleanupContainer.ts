@@ -14,6 +14,6 @@ id: string,
  */
 engine: string, name: string, image: string, running: boolean, 
 /**
- * Started with `--rm`: its anonymous volumes go with it.
+ * Started with `--rm`: its anonymous volumes may go with it.
  */
 auto_remove: boolean, session_id: string, session_title: string, };
