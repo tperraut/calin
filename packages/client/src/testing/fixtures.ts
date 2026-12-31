@@ -4,6 +4,7 @@ import { HttpError, type Api } from "../api/http";
 import type { ConnectionState, Cursor, SocketClient, TopicHandler, TopicMsg } from "../api/socket";
 import type { Attention } from "../gen/Attention";
 import type { BrowserStatus } from "../gen/BrowserStatus";
+import type { CleanupContainer } from "../gen/CleanupContainer";
 import type { CleanupItem } from "../gen/CleanupItem";
 import type { Health } from "../gen/Health";
 import type { HomePull } from "../gen/HomePull";
@@ -139,6 +140,20 @@ export function makeSessionRepo(id: string, patch: Partial<SessionRepo> = {}): S
 }
 
 /** One item of a clean-up plan: a worktree and a branch whose pull request is merged. */
+export function makeCleanupContainer(patch: Partial<CleanupContainer> = {}): CleanupContainer {
+  return {
+    id: "c".repeat(64),
+    engine: "podman",
+    name: "shop-db-1",
+    image: "docker.io/library/postgres:17",
+    running: true,
+    auto_remove: false,
+    session_id: "s1",
+    session_title: "Fix the login",
+    ...patch,
+  };
+}
+
 export function makeCleanupItem(patch: Partial<CleanupItem> = {}): CleanupItem {
   return {
     session_id: "s1",

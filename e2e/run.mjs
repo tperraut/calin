@@ -83,7 +83,7 @@ const skillOption = (page) => page.getByRole("option", { name: /\$e2e-skill/ });
 let failed = false;
 let current;
 try {
-  const { base, api, check, open, repo } = env;
+  const { base, api, check, open, repo, container } = env;
   const checkTaskPicker = async (view, viewport) => {
     const option = skillOption(view.page);
     await option.waitFor();
@@ -2301,6 +2301,44 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   });
   check("a script gets no confirmation to clean up", cleanupToken.status === 403, String(cleanupToken.status));
 
+  // ---- Archiving a task that is not merged but has containers offers those alone (workspace spec,
+  // section 2, "Containers of a task").
+  const databaseId = await startTask("Try a database", [alpha]);
+  await settled(databaseId, "review");
+  const databaseRepo = (await api("GET", `/sessions/${databaseId}`)).body.repos[0];
+  const [shopDb, shopCache] = ["1".repeat(64), "2".repeat(64)];
+  container.put(shopDb, { session: databaseId, name: "shop-db-1", rm: true });
+  container.put(shopCache, { session: databaseId, name: "shop-cache-1" });
+  container.put("3".repeat(64), { session: "01ARZ3NDEKTSV4RRFFQ69G5FAV", name: "someone-elses" });
+  await page.goto(`${base}/`);
+  await tasks.getByRole("link", { name: "Try a database" }).waitFor({ timeout: 15000 });
+  await rowOf("Try a database").getByRole("button", { name: "Archive" }).click();
+  const containerOffer = page.getByRole("dialog", { name: "Archive and clean up?" });
+  await containerOffer.waitFor({ timeout: 15000 });
+  const containerText = await containerOffer.innerText();
+  const boxOf = (dialog, name) => dialog.getByRole("checkbox", { name: `Remove the container ${name}` });
+  check(
+    "archiving a task that is not merged offers its containers alone, unticked, and says what is lost",
+    (await containerOffer.getByRole("checkbox").count()) === 2 &&
+      !(await boxOf(containerOffer, "shop-db-1").isChecked()) &&
+      !(await boxOf(containerOffer, "shop-cache-1").isChecked()) &&
+      containerText.includes("The data inside a removed container is lost") &&
+      containerText.includes("its anonymous volumes are deleted with it") &&
+      !containerText.includes(databaseRepo.branch),
+    containerText.slice(0, 500),
+  );
+  check("nothing can be cleaned up before a container is ticked", await containerOffer.getByRole("button", { name: "Archive and clean up" }).isDisabled());
+  await boxOf(containerOffer, "shop-db-1").check();
+  const oneContainer = page.getByRole("dialog", { name: "Archive, and clean up 1 container?" });
+  await oneContainer.waitFor({ timeout: 5000 });
+  await list.shot("archive-containers");
+  await oneContainer.getByRole("button", { name: "Archive and clean up" }).click();
+  await page.locator('[data-part="toasts"] [role="status"]').filter({ hasText: "Archived “Try a database”. Cleaned up 1 container." }).waitFor({ timeout: 15000 });
+  check(
+    "only the ticked container is removed, and the worktree and its branch stay",
+    !container.exists(shopDb) && container.exists(shopCache) && existsSync(databaseRepo.path) && branchExists(alpha.path, databaseRepo.branch),
+  );
+
   // ---- Settings, Worktrees, on a phone: Clean up what no active task uses; the rest is skipped
   // with its reason, and a branch that is not merged stays.
   const leftoverId = await startTask("Leave a draft behind", [alpha]);
@@ -2346,11 +2384,24 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
     planned.slice(0, 400),
   );
   check("the clean-up dialog never scrolls sideways on a phone", !(await overflows(cleanupPhone.page)) && await planDialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  const cacheBox = boxOf(planDialog, "shop-cache-1");
+  check(
+    "Settings lists the container of the archived task, unticked, and not one of a session Calin does not know",
+    !(await cacheBox.isChecked()) && planned.includes("Try a database") && !planned.includes("someone-elses"),
+  );
+  await cacheBox.scrollIntoViewIfNeeded();
+  const cacheTarget = await planDialog.locator("label").filter({ hasText: "shop-cache-1" }).boundingBox();
+  check("a container's box is a 44 px target on a phone", cacheTarget.height >= 44, JSON.stringify(cacheTarget));
+  await cacheBox.check();
   await cleanupPhone.shot("settings-cleanup");
   await planDialog.getByRole("button", { name: "Clean up", exact: true }).click();
   const phoneDone = cleanupPhone.page.getByRole("dialog", { name: "Clean-up done" });
   await phoneDone.waitFor({ timeout: 15000 });
   await cleanupPhone.shot("settings-cleanup-done");
+  check(
+    "the container ticked in Settings is removed, and the one it did not list is left",
+    !container.exists(shopCache) && container.exists("3".repeat(64)) && (await phoneDone.innerText()).includes("Container removed"),
+  );
   check(
     "file-only cleanup removes the archived worktree and preserves its unpushed commit",
     !existsSync(leftover.path) && runGit(alpha.path, "rev-parse", `refs/heads/${leftover.branch}`) === keptTip,
