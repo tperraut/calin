@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0 (2026-12-31)
+
+### Features
+
+- **update:** look every 15 minutes, type the interval, keep the icon in the status bar ([df50303](https://github.com/tperraut/calin/commit/df50303583df6e4b8dc9891faa32ef0433da2c0b))
+
 ## v0.4.0 (2026-12-31)
 
 ### Features
