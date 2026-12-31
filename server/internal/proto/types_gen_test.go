@@ -30,6 +30,7 @@ var readByName = map[string]func([]byte) (Message, error){
 	"AvailableUpdate":           readType[AvailableUpdate],
 	"BrowserKey":                readType[BrowserKey],
 	"BrowserStatus":             readType[BrowserStatus],
+	"CalinDisk":                 readType[CalinDisk],
 	"CatalogEntry":              readType[CatalogEntry],
 	"CatalogFile":               readType[CatalogFile],
 	"CatalogKind":               readType[CatalogKind],

@@ -526,6 +526,24 @@ type SystemMemory struct {
 
 	// Size of that disk.
 	DiskTotalBytes *uint64 `json:"disk_total_bytes"`
+
+	// What Calin uses on its disks, as last measured; absent until the first
+	// measure ends.
+	CalinDisk *CalinDisk `json:"calin_disk"`
+}
+
+// The disk space Calin uses, measured in the background: the sizes of the
+// files, so data the disk stores once for several files counts for each.
+type CalinDisk struct {
+	// The `.worktrees` folders of the registered repos.
+	WorktreesBytes uint64 `json:"worktrees_bytes"`
+
+	// The tasks' own folders: logs, attachments, artifacts and what agents
+	// write in their work folder; and the uploads not sent yet.
+	TasksBytes uint64 `json:"tasks_bytes"`
+
+	// The SQLite index.
+	DatabaseBytes uint64 `json:"database_bytes"`
 }
 
 // What `Health` says of private network mode.

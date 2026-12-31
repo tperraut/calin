@@ -23,6 +23,7 @@ const use: SystemMemory = {
   cpu_percent: 23,
   disk_free_bytes: 846 * GB,
   disk_total_bytes: 929 * GB,
+  calin_disk: { worktrees_bytes: 18 * GB, tasks_bytes: 32 * GB, database_bytes: 162 * MB },
 };
 
 describe("the use of the machine as text", () => {
@@ -63,7 +64,8 @@ describe("the use of the machine as text", () => {
       "Processor: 23% in use, All cores together. " +
         "Memory: 21% in use, 10.0 GB used of 46.8 GB, Used by Calin: 6.7 GB, Server: 142 MB, " +
         "Agents, terminals, git (94 processes): 6.6 GB. " +
-        "Disk: 9% in use, 846 GB free of 929 GB.",
+        "Disk: 9% in use, 846 GB free of 929 GB, Used by Calin (estimate): 50.2 GB, " +
+        "Worktrees: 18.0 GB, Task files, temporary ones included: 32.0 GB, Database: 162 MB.",
     );
     expect(readingsText(readingsOf({ ...use, children_count: 1 }))).toContain("(1 process)");
   });
@@ -78,6 +80,12 @@ describe("the use of the machine as text", () => {
     );
   });
 
+  it("leaves out Calin's disk space until the server has measured it", () => {
+    expect(readingsText(readingsOf({ ...use, calin_disk: null }))).toMatch(
+      /Disk: 9% in use, 846 GB free of 929 GB\.$/,
+    );
+  });
+
   it("leaves out what the server could not read", () => {
     const unread: SystemMemory = {
       server_bytes: 142 * MB,
@@ -88,6 +96,7 @@ describe("the use of the machine as text", () => {
       cpu_percent: null,
       disk_free_bytes: null,
       disk_total_bytes: null,
+      calin_disk: null,
     };
     expect(readingsText(readingsOf(unread))).toBe("Memory: Used by Calin: 142 MB.");
   });

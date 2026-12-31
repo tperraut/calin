@@ -1369,6 +1369,48 @@ func (v *BrowserStatus) decode(d *decoder) {
 func (v BrowserStatus) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *BrowserStatus) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
+var fieldsOfCalinDisk = []string{"worktrees_bytes", "tasks_bytes", "database_bytes"}
+
+func (v *CalinDisk) encode(e *encoder) {
+	e.raw(`{"worktrees_bytes":`)
+	writeUint64(&v.WorktreesBytes, e)
+	e.raw(`,"tasks_bytes":`)
+	writeUint64(&v.TasksBytes, e)
+	e.raw(`,"database_bytes":`)
+	writeUint64(&v.DatabaseBytes, e)
+	e.raw(`}`)
+}
+
+func (v *CalinDisk) decode(d *decoder) {
+	if !d.openObject("struct CalinDisk") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "worktrees_bytes":
+			if d.markSeen(&seen, 1<<0, "worktrees_bytes") {
+				readUint64(&v.WorktreesBytes, d)
+			}
+		case "tasks_bytes":
+			if d.markSeen(&seen, 1<<1, "tasks_bytes") {
+				readUint64(&v.TasksBytes, d)
+			}
+		case "database_bytes":
+			if d.markSeen(&seen, 1<<2, "database_bytes") {
+				readUint64(&v.DatabaseBytes, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x7, fieldsOfCalinDisk)
+	d.closeObject()
+}
+
+func (v CalinDisk) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *CalinDisk) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
 var fieldsOfCatalogEntry = []string{"kind", "name", "description", "source", "path"}
 
 func (v *CatalogEntry) encode(e *encoder) {
@@ -12989,7 +13031,7 @@ func (v *StepTodoManual) decodeMembers(d *decoder, seen uint64) {
 
 func (v StepTodoManual) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
 
-var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count", "machine_used_bytes", "machine_total_bytes", "cpu_percent", "disk_free_bytes", "disk_total_bytes"}
+var fieldsOfSystemMemory = []string{"server_bytes", "children_bytes", "children_count", "machine_used_bytes", "machine_total_bytes", "cpu_percent", "disk_free_bytes", "disk_total_bytes", "calin_disk"}
 
 func (v *SystemMemory) encode(e *encoder) {
 	e.raw(`{"server_bytes":`)
@@ -13008,6 +13050,8 @@ func (v *SystemMemory) encode(e *encoder) {
 	writeOption(&v.DiskFreeBytes, e, writeUint64)
 	e.raw(`,"disk_total_bytes":`)
 	writeOption(&v.DiskTotalBytes, e, writeUint64)
+	e.raw(`,"calin_disk":`)
+	writeOption(&v.CalinDisk, e, (*CalinDisk).encode)
 	e.raw(`}`)
 }
 
@@ -13049,6 +13093,10 @@ func (v *SystemMemory) decode(d *decoder) {
 		case "disk_total_bytes":
 			if d.markSeen(&seen, 1<<7, "disk_total_bytes") {
 				readOption(&v.DiskTotalBytes, d, readUint64)
+			}
+		case "calin_disk":
+			if d.markSeen(&seen, 1<<8, "calin_disk") {
+				readOption(&v.CalinDisk, d, (*CalinDisk).decode)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")

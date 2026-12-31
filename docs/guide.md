@@ -1401,6 +1401,14 @@ still runs below it (agent CLIs, terminals, git, with their children), then each
 memory that several processes share is split between them (their proportional set size), so it counts
 once; on macOS each process counts its physical footprint, the figure Activity Monitor shows.
 
+The disk's block adds an estimate of what Calin uses: the worktrees (the `.worktrees` folder of
+each repo Calin knows, on another disk too), the task files (the tasks' own folders in the data directory: logs,
+attachments, artifacts and everything agents write in their work folder, with the uploads not sent
+yet) and the database. What agents write elsewhere, as in `/tmp`, is not counted. The files' sizes
+are added up, so data the disk stores once for several files counts for each. The server measures
+in the background, at most every 10 minutes and only while someone looks at Calin; the last measure
+stays until the next one ends, and the lines are absent before the first.
+
 The numbers are read every 10 seconds while the tab is visible and once when it shows again; a
 failed read keeps the last value, and a number the system does not give is left out. When the bar is
 narrow the repeated units go first (`10.0 / 46.8 GB (21%)`), then the disk's sizes, then the

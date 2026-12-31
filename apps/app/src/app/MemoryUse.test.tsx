@@ -15,6 +15,7 @@ const use: SystemMemory = {
   cpu_percent: 23,
   disk_free_bytes: 846 * GB,
   disk_total_bytes: 929 * GB,
+  calin_disk: { worktrees_bytes: 18 * GB, tasks_bytes: 32 * GB, database_bytes: 162 * MB },
 };
 
 const memory = { getSystemMemory: () => Promise.resolve(use) };
@@ -48,6 +49,8 @@ describe("the use of the machine in the status bar", () => {
     ).toEqual(["23%", "21%", "9%"]);
     expect(blocks[1]?.textContent).toContain("Used by Calin6.7 GB");
     expect(blocks[2]?.textContent).toContain("846 GB free of 929 GB");
+    expect(blocks[2]?.textContent).toContain("Used by Calin (estimate)50.2 GB");
+    expect(blocks[2]?.textContent).toContain("Worktrees18.0 GB");
   });
 
   it("opens its tooltip on keyboard focus", async () => {
