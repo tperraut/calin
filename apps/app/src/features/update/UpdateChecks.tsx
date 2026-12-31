@@ -20,7 +20,7 @@ function LastCheck(props: { status: UpdateStatus }) {
   return (
     <>
       <div class="flex flex-wrap items-center gap-3">
-        <Button disabled={busy()} onClick={() => run(updates.check)}>
+        <Button disabled={busy()} onClick={() => run(() => updates.check())}>
           {busy() ? "Checking…" : "Check now"}
         </Button>
         <span role="status" class="text-small text-muted">
