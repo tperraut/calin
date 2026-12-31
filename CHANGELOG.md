@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.0 (2026-12-31)
+
+### Features
+
+- **app:** offer to remove a task's containers when it is archived ([59ae6a0](https://github.com/tperraut/calin/commit/59ae6a033b94880d3fcde13a6a8c27df11a962c3))
+- **server:** list a task's containers and remove the confirmed ones ([3972915](https://github.com/tperraut/calin/commit/397291518720162941488c1cbb4e72f9c0fea824))
+
+### Fixes
+
+- **server:** start no turn of a session while its container is removed ([a128a73](https://github.com/tperraut/calin/commit/a128a73412a0567691a075d2876392ef605effdd))
+- **core:** open a session whose root is lost, and say that a note below an archived one stays unread ([625763c](https://github.com/tperraut/calin/commit/625763cdd4c15cf4f17896769518964c1a6be4d2))
+- **server:** decide what a clean-up deletes after its containers are gone ([8c1bedf](https://github.com/tperraut/calin/commit/8c1bedfa4ccbb3698a90fb558e7561a4b7cd0db4))
+- **core:** no session below an archived one starts an agent or keeps it ([34b3a03](https://github.com/tperraut/calin/commit/34b3a0398515f91dbfbcf44b5e97e4b32357dc6b))
+- **app:** say that a --rm container may lose its anonymous volumes ([f4d72ac](https://github.com/tperraut/calin/commit/f4d72aca5dff94bbf9bc2d0f78527bd99234dfa8))
+- **core:** archiving a task releases the agents of the sessions below it ([1e5ca3e](https://github.com/tperraut/calin/commit/1e5ca3e1efe5f653871971626cfa98411b01b487))
+
 ## v0.3.0 (2026-12-31)
 
 ### Features
