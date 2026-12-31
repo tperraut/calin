@@ -159,6 +159,7 @@ func (d *driver) revokeToken() {
 // startPrompt is the system prompt of an agent that starts in cwd on runner.
 func (d *driver) startPrompt(cwd, artifacts string, tools bool, runner agents.Runner) string {
 	prompt := promptParts{
+		sessionID: d.id,
 		repos:     d.repos,
 		cwd:       cwd,
 		artifacts: artifacts,
@@ -425,6 +426,7 @@ func (d *driver) armUnheeded() {
 
 // promptParts is what the system prompt of an agent is made of.
 type promptParts struct {
+	sessionID      string
 	repos          []proto.SessionRepo
 	cwd, artifacts string
 	tools          bool
@@ -440,7 +442,7 @@ type rolePart struct{ name, instructions string }
 const plannerPrompt = "\nOnly you can use `decide_compaction` for yourself or a descendant. Treat suggestions as optional. Compact only at a safe checkpoint when losing detail is acceptable. You can defer, decline or ignore them.\n"
 
 func (m *Manager) systemPrompt(ctx context.Context, p *promptParts) string {
-	text := briefing.SystemPrompt(p.repos, p.cwd, p.tools, p.child) + briefing.Artifacts(p.artifacts)
+	text := briefing.SystemPrompt(p.repos, p.cwd, p.tools, p.child) + briefing.Artifacts(p.artifacts) + briefing.Containers(p.sessionID)
 	if p.tools && (p.child == nil || p.child.CanDispatch) {
 		text += m.teamRoster(ctx, p.runner, p.model, p.effort)
 	}

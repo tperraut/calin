@@ -96,13 +96,15 @@ type ConfirmRemoveWorktrees struct {
 }
 
 // Removes worktrees and deletes merged session branches, exactly these,
-// at these commits (workspace spec, section 2, "Cleaning up merged work").
+// at these commits, and removes exactly these containers (workspace spec,
+// section 2, "Cleaning up merged work").
 //
 //wire:variant ConfirmAction clean_up
 type ConfirmCleanUp struct {
-	Scope          CleanupScope    `json:"scope"`
-	Items          []CleanupTarget `json:"items"`
-	DiscardUnsaved bool            `json:"discard_unsaved"`
+	Scope          CleanupScope             `json:"scope"`
+	Items          []CleanupTarget          `json:"items"`
+	DiscardUnsaved bool                     `json:"discard_unsaved"`
+	Containers     []CleanupContainerTarget `json:"containers" wire:"default" ts:"optional"`
 }
 
 //wire:variant ConfirmAction delete_attachment

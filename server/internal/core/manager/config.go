@@ -1,8 +1,10 @@
 package manager
 
 import (
+	"context"
 	"time"
 
+	"calin/internal/containers"
 	"calin/internal/core"
 )
 
@@ -49,10 +51,21 @@ type Config struct {
 	HomePullPoll time.Duration
 	// HomePullLimit is how long a pull of the home repo may take before git is killed.
 	HomePullLimit time.Duration
+	// Containers are the container engines of this machine. The default has none: dry run and tests
+	// never look at the real ones.
+	Containers ContainerEngines
 	// InterruptGrace is how long an interrupted turn may take to end before the agent is restarted
 	// on its conversation: a tool call the CLI cannot cut short must not keep the session
 	// `running` for good.
 	InterruptGrace time.Duration
+}
+
+// ContainerEngines lists, reads again and removes the containers agents labelled with their session.
+// List never fails and never takes long; the errors of the others are written for the user.
+type ContainerEngines interface {
+	List(ctx context.Context) []containers.Container
+	Get(ctx context.Context, engine, id string) (containers.Container, error)
+	Remove(ctx context.Context, engine, id string) error
 }
 
 // IdleHandoff says when a lead that rested for long starts over on a checkpoint.
@@ -83,5 +96,6 @@ func DefaultConfig() Config {
 		HomePullPoll:    15 * time.Second,
 		HomePullLimit:   2 * time.Minute,
 		InterruptGrace:  15 * time.Second,
+		Containers:      containers.New(),
 	}
 }

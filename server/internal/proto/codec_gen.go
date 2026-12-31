@@ -1997,6 +1997,166 @@ func (v *CleanOutcome) decode(d *decoder) {
 func (v CleanOutcome) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *CleanOutcome) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
+var fieldsOfCleanupContainer = []string{"id", "engine", "name", "image", "running", "auto_remove", "session_id", "session_title"}
+
+func (v *CleanupContainer) encode(e *encoder) {
+	e.raw(`{"id":`)
+	writeString(&v.ID, e)
+	e.raw(`,"engine":`)
+	writeString(&v.Engine, e)
+	e.raw(`,"name":`)
+	writeString(&v.Name, e)
+	e.raw(`,"image":`)
+	writeString(&v.Image, e)
+	e.raw(`,"running":`)
+	writeBool(&v.Running, e)
+	e.raw(`,"auto_remove":`)
+	writeBool(&v.AutoRemove, e)
+	e.raw(`,"session_id":`)
+	writeString(&v.SessionID, e)
+	e.raw(`,"session_title":`)
+	writeString(&v.SessionTitle, e)
+	e.raw(`}`)
+}
+
+func (v *CleanupContainer) decode(d *decoder) {
+	if !d.openObject("struct CleanupContainer") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "id":
+			if d.markSeen(&seen, 1<<0, "id") {
+				readString(&v.ID, d)
+			}
+		case "engine":
+			if d.markSeen(&seen, 1<<1, "engine") {
+				readString(&v.Engine, d)
+			}
+		case "name":
+			if d.markSeen(&seen, 1<<2, "name") {
+				readString(&v.Name, d)
+			}
+		case "image":
+			if d.markSeen(&seen, 1<<3, "image") {
+				readString(&v.Image, d)
+			}
+		case "running":
+			if d.markSeen(&seen, 1<<4, "running") {
+				readBool(&v.Running, d)
+			}
+		case "auto_remove":
+			if d.markSeen(&seen, 1<<5, "auto_remove") {
+				readBool(&v.AutoRemove, d)
+			}
+		case "session_id":
+			if d.markSeen(&seen, 1<<6, "session_id") {
+				readString(&v.SessionID, d)
+			}
+		case "session_title":
+			if d.markSeen(&seen, 1<<7, "session_title") {
+				readString(&v.SessionTitle, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0xff, fieldsOfCleanupContainer)
+	d.closeObject()
+}
+
+func (v CleanupContainer) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *CleanupContainer) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
+
+var fieldsOfCleanupContainerOutcome = []string{"id", "refused"}
+
+func (v *CleanupContainerOutcome) encode(e *encoder) {
+	e.raw(`{"id":`)
+	writeString(&v.ID, e)
+	if v.Refused != nil {
+		e.raw(`,"refused":`)
+		writeOption(&v.Refused, e, writeString)
+	}
+	e.raw(`}`)
+}
+
+func (v *CleanupContainerOutcome) decode(d *decoder) {
+	if !d.openObject("struct CleanupContainerOutcome") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "id":
+			if d.markSeen(&seen, 1<<0, "id") {
+				readString(&v.ID, d)
+			}
+		case "refused":
+			if d.markSeen(&seen, 1<<1, "refused") {
+				readOption(&v.Refused, d, readString)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x1, fieldsOfCleanupContainerOutcome)
+	d.closeObject()
+}
+
+func (v CleanupContainerOutcome) MarshalJSONTo(enc *jsontext.Encoder) error {
+	return marshalTo(enc, &v)
+}
+func (v *CleanupContainerOutcome) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
+
+var fieldsOfCleanupContainerTarget = []string{"id", "engine", "session_id"}
+
+func (v *CleanupContainerTarget) encode(e *encoder) {
+	e.raw(`{"id":`)
+	writeString(&v.ID, e)
+	e.raw(`,"engine":`)
+	writeString(&v.Engine, e)
+	e.raw(`,"session_id":`)
+	writeString(&v.SessionID, e)
+	e.raw(`}`)
+}
+
+func (v *CleanupContainerTarget) decode(d *decoder) {
+	if !d.openObject("struct CleanupContainerTarget") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "id":
+			if d.markSeen(&seen, 1<<0, "id") {
+				readString(&v.ID, d)
+			}
+		case "engine":
+			if d.markSeen(&seen, 1<<1, "engine") {
+				readString(&v.Engine, d)
+			}
+		case "session_id":
+			if d.markSeen(&seen, 1<<2, "session_id") {
+				readString(&v.SessionID, d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x7, fieldsOfCleanupContainerTarget)
+	d.closeObject()
+}
+
+func (v CleanupContainerTarget) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *CleanupContainerTarget) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
+
 var fieldsOfCleanupItem = []string{"session_id", "session_title", "session_repo_id", "repo_id", "repo_name", "branch", "worktree", "merged", "branch_kept", "local_tip", "remote_tip", "remote_kept", "uncommitted", "unsaved_commits", "ignored", "other_branch"}
 
 func (v *CleanupItem) encode(e *encoder) {
@@ -2344,7 +2504,7 @@ func (v *CleanupOutcome) decode(d *decoder) {
 func (v CleanupOutcome) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *CleanupOutcome) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfCleanupPlan = []string{"items", "skipped", "all_merged"}
+var fieldsOfCleanupPlan = []string{"items", "skipped", "all_merged", "containers"}
 
 func (v *CleanupPlan) encode(e *encoder) {
 	e.raw(`{"items":`)
@@ -2353,6 +2513,8 @@ func (v *CleanupPlan) encode(e *encoder) {
 	writeList(&v.Skipped, e, (*CleanupSkip).encode)
 	e.raw(`,"all_merged":`)
 	writeBool(&v.AllMerged, e)
+	e.raw(`,"containers":`)
+	writeList(&v.Containers, e, (*CleanupContainer).encode)
 	e.raw(`}`)
 }
 
@@ -2375,6 +2537,10 @@ func (v *CleanupPlan) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<2, "all_merged") {
 				readBool(&v.AllMerged, d)
 			}
+		case "containers":
+			if d.markSeen(&seen, 1<<3, "containers") {
+				readList(&v.Containers, d, (*CleanupContainer).decode)
+			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
@@ -2386,7 +2552,7 @@ func (v *CleanupPlan) decode(d *decoder) {
 func (v CleanupPlan) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *CleanupPlan) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfCleanupRequest = []string{"scope", "items", "discard_unsaved"}
+var fieldsOfCleanupRequest = []string{"scope", "items", "discard_unsaved", "containers"}
 
 func (v *CleanupRequest) encode(e *encoder) {
 	e.raw(`{"scope":`)
@@ -2395,6 +2561,8 @@ func (v *CleanupRequest) encode(e *encoder) {
 	writeList(&v.Items, e, (*CleanupTarget).encode)
 	e.raw(`,"discard_unsaved":`)
 	writeBool(&v.DiscardUnsaved, e)
+	e.raw(`,"containers":`)
+	writeList(&v.Containers, e, (*CleanupContainerTarget).encode)
 	e.raw(`}`)
 }
 
@@ -2417,6 +2585,10 @@ func (v *CleanupRequest) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<2, "discard_unsaved") {
 				readBool(&v.DiscardUnsaved, d)
 			}
+		case "containers":
+			if d.markSeen(&seen, 1<<3, "containers") {
+				readList(&v.Containers, d, (*CleanupContainerTarget).decode)
+			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
@@ -2428,11 +2600,13 @@ func (v *CleanupRequest) decode(d *decoder) {
 func (v CleanupRequest) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *CleanupRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var fieldsOfCleanupResult = []string{"items"}
+var fieldsOfCleanupResult = []string{"items", "containers"}
 
 func (v *CleanupResult) encode(e *encoder) {
 	e.raw(`{"items":`)
 	writeList(&v.Items, e, (*CleanupOutcome).encode)
+	e.raw(`,"containers":`)
+	writeList(&v.Containers, e, (*CleanupContainerOutcome).encode)
 	e.raw(`}`)
 }
 
@@ -2446,6 +2620,10 @@ func (v *CleanupResult) decode(d *decoder) {
 		case "items":
 			if d.markSeen(&seen, 1<<0, "items") {
 				readList(&v.Items, d, (*CleanupOutcome).decode)
+			}
+		case "containers":
+			if d.markSeen(&seen, 1<<1, "containers") {
+				readList(&v.Containers, d, (*CleanupContainerOutcome).decode)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
@@ -2939,7 +3117,7 @@ func decodeConfirmAction(v *ConfirmAction, d *decoder) {
 
 func (*ConfirmCleanUp) isConfirmAction() {}
 
-var fieldsOfConfirmCleanUp = []string{"scope", "items", "discard_unsaved"}
+var fieldsOfConfirmCleanUp = []string{"scope", "items", "discard_unsaved", "containers"}
 
 func (v *ConfirmCleanUp) encode(e *encoder) {
 	e.raw(`{"action":"clean_up","scope":`)
@@ -2948,6 +3126,8 @@ func (v *ConfirmCleanUp) encode(e *encoder) {
 	writeList(&v.Items, e, (*CleanupTarget).encode)
 	e.raw(`,"discard_unsaved":`)
 	writeBool(&v.DiscardUnsaved, e)
+	e.raw(`,"containers":`)
+	writeList(&v.Containers, e, (*CleanupContainerTarget).encode)
 	e.raw(`}`)
 }
 
@@ -2965,6 +3145,10 @@ func (v *ConfirmCleanUp) decodeMembers(d *decoder, seen uint64) {
 		case "discard_unsaved":
 			if d.markSeen(&seen, 1<<2, "discard_unsaved") {
 				readBool(&v.DiscardUnsaved, d)
+			}
+		case "containers":
+			if d.markSeen(&seen, 1<<3, "containers") {
+				readList(&v.Containers, d, (*CleanupContainerTarget).decode)
 			}
 		default:
 			d.tagOrUnknown(&seen, "action")
