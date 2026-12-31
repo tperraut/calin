@@ -547,7 +547,8 @@ address and every link to it still open it. Its state becomes **Done**; unarchiv
 review. In the background, archiving frees the disk the task's
 worktrees use for build outputs and installed dependencies (`target/`, `node_modules/`, `.venv/`
 and the like, only when git ignores them; never a file, nor a session with a terminal open), and
-the transcript says what was freed. A repo with a **Clean** command gets it run first in each
+the transcript says what was freed. A git repository created inside such a folder goes with it, so
+keep work you want outside build folders. A repo with a **Clean** command gets it run first in each
 worktree; the transcript says how it ended and names any tracked file it changed (nothing is put
 back). Unarchiving runs each freed repo's setup command again, so
 its dependencies come back. When every repo of the task
