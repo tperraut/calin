@@ -1,6 +1,6 @@
 import { onSettled, Show, useContext } from "solid-js";
 import { doctorOf } from "../features/settings/doctor";
-import { UpdateIcon } from "../features/update";
+import { UpdateStatusIcon } from "../features/update";
 import { IconButton } from "../ui/IconButton";
 import { TaskCounts, TodayCost, UsageArea } from "./Counts";
 import { href } from "./address";
@@ -43,7 +43,7 @@ export function StatusBar() {
         />
         <TaskCounts />
         <GcloudButton placement="above" />
-        <UpdateIcon placement="above" plain />
+        <UpdateStatusIcon />
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />

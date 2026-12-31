@@ -66,7 +66,7 @@ The Linux binary is static: it runs on any distribution. The Mac binary is not n
 ## 4. Finding an update
 
 The server reads the latest release from GitHub's public API at start and then every
-`update_check_minutes` (Settings; default 60, 0 is never). A change applies at once. Never in dry
+`update_check_minutes` (Settings; default 15, 0 is never). A change applies at once. Never in dry
 run. A failed check is logged, keeps what was known and waits for its next turn. Drafts,
 pre-releases, a version that is not newer and a release without this system's binary or its digest
 offer nothing.
@@ -99,11 +99,16 @@ the update, with the reason and the commands to run instead of the button.
 
 ## 6. In the app
 
-An icon with a green dot in the status bar, after Google Cloud's, only while an update is available;
-on a phone, a filled icon in the top bar. Its dialog names both versions, draws the notes as the app draws a GitHub
-description (plain tags only: no script, no image from elsewhere) and scrolls them alone when they
-are long, warns about running tasks and asks to confirm. From then on a full-screen loader takes
-every click and key, in every open tab, until the server answers again; then the page reloads. When
-the update failed or went back, the page opens again and says why. After 7 minutes (5 for the
-download, the rest for the trial and the restart) the loader offers to reload, so that no tab stays
-locked. A tab that was away during the update reloads when it finds another version than its own.
+An icon always in the status bar, after Google Cloud's. With a green dot while an update is available:
+a click opens the update's dialog. Without one, a click looks for an update now, then opens the
+dialog, or says that this version is the latest or why the look failed. It is greyed out where Calin
+never looks (a `dev` build, a dry run). On a phone, a filled icon in the top bar, only while an update
+is available.
+
+The dialog names both versions, draws the notes as the app draws a GitHub description (plain tags
+only: no script, no image from elsewhere) and scrolls them alone when they are long, warns about
+running tasks and asks to confirm. From then on a full-screen loader takes every click and key,
+in every open tab, until the server answers again; then the page reloads. When the update failed
+or went back, the page opens again and says why. After 7 minutes (5 for the download, the rest
+for the trial and the restart) the loader offers to reload, so that no tab stays locked. A tab
+that was away during the update reloads when it finds another version than its own.

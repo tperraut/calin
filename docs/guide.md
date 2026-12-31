@@ -96,15 +96,17 @@ a home repo, which is the intended way to work.
 
 ### Updates
 
-A released Calin looks for a newer release on GitHub when it starts and then every 60 minutes.
+A released Calin looks for a newer release on GitHub when it starts and then every 15 minutes.
 **Settings → Behaviour** sets how often (`update_check_minutes`, at most 1440, a day; 0 is never),
 and a change applies at once. A Calin you built yourself says its version is `dev`: it never looks
 and never updates. Nor does a dry run.
 
 The same page says when the last check ran and why it failed, and **Check now** looks at once.
 
-When there is a new version, an icon with a green dot shows in the status bar, after **Google
-Cloud**; on a phone it is in the top bar of the main pages. It opens a dialog with the release notes.
+The update icon is always in the status bar, after **Google Cloud**. A click looks for a new version at
+once, and opens the update's dialog when there is one. When Calin already found one, the icon has a
+green dot and a click opens the dialog, with the release notes. On a phone the icon is in the top bar
+of the main pages, only when there is a new version.
 Nothing installs by itself: you press **Update** there to confirm. Calin then
 
 1. downloads the new binary beside the one that runs, compares its size and SHA-256 with the
