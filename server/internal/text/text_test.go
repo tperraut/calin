@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,6 +53,16 @@ func TestOSErrorSaysWhatTheSystemSaid(t *testing.T) {
 		}
 	}
 	if got := OSError(errors.New("other")); got != "other" {
+		t.Error(got)
+	}
+}
+
+func TestCutKeepsWhatIsShorterThanTheLimit(t *testing.T) {
+	short := strings.Repeat("é", 9)
+	if got := Cut(short, 10); got != short {
+		t.Error(got)
+	}
+	if got := Cut(short+"é", 10); got != short+"…" {
 		t.Error(got)
 	}
 }

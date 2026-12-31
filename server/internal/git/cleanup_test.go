@@ -349,9 +349,3 @@ func TestUnknownRemoteOnlyMattersForABranchThatIsThere(t *testing.T) {
 	equal(t, must(m.delete(BranchDeletion{m.clone, "nope", mergedBranch, tip, nil}))(t), RemoteDeletion{State: RemoteNotAsked})
 	isTrue(t, !m.localExists())
 }
-
-func TestRemoteMessageIsCutOnlyWhenItReachesTheLimit(t *testing.T) {
-	short := strings.Repeat("é", RemoteMessageLimit-1)
-	equal(t, remoteMessage(short), short)
-	equal(t, remoteMessage(short+"é"), short+"…")
-}
