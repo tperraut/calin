@@ -39,8 +39,8 @@ type driver struct {
 	archived bool
 	// deliveryOwed is true while the task may be `done` once its lead rests.
 	deliveryOwed bool
-	// releaseOwed is true from the move to `done` until the agent is released, once whoever asked for
-	// the move has its answer and no background work is left.
+	// releaseOwed is true from the move to `done`, or from archiving a session above, until the agent
+	// is released, once whoever asked for it has its answer and no background work is left.
 	releaseOwed bool
 	title       string
 	prompt      string
@@ -317,7 +317,7 @@ func (d *driver) afterStep() bool {
 	if d.deliveryOwed && !d.goesOn(d.finishDelivered(), "could not make the task done") {
 		return false
 	}
-	if d.releaseOwed && d.isIdle() && !d.goesOn(d.releaseAgent(), "could not release the agent of a session that is done") {
+	if d.releaseOwed && d.isIdle() && !d.goesOn(d.releaseAgent(), "could not release the agent of a session that is over") {
 		return false
 	}
 	// A slot is for a session that prepares or runs. Every path gives it back with the status; this
