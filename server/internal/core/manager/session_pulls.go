@@ -46,9 +46,11 @@ func (l *pullLinks) session(id string) *proto.Session {
 }
 
 // team is the last event of each session of the task with that root.
-func (l *pullLinks) team(rootID string) map[string]uint64 {
+func (l *pullLinks) team(rootID string) map[string]uint64 { return teamOf(l.sessions, rootID) }
+
+func teamOf(sessions []proto.Session, rootID string) map[string]uint64 {
 	heads := map[string]uint64{}
-	for _, s := range l.sessions {
+	for _, s := range sessions {
 		if s.RootSessionID == rootID {
 			heads[s.ID] = s.HeadSeq
 		}
