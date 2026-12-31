@@ -200,7 +200,10 @@ func (d *driver) receive(one *delivery) error {
 	if err != nil {
 		return err
 	}
-	if d.archived || isCutShort(d.status) {
+	if err := d.readBelowArchived(); err != nil {
+		return err
+	}
+	if d.archived || d.belowArchived || isCutShort(d.status) {
 		// Nothing starts for it; the agent gets it if the user goes on.
 		d.inbox.notes = append(d.inbox.notes, one.text)
 		return nil

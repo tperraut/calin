@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"cmp"
 	"reflect"
 	"strings"
 	"time"
@@ -280,6 +281,9 @@ func (d *driver) freshConversation(id string, model *string) error {
 func (d *driver) message(said string, attachments []proto.Attachment, choice proto.IdleChoice) (*proto.IdleOffer, error) {
 	if d.archived {
 		return nil, archivedError()
+	}
+	if err := d.readBelowArchived(); err != nil || d.belowArchived {
+		return nil, cmp.Or(err, belowArchivedError())
 	}
 	arrived, err := d.arrival(said, choice)
 	if err != nil {
