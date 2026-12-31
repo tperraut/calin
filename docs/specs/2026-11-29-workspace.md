@@ -312,7 +312,8 @@ before confirmation. Only selected items enter the confirmed request. No second 
 The server checks each item's limits again before removing its worktree.
 
 `CleanupPlan::all_merged` (task scope) is true when every `write` repo of the tree is either
-deletable as merged or empty, or has nothing left: the archive dialog appears only then.
+deletable as merged or empty, or has nothing left: the archive dialog offers worktrees and branches
+only then. It also appears for a task that has containers (below).
 
 **Doing it.** `POST /worktrees/cleanup` with `CleanupRequest` (the scope, the items as the dialog
 showed them, `discard_unsaved`) is a confirmed action (GitHub work spec, section 7): its token is
@@ -347,6 +348,41 @@ Calin rebuilds the [checkpoint](2026-12-17-idle-handoff.md) from the task log. I
 a safe, complete checkpoint, it supplies the original objective when safe and asks the agent to
 review the current code and Git history.
 A missing pull request branch supplied to the session is never invented.
+
+### Containers of a task (2026-12-31)
+
+A container an agent started, such as a test database, outlives the agent and its task. Calin lists
+the containers of a task and removes those the user picks. Nothing else removes one: no
+automation, workflow, poller, retention rule or agent tool.
+
+- **The label.** The system prompt of every agent, lead or child, on any runner, asks it to put
+  `calin.session=<its session id>` on each container it starts with podman or docker, Compose
+  services included, without committing the label to a repo. A container without the label, or whose
+  label names a session Calin does not know, is never listed nor touched. An agent may forget the
+  label: its container is then not seen.
+- **The list.** `CleanupPlan::containers`, with the plan's scope: with `task`, the containers of
+  every session of the task's tree; without it, those of the sessions of archived tasks. The
+  containers of imported sessions are left alone. Each has its full id, engine, name, image,
+  session, whether it runs and whether it was started with `--rm`. Stopped ones are listed.
+- **The engines.** `podman` and `docker`, those that are installed, both through the command line of
+  Docker (`server/internal/containers`). `docker` may be an alias of podman: a container both list
+  is podman's. `CALIN_CONTAINER_BIN` names one engine to use instead. The plan is read before a task
+  is archived, so the engines are asked beside git and have three seconds in all: one that is
+  missing, fails or is late adds nothing to the list, which the server's log says. Dry run asks
+  none, unless `CALIN_CONTAINER_BIN` is set (the browser checks name a stand-in).
+- **The dialog.** The containers show in the clean-up dialog, each with its own box, unticked. It
+  says that the data inside a removed container is lost, that its volumes are kept, and that one
+  started with `--rm` loses its anonymous volumes (the engine deletes them itself). When a task is
+  archived, the dialog appears when the clean-up of its merged work is offered, or when it has
+  containers. If the task is not all merged, the dialog shows its containers alone.
+- **Removing.** `CleanupRequest::containers` names the chosen ones (full id, engine, session) and
+  `ConfirmCleanUp` carries them, so the token is bound to exactly these. They go before the
+  worktrees, which they may still write in. For each, in the driver of the task's root (the task
+  cannot be unarchived meanwhile), the server checks that the task is archived, reads the container
+  again by its full id, and refuses when its label is not the one the dialog showed. Then it runs
+  `container rm --force <full id>`, which stops it first, for at most one minute, and never with a
+  flag that deletes volumes. `CleanupResult::containers` says what became of each; one refusal stops
+  no other. Nothing is recorded in the session's log.
 
 ## 3. Keyboard shortcuts
 
@@ -499,9 +535,9 @@ by its address and from every link to it, and can be unarchived at any time.
   turn.
 - Each is a `session_archived` event (`archived: true` or `false`) in the session's log; the
   index keeps the newest as `Session::archived` (optional on the wire, false when absent; index
-  schema 11). Worktrees, branches and links stay; only build folders are freed (below). The web
-  app may then offer the clean-up of section 2, "Cleaning up merged work", which is a confirmed
-  action of its own.
+  schema 11). Worktrees, branches, containers and links stay; only build folders are freed (below).
+  The web app may offer the clean-up of section 2, "Cleaning up merged work" and "Containers of a
+  task", which is a confirmed action of its own.
 - An archived session takes no message and no resume (409 "unarchive it first"). Its page opens
   as any task's, message box included: sending from it unarchives the task first, then sends,
   and a refused unarchive sends nothing and keeps the draft (2026-12-16, replacing a line in

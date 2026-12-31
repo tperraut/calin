@@ -1,11 +1,15 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
+	"calin/internal/containers"
+	"calin/internal/core/manager"
 	"calin/internal/proto"
 )
 
@@ -48,6 +52,55 @@ func TestConfirmedCleanup(t *testing.T) {
 	equal(t, m.git(repo.Path, "branch", "--list", *r.Branch), "")
 	changes := getList[proto.RepoChanges](m, "/sessions/"+id+"/changes")[0]
 	equal(t, changes.BranchDeleted && len(changes.Files) == 0, true)
+}
+
+func TestConfirmedContainerRemoval(t *testing.T) {
+	dir := t.TempDir()
+	program := dir + "/podman"
+	fake, err := os.ReadFile("../../../e2e/fake-podman.sh")
+	check(t, err)
+	writer := exec.Command("sh", "-c", `mkdir "${0%/*}/held" && cat > "$0" && chmod 755 "$0"`, program)
+	writer.Stdin = bytes.NewReader(fake)
+	check(t, writer.Run())
+	m := manage(t, managedOptions{config: func(c *manager.Config) { c.Containers = containers.New(program) }})
+	id := m.review(m.create(`{"prompt":"work"}`).ID).Session.ID
+	one, two := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	for _, container := range []string{one, two} {
+		check(t, os.WriteFile(dir+"/held/"+container, fmt.Appendf(nil, "session=%s name=db rm=false", id), 0o600))
+	}
+	plan := getOne[proto.CleanupPlan](m, "/worktrees/cleanup?task="+id)
+	equal(t, plan.AllMerged || len(plan.Items) > 0, false)
+	equal(t, len(plan.Containers), 2)
+	equal(t, plan.Containers[0], proto.CleanupContainer{ID: one, Engine: "podman", Name: "db", Image: "docker.io/library/postgres:17-alpine", Running: true, SessionID: id, SessionTitle: "work"})
+	m.expect(204, "POST", "/sessions/"+id+"/archive", "")
+
+	const path = "/worktrees/cleanup"
+	target := func(container string) string {
+		return fmt.Sprintf(`{"id":%q,"engine":"podman","session_id":%q}`, container, id)
+	}
+	asking := func(targets ...string) (action, body string) {
+		body = fmt.Sprintf(`{"scope":{"scope":"task","session_id":%q},"items":[],"discard_unsaved":false,"containers":[%s]}`, id, strings.Join(targets, ","))
+		return `{"action":"clean_up",` + body[1:], body
+	}
+	action, body := asking(target(one))
+	m.expect(403, "POST", path, body)
+	none, _ := asking()
+	second, _ := asking(target(two))
+	both, _ := asking(target(one), target(two))
+	for _, other := range []string{none, second, both, strings.Replace(action, `"podman"`, `"docker"`, 1)} {
+		m.confirmed(403, "POST", path, other, body)
+	}
+	equal(t, len(getOne[proto.CleanupPlan](m, path).Containers), 2)
+	result := read[proto.CleanupResult](t, m.confirmed(200, "POST", path, action, body), 200)
+	equal(t, len(result.Items), 0)
+	equal(t, len(result.Containers), 1)
+	equal(t, result.Containers[0], proto.CleanupContainerOutcome{ID: one})
+	left := getOne[proto.CleanupPlan](m, path).Containers
+	equal(t, len(left) == 1 && left[0].ID == two, true)
+	calls, err := os.ReadFile(dir + "/calls")
+	check(t, err)
+	equal(t, strings.Count(string(calls), " rm "), 1)
+	equal(t, strings.Contains(string(calls), "container rm --force "+one+"\n"), true)
 }
 
 func TestWorktreeRemoval(t *testing.T) {

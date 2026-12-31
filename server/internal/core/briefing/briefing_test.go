@@ -79,6 +79,9 @@ func TestToolOutput(t *testing.T) {
 		contains(t, section, "at its source", "saved to a file", "file-reading tool", "instead of running it again", "cannot show that something is absent")
 	}
 }
+func TestContainers(t *testing.T) {
+	contains(t, Containers("01ABC"), "## Containers", "`--label calin.session=01ABC`", "Compose services included", "Never commit the label", "subagent")
+}
 func TestChild(t *testing.T) {
 	repos := []proto.SessionRepo{{Name: "api", Mode: proto.RepoModeWrite, Primary: true}}
 	c := ChildOf{"Ship the release", false}

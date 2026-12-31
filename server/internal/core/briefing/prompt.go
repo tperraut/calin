@@ -1,6 +1,7 @@
 package briefing
 
 import (
+	"calin/internal/containers"
 	"calin/internal/proto"
 	"fmt"
 	"strings"
@@ -58,6 +59,12 @@ func Artifacts(dir string) string {
 	return fmt.Sprintf("\n"+
 		"## Files for the user\n\n"+
 		"Create every file meant for the user to read (a report, a plan, a page, a diagram, a picture) directly in %s (`$CALIN_ARTIFACTS_DIR`), with a clear file name. Never in /tmp or a scratch folder: the user would not see it. Only files directly in this folder, not in a subfolder, are shown to the user as artifacts. Finished archify pages and HTML reports go there: set the tool's or skill's output path to it. Keep it to the few files the user should open. Test screenshot sets, captures for checking, drafts and other intermediate files go elsewhere in the work folder, never in a subfolder of this one. A file that belongs to a repository's change goes in that repository. A subagent you start inside your own process does not see this: put the rule and the path in its brief.\n", dir)
+}
+func Containers(sessionID string) string {
+	label := containers.Label + "=" + sessionID
+	return fmt.Sprintf("\n"+
+		"## Containers\n\n"+
+		"Put the label `%s` on every container you start with podman or docker (`--label %s`), Compose services included. Calin finds the containers of a task by this label, to let the user remove them once it is archived. Never commit the label to a repository: for Compose, set it in a second `-f` file kept outside the repository. A subagent you start inside your own process does not see this: put the label in its brief.\n", label, label)
 }
 func Role(name, instructions string) string {
 	return fmt.Sprintf("\n"+
