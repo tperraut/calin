@@ -454,6 +454,31 @@ func TestASessionBelowAnArchivedOneTakesNoMessage(t *testing.T) {
 	f.play()
 }
 
+func TestANoteToASessionBelowAnArchivedOneIsSaidToStayUnread(t *testing.T) {
+	f := newTree(t)
+	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder := f.dispatchIn(planner.ref, "Code", "coder")
+	coder.endLastTurn()
+	planner.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, planner.id, true))
+	equal(t, f.note(f.root, coder.id, "Use tabs."), NoteOutcome{NoteUnread, proto.SessionStatusReview})
+}
+
+func TestAChildWhoseTaskIsLostStillOpens(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Fix the parser")
+	child.endLastTurn()
+	f.root.hearsReport()
+	f.shutdown()
+	check(t, os.RemoveAll(filepath.Join(f.dir, "sessions", f.root.id)))
+	check(t, os.Remove(filepath.Join(f.dir, "calin.db")))
+	next := f.restart(options{})
+	_, err := next.m.Get(next.ctx, f.root.id)
+	refused(t, err, core.NotFound, "")
+	next.send(child.id, "go on")
+	next.agent()
+}
+
 func TestATurnThatOvertookTheArchiveStillLetsGoOfItsAgent(t *testing.T) {
 	f := newTree(t)
 	child := f.dispatch("Fix the parser")
