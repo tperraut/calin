@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"calin/internal/core"
@@ -122,6 +123,7 @@ func (d *driver) setArchived(archived bool) error {
 	if _, err := d.append(byCalin(&proto.EventSessionArchived{Archived: archived}, nil)); err != nil {
 		return err
 	}
+	d.m.releaseAgentsBelow(d.ctx, d.id, archived)
 	if archived {
 		d.m.freeBuildFoldersLater(d.id)
 		if d.status == proto.SessionStatusDone {
@@ -136,6 +138,31 @@ func (d *driver) setArchived(archived bool) error {
 	}
 	d.m.setUpFreedLater(d.id)
 	return nil
+}
+
+// releaseAgentsBelow has every session below this one, which was just archived or unarchived, release
+// its agent once it rests, or keep it. It waits for none of them.
+func (m *Manager) releaseAgentsBelow(ctx context.Context, sessionID string, archived bool) {
+	below, err := m.descendants(ctx, sessionID)
+	if err != nil {
+		slog.Warn("could not look for the agents below the session", "session", sessionID, "err", err)
+		return
+	}
+	hidden := map[string]bool{sessionID: archived}
+	for _, session := range below {
+		release := session.Archived || hidden[*session.ParentSessionID]
+		hidden[session.ID] = release
+		if !m.hasDriver(session.ID) {
+			continue
+		}
+		err := m.notify(session.ID, "could not release the agent of an archived task", func(d *driver) error {
+			d.releaseOwed = release
+			return nil
+		})
+		if err != nil {
+			slog.Warn("could not release the agent of an archived task", "session", session.ID, "err", err)
+		}
+	}
 }
 
 func (m *Manager) archiveChangeNeeded(ctx context.Context, sessionID string, archived bool) (bool, error) {
