@@ -68,6 +68,13 @@ func (m *Manager) removeContainer(ctx context.Context, scope proto.CleanupScope,
 		if !root.Session.Archived {
 			return conflict("its task is not archived")
 		}
+		owner, err := d.m.Get(d.ctx, asked.SessionID)
+		if err != nil {
+			return err
+		}
+		if status := owner.Session.Status; !status.IsSettled() {
+			return conflict("its session is %s", status)
+		}
 		now, err := d.m.config.Containers.Get(d.ctx, asked.Engine, asked.ID)
 		if err != nil {
 			return conflict("%s", err)
