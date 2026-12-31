@@ -13,11 +13,18 @@ import (
 // with a Copilot review; the values are made up.
 func (f fakeGitHub) answerThreads(threads ...any) {
 	f.t.Helper()
-	f.answer("api-graphql", object{"data": object{"repository": object{"pullRequest": object{"reviewThreads": nodes(threads...)}}}})
+	f.answerActivity(nodes(threads...), nodes())
+}
+
+func (f fakeGitHub) answerActivity(threads, requests object) {
+	f.t.Helper()
+	f.answer("api-graphql", object{"data": object{"repository": object{"pullRequest": object{
+		"reviewThreads": threads, "reviewRequests": requests}}}})
 }
 
 func (f fakeGitHub) threads(number uint32) ([]proto.ReviewThread, error) {
-	return f.ReviewThreads(f.t.Context(), f.work, number)
+	activity, err := f.ReviewActivity(f.t.Context(), f.work, number)
+	return activity.Threads, err
 }
 
 func TestReviewThreadsAreReadWithOneGraphQLCallAndNameTheirReview(t *testing.T) {
@@ -74,4 +81,25 @@ func TestReviewThreadsOfAMissingPullRequestOrAFailedCallAreErrors(t *testing.T) 
 	equal(t, fails[*NotFoundError](t, second(f.threads(99))).What, "pull request #99")
 	f.failWith("api-graphql", "HTTP 502: Bad Gateway")
 	contains(t, fails[*CommandError](t, second(f.threads(12))).Error(), "502")
+}
+
+func TestReviewActivityNamesTheBotsAskedToReviewAndNobodyElse(t *testing.T) {
+	t.Parallel()
+	asked := func(reviewer any) any { return object{"requestedReviewer": reviewer} }
+	bot := asked(object{"__typename": "Bot", "login": "copilot-pull-request-reviewer"})
+	user := asked(object{"__typename": "User"})
+	for _, one := range []struct {
+		requests object
+		bots     []string
+	}{
+		{nodes(bot), []string{"copilot-pull-request-reviewer"}},
+		{nodes(user, asked(object{"__typename": "Team"}), asked(nil), bot), []string{"copilot-pull-request-reviewer"}},
+		{nodes(user), nil},
+		{nodes(), nil},
+	} {
+		f := newFakeClone(t)
+		f.answerActivity(nodes(), one.requests)
+		equal(t, must(f.ReviewActivity(t.Context(), f.work, 12))(t).AskedBots, one.bots)
+		contains(t, f.args("api-graphql")[3], "reviewRequests(first: 100)")
+	}
 }

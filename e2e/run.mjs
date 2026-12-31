@@ -1678,8 +1678,8 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the Reviews part shows the Copilot review and its open thread, and folds the resolved one", reviewsText.includes("Copilot") && reviewsText.includes("Commented") && reviewsText.includes("Pull request overview") && reviewsText.includes("This unwrap can panic") && !reviewsText.includes("The version is pinned") && desktopThreads.length === 2 && desktopThreads[0][1] === "true" && desktopThreads[1][0].includes("Cargo.toml:7") && desktopThreads[1][0].includes("Resolved") && desktopThreads[1][1] === "false", JSON.stringify({ reviewsText, desktopThreads }));
   await page.screenshot({ path: join(shots, "desk-pr-reviews.png") });
   await fullDialog.getByRole("button", { name: "Copilot review", exact: true }).click();
-  await fullDialog.getByRole("button", { name: "Copilot review asked", exact: true }).waitFor({ timeout: 15000 });
-  check("Copilot review turns into Copilot review asked, disabled, and Copilot is named in Asked", (await fullDialog.getByRole("button", { name: "Copilot review asked", exact: true }).isDisabled()) && (await reviewsOf(fullDialog).innerText()).includes("Asked: sample-reviewer, Copilot"));
+  await fullDialog.getByRole("button", { name: "Copilot reviewing…", exact: true }).waitFor({ timeout: 15000 });
+  check("Copilot review turns into Copilot reviewing…, spinning and disabled, and Copilot is named in Asked", (await fullDialog.getByRole("button", { name: "Copilot reviewing…", exact: true }).isDisabled()) && (await fullDialog.locator("button svg.animate-spin").count()) === 1 && (await reviewsOf(fullDialog).innerText()).includes("Asked: sample-reviewer, Copilot"));
   // The header keeps its place: the title is still on screen after the body is scrolled to its end.
   // The sample body is short, so a tall block makes it scroll.
   const stuck = async (scroller, within) => {
@@ -1735,6 +1735,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const smallTargets = await phoneHeader.locator("a, button").evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().height < 43.5 || one.getBoundingClientRect().width < 43.5).map((one) => one.getAttribute("aria-label") ?? one.textContent));
   check("on a phone every target of the preview header is at least 44 px", smallTargets.length === 0, smallTargets.join(","));
   check("on a phone the preview does not scroll the page sideways", !(await overflows(page)));
+  check("the preview's header shows the base and the head branch", /Base branch main\s*←\s*head branch \S+/.test(await phoneHeader.locator(".font-code.wrap-anywhere").textContent()));
   const phoneMerge = await headerPage.getByRole("button", { name: "Merge", exact: true }).boundingBox();
   // The tab bar (44 px) sits in the same sticky block: the header proper is its first row.
   const phoneHeaderBox = await phoneHeader.locator("> div").first().boundingBox();
@@ -1744,7 +1745,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await reviewsOf(headerPage).waitFor({ timeout: 10000 });
   await reviewsOf(headerPage).scrollIntoViewIfNeeded();
   const phoneThreads = await threadHeads(headerPage);
-  const phoneCopilot = await headerPage.getByRole("button", { name: "Copilot review asked", exact: true }).boundingBox();
+  const phoneCopilot = await headerPage.getByRole("button", { name: "Copilot reviewing…", exact: true }).boundingBox();
   check("on a phone the Reviews part shows the open thread and folds the resolved one, with no sideways scroll and 44 px targets", phoneThreads.length === 2 && phoneThreads[0][1] === "true" && phoneThreads[1][1] === "false" && !(await overflows(page)) && phoneCopilot !== null && phoneCopilot.height >= 43.5 && (await reviewsOf(headerPage).locator("button[aria-expanded]").evaluateAll((all) => all.every((one) => one.getBoundingClientRect().height >= 43.5))), JSON.stringify({ phoneThreads, phoneCopilot }));
   await page.screenshot({ path: join(shots, "phone-pr-reviews.png") });
   // The same pull request's files at 390 px: 44 px tabs, long lines kept inside the file's box, no sideways scroll.

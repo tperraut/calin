@@ -6,13 +6,14 @@ import (
 	"calin/internal/proto"
 )
 
-// threadsQuery is the review threads of a pull request. `gh` fills `{owner}` and `{repo}` from the
+// activityQuery is the review threads of a pull request and who is asked to review it. `gh` fills `{owner}` and `{repo}` from the
 // clone.
-const threadsQuery = "query($owner: String!, $name: String!, $number: Int!) { " +
+const activityQuery = "query($owner: String!, $name: String!, $number: Int!) { " +
 	"repository(owner: $owner, name: $name) { pullRequest(number: $number) { " +
 	"reviewThreads(first: 100) { nodes { isResolved isOutdated path line " +
 	"comments(first: 50) { nodes { author { login } body createdAt url " +
-	"pullRequestReview { id } } } } } } } }"
+	"pullRequestReview { id } } } } } " +
+	"reviewRequests(first: 100) { nodes { requestedReviewer { __typename ... on Bot { login } } } } } } }"
 
 // How many threads, and comments in a thread, are read (docs/specs/2026-11-29-github-work.md,
 // section 2).
@@ -21,32 +22,58 @@ const (
 	maxThreadComments = 50
 )
 
-// ReviewThreads are the line comments of pull request number's reviews, in one `gh api graphql`
-// call. A [NotFoundError] when there is no such pull request.
-func (g GitHub) ReviewThreads(ctx context.Context, dir string, number uint32) ([]proto.ReviewThread, error) {
-	answer, err := askInClone[rawThreadsAnswer](ctx, g, dir, "api", "graphql", "-f", "query="+threadsQuery,
+// ReviewActivity is what `gh pr view` leaves out of a pull request's reviews.
+type ReviewActivity struct {
+	// Threads are the line comments of the reviews.
+	Threads []proto.ReviewThread
+	// AskedBots are the logins of the bots asked to review: `gh pr view --json reviewRequests`
+	// lists users and teams only (gh 2.97.0).
+	AskedBots []string
+}
+
+// ReviewActivity reads that of pull request number, in one `gh api graphql` call. A
+// [NotFoundError] when there is no such pull request.
+func (g GitHub) ReviewActivity(ctx context.Context, dir string, number uint32) (ReviewActivity, error) {
+	answer, err := askInClone[rawActivityAnswer](ctx, g, dir, "api", "graphql", "-f", "query="+activityQuery,
 		"-F", "owner={owner}", "-F", "name={repo}", "-F", "number="+decimal(number))
 	if err != nil {
-		return nil, err
+		return ReviewActivity{}, err
 	}
 	pull := orZero(orZero(answer.Data).Repository).PullRequest
 	if pull == nil {
-		return nil, noSuchItem("pr", number)
+		return ReviewActivity{}, noSuchItem("pr", number)
 	}
-	threads := pull.ReviewThreads.Nodes
-	return tryMapped(threads[:min(len(threads), maxReviewThreads)], rawThread.thread)
+	raw := pull.ReviewThreads.Nodes
+	threads, err := tryMapped(raw[:min(len(raw), maxReviewThreads)], rawThread.thread)
+	activity := ReviewActivity{Threads: threads}
+	for _, request := range pull.ReviewRequests.Nodes {
+		if reviewer := orZero(request.RequestedReviewer); reviewer.Type == "Bot" && reviewer.Login != nil {
+			activity.AskedBots = append(activity.AskedBots, *reviewer.Login)
+		}
+	}
+	return activity, err
 }
 
-type rawThreadsAnswer struct {
+type rawActivityAnswer struct {
 	Data *struct {
 		Repository *struct {
 			PullRequest *struct {
 				ReviewThreads struct {
 					Nodes []rawThread `json:"nodes"`
 				} `json:"reviewThreads"`
+				ReviewRequests struct {
+					Nodes []rawAskedReviewer `json:"nodes"`
+				} `json:"reviewRequests"`
 			} `json:"pullRequest"`
 		} `json:"repository"`
 	} `json:"data"`
+}
+
+type rawAskedReviewer struct {
+	RequestedReviewer *struct {
+		Type  string  `json:"__typename"`
+		Login *string `json:"login"`
+	} `json:"requestedReviewer"`
 }
 
 type rawThread struct {

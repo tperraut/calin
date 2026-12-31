@@ -8,8 +8,8 @@ import (
 )
 
 // PullRequestDetail is pull request number in full: body, comments, reviews, each check and the
-// changed paths. A [NotFoundError] when there is none. ReviewThreads and AllowedMergeMethods are
-// read with their own calls.
+// changed paths. A [NotFoundError] when there is none. ReviewThreads, the bots asked to
+// review and AllowedMergeMethods are read with their own calls.
 func (g GitHub) PullRequestDetail(ctx context.Context, dir string, number uint32) (proto.PullRequestDetail, error) {
 	raw, err := viewItem[rawDetail](ctx, g, dir, "pr", number, workFields+",comments,reviews,reviewRequests,files")
 	if err != nil {

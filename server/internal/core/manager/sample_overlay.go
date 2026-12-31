@@ -65,11 +65,7 @@ func (o *sampleOverlay) onDetail(d *proto.PullRequestDetail) {
 	p := d.PullRequest
 	if change := o.items[proto.WorkRef{RepoID: p.RepoID, Kind: proto.WorkKindPullRequest, Number: p.Number}]; change != nil {
 		d.Comments = append(d.Comments, change.comments...)
-		for _, name := range change.reviewers {
-			if !slices.Contains(d.ReviewRequests, name) {
-				d.ReviewRequests = append(d.ReviewRequests, name)
-			}
-		}
+		d.ReviewRequests = withMissing(d.ReviewRequests, change.reviewers)
 	}
 }
 

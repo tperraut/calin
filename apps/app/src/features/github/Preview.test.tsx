@@ -2,6 +2,7 @@ import type { Api } from "@calin/client/api/http";
 import { TOPIC_SESSIONS } from "@calin/client/api/socket";
 import type { PullRequestDetail } from "@calin/client/gen/PullRequestDetail";
 import type { PullRequestDiff } from "@calin/client/gen/PullRequestDiff";
+import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import type { WorkPullRequests } from "@calin/client/gen/WorkPullRequests";
 import { deferred, makeRepo } from "@calin/client/testing/fixtures";
 import {
@@ -62,6 +63,60 @@ describe("the preview's header", () => {
     expect(find(preview(host), 'a[aria-label="Open on GitHub"]').getAttribute("href")).toBe(
       "https://github.com/acme/web/pull/77",
     );
+  });
+
+  describe("the branches", () => {
+    const header = (host: HTMLElement) => text(find(preview(host), ".sticky"));
+    const shown = async (branches: Pick<WorkPullRequest, "base" | "branch">) => {
+      const row = { ...pull, ...branches };
+      const { host } = await mountApp(PATH, {
+        api: base({
+          listWorkPullRequests: () => Promise.resolve({ ...list, items: [row] }),
+          getPullRequest: () => never<PullRequestDetail>(),
+        }),
+      });
+      await until(() => header(host).includes("Add the Export button #77"));
+      return host;
+    };
+
+    it.each([
+      ["both", { base: "main", branch: "fix/77" }, "Base branch main ← head branch fix/77"],
+      ["a fork's", { base: "main", branch: null }, "Base branch main ← head branch fork"],
+      ["no base", { base: null, branch: "fix/77" }, "Head branch fix/77"],
+    ] as const)("shows them from the list's row: %s", async (_, branches, words) => {
+      expect(header(await shown(branches))).toContain(words);
+    });
+
+    it("shows nothing when GitHub gave neither", async () => {
+      expect(header(await shown({ base: null, branch: null }))).not.toMatch(/branch|fork|←/i);
+    });
+
+    it("shows those of the detail once it is read, in code font, and lets a long name wrap", async () => {
+      const long = "feature/" + "very-long-".repeat(12);
+      const { host } = await mountApp(PATH, {
+        width: PHONE,
+        api: base({
+          getPullRequest: () =>
+            Promise.resolve(makePullDetail({ ...pull, base: "release", branch: long })),
+        }),
+      });
+      await until(() => header(host).includes(long));
+      const names = find(preview(host), ".sticky .font-code.wrap-anywhere");
+      expect(text(names)).toContain("release");
+      expect(names.className).toContain("min-w-0");
+    });
+
+    it("shows none for an issue", async () => {
+      const issue = makeWorkIssue("web", 5);
+      const { host } = await mountApp("/github/issues?preview=acme%2Fweb%2F5", {
+        api: base({
+          listWorkIssues: () => Promise.resolve({ items: [issue], problems: [], updated_at: 1 }),
+          getIssue: () => Promise.resolve({ issue: issue.issue, body: "Text.", comments: [] }),
+        }),
+      });
+      await until(() => text(preview(host)).includes("Text."));
+      expect(header(host)).not.toMatch(/branch|←/i);
+    });
   });
 
   it("stays in place while the body scrolls, on a desk and on a phone", async () => {

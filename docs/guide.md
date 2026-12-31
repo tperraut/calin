@@ -1251,7 +1251,9 @@ the repos of pull requests linked to sessions that are not over, and the repos t
 showed lately, once per repo. **Settings → GitHub refresh, in minutes** sets how often (default
 5; 0 turns that off). What the Work page reads (issues too) is kept for that long and for 2
 minutes at least, even with 0, so the page's own refresh every 30 seconds costs GitHub nothing
-between two reads. The Work page says when GitHub last answered and has **Refresh** to ask now.
+between two reads. When an agent merges a pull request with `gh pr merge`, Calin reads its task's
+pull requests again at once, so the right panel shows the merge without waiting for the next
+read. The Work page says when GitHub last answered and has **Refresh** to ask now.
 At most 4 repos are asked at once. When GitHub's rate limit is reached Calin asks `gh api
 rate_limit` (free) when the hour ends and reads nothing until then; with less than a tenth of the
 hour's budget left it keeps what was read until the hour ends. A repo that keeps failing is asked
@@ -2045,7 +2047,8 @@ The diff is read when the tab is first opened; when it is too large (more than 2
 on GitHub". An issue has no tabs.
 
 The header of the preview, in the panel and in the dialog alike, stays in place while the body
-scrolls, with the tabs. It shows the title, `#number`, the state and the repo, at once from the list's row while
+scrolls, with the tabs. It shows the title, `#number`, the state, the repo and a pull request's
+branches as `base ← head` (`base ← fork` when the head is in a fork), at once from the list's row while
 the body still says "Loading…". On the right are a pull request's actions (Mark ready, **Copilot review**, the merge
 methods, Merge; on a phone they lead the body instead, so the header stays short) and the icon buttons, each with a tooltip:
 the GitHub mark (**Open on GitHub**, a new tab), the diagonal arrow (**Open in the GitHub page**,
@@ -2053,9 +2056,10 @@ only in a dialog opened from a task), **Open at full size** (the panel only) and
 (**Close**). Why a button is blocked is its tooltip and one muted line under the header. The
 buttons of the preview take GitHub's dark theme colours: green for Merge and Comment, grey for
 Mark ready, Copilot review, the merge methods and Re-run CI. **Copilot review** asks GitHub Copilot
-for a review once you confirm; it reads "Copilot review asked" and stays blocked while the request
-is open, and is enabled again after Copilot has reviewed. It is blocked on a pull request that is
-not open, and not on a draft. Under the checks, **Reviews** lists who was asked, each review
+for a review once you confirm. Once GitHub took the request it reads "Copilot reviewing…" with a
+spinner and stays blocked until the review arrives, also when you close the preview and open it
+again; meanwhile the open preview reads the pull request again every 30 seconds. Then you can ask
+again. It is blocked on a pull request that is not open, and not on a draft. Under the checks, **Reviews** lists who was asked, each review
 (who, its verdict, when and its text) and the line comments of the reviews as threads, each with
 its `path:line`; a resolved or outdated thread is folded, an open one is not. When the threads
 cannot be read, one muted line says so. The last read of each item is kept while the page is

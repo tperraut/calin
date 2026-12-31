@@ -27,7 +27,8 @@ Everything goes through `make`, which puts the toolchains on `PATH` itself. Do n
 | `make load` | Measures the server with ten mock agents (`e2e/load/README.md`) |
 
 `make check` must pass before any commit. If you need a narrower loop, run the underlying command
-with the same `PATH` the Makefile exports.
+with the same `PATH` and `GOFLAGS` the Makefile exports: without `GOFLAGS`, each worktree adds its own
+copy of the compiled code to the Go build cache.
 
 ## CI and releases
 

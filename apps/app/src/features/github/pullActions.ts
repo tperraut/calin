@@ -7,7 +7,8 @@ import type { WorkPullRequest } from "@calin/client/gen/WorkPullRequest";
 import { COPILOT_REVIEWER } from "@calin/client/work";
 import { createSignal } from "solid-js";
 import { messageOf } from "../../app/errors";
-import { mergeOrder, type PullEntry } from "./merge";
+import { copilotBlock, mergeOrder, type PullEntry } from "./merge";
+import type { WorkStore } from "./work";
 
 export type PullActionsApi = Pick<
   Api,
@@ -78,14 +79,23 @@ export function createPullActions(
           });
         }
       }),
-    /** Asks Copilot to review the pull request (a confirmed action, like marking ready). */
-    askCopilot: (pull: WorkPullRequest) =>
+    /**
+     * Asks Copilot to review the pull request (a confirmed action, like marking ready), read
+     * again first: one that is finished, or cannot be read, is not asked for.
+     */
+    askCopilot: (pull: WorkPullRequest, work: Pick<WorkStore, "readPull" | "startCopilotWait">) =>
       act(async () => {
+        const fresh = await work.readPull(pull.repo_id, pull.number).catch((failure: unknown) => {
+          throw named(pull, failure);
+        });
+        const why = copilotBlock({ pull: fresh.pull_request }, repoName);
+        if (why !== undefined) throw new Error(why.text);
         await api
           .requestReview(pull.repo_id, pull.number, COPILOT_REVIEWER)
           .catch((failure: unknown) => {
             throw named(pull, failure);
           });
+        work.startCopilotWait(pull);
       }),
     /**
      * Merges the pull requests in order, each bound to the head commit the dialog showed and to
