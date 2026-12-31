@@ -89,7 +89,11 @@ func (d *driver) note(agentID, to string, kind proto.MessageKind, text string) (
 	if err := d.deliver(delivery{message: message, cause: sent.ID, text: route.handed}); err != nil {
 		return none, err
 	}
-	if isOver(&other.Session) {
+	covered, err := d.m.isBelowArchived(d.ctx, &other.Session)
+	if err != nil {
+		return none, err
+	}
+	if covered || isOver(&other.Session) {
 		return NoteOutcome{State: NoteUnread, Status: other.Session.Status}, nil
 	}
 	return NoteOutcome{State: NoteDelivered}, nil
