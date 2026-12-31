@@ -112,14 +112,14 @@ describe("a clean-up in words", () => {
     expect(archiveOffer({ items: [], skipped: [], all_merged: true })).toBeUndefined();
   });
 
-  it("says what a container is, and when its anonymous volumes go too", () => {
+  it("says what a container is, and when its anonymous volumes may go too", () => {
     expect(containerWords(makeCleanupContainer())).toEqual([
       "podman, running (stopped first), id cccccccccccc",
     ]);
     const passing = makeCleanupContainer({ running: false, auto_remove: true });
     expect(containerWords(passing)).toEqual([
       "podman, stopped, id cccccccccccc",
-      "Started with --rm: its anonymous volumes are deleted with it.",
+      "Started with --rm: its anonymous volumes may be deleted with it.",
     ]);
   });
 

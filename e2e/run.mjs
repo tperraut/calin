@@ -2323,7 +2323,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
       !(await boxOf(containerOffer, "shop-db-1").isChecked()) &&
       !(await boxOf(containerOffer, "shop-cache-1").isChecked()) &&
       containerText.includes("The data inside a removed container is lost") &&
-      containerText.includes("its anonymous volumes are deleted with it") &&
+      containerText.includes("its anonymous volumes may be deleted with it") &&
       !containerText.includes(databaseRepo.branch),
     containerText.slice(0, 500),
   );
