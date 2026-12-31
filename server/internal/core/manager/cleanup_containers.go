@@ -49,8 +49,8 @@ func (m *Manager) removeContainers(ctx context.Context, request proto.CleanupReq
 	return outcomes
 }
 
-// removeContainer works in the driver of the task's root, so that the task is not unarchived, and no
-// agent of it started, between the last look at the container and its removal.
+// removeContainer works in the driver of the container's session, so that no turn of it starts
+// between the last look at the container and its removal.
 func (m *Manager) removeContainer(ctx context.Context, scope proto.CleanupScope, asked proto.CleanupContainerTarget) error {
 	in, err := m.sessionsIn(ctx, scope)
 	if err != nil {
@@ -60,20 +60,16 @@ func (m *Manager) removeContainer(ctx context.Context, scope proto.CleanupScope,
 	if session == nil {
 		return conflict("not part of this clean-up")
 	}
-	return m.tell(ctx, session.RootSessionID, func(d *driver) error {
-		root, err := d.m.Get(d.ctx, d.id)
+	return m.tell(ctx, session.ID, func(d *driver) error {
+		root, err := d.m.Get(d.ctx, d.rootSessionID)
 		if err != nil {
 			return err
 		}
 		if !root.Session.Archived {
 			return conflict("its task is not archived")
 		}
-		owner, err := d.m.Get(d.ctx, asked.SessionID)
-		if err != nil {
-			return err
-		}
-		if status := owner.Session.Status; !status.IsSettled() {
-			return conflict("its session is %s", status)
+		if !d.status.IsSettled() {
+			return conflict("its session is %s", d.status)
 		}
 		now, err := d.m.config.Containers.Get(d.ctx, asked.Engine, asked.ID)
 		if err != nil {
