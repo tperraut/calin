@@ -95,7 +95,7 @@ export type Reading = {
 };
 
 /** The memory Calin uses, then its server's and its processes' parts where both are known. */
-function calinDetails(use: SystemMemory): Reading["details"] {
+function memoryDetails(use: SystemMemory): Reading["details"] {
   const { children_bytes: children, children_count: count } = use;
   const total = { label: "Used by Calin", value: size(use.server_bytes + (children ?? 0)) };
   if (children === null || count === null) return [total];
@@ -104,6 +104,19 @@ function calinDetails(use: SystemMemory): Reading["details"] {
     total,
     { label: "Server", value: size(use.server_bytes), part: true },
     { label: `Agents, terminals, git (${processes})`, value: size(children), part: true },
+  ];
+}
+
+/** The disk space Calin uses, then its parts; nothing before the server's first measure. */
+function diskDetails(use: SystemMemory): Reading["details"] {
+  const calin = use.calin_disk ?? undefined;
+  if (calin === undefined) return [];
+  const { worktrees_bytes: worktrees, tasks_bytes: tasks, database_bytes: database } = calin;
+  return [
+    { label: "Used by Calin (estimate)", value: size(worktrees + tasks + database) },
+    { label: "Worktrees", value: size(worktrees), part: true },
+    { label: "Task files, temporary ones included", value: size(tasks), part: true },
+    { label: "Database", value: size(database), part: true },
   ];
 }
 
@@ -127,7 +140,7 @@ export function readingsOf(use: SystemMemory): Reading[] {
     title: "Memory",
     percent: memory?.percent,
     summary: memory && `${size(memory.bytes)} used of ${size(memory.total)}`,
-    details: calinDetails(use),
+    details: memoryDetails(use),
   });
   if (disk !== undefined) {
     readings.push({
@@ -135,7 +148,7 @@ export function readingsOf(use: SystemMemory): Reading[] {
       title: "Disk",
       percent: disk.percent,
       summary: `${size(disk.bytes)} free of ${size(disk.total)}`,
-      details: [],
+      details: diskDetails(use),
     });
   }
   return readings;

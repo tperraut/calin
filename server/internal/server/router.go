@@ -436,5 +436,8 @@ func (r *request) memory() response {
 	if err != nil {
 		return failure(503, "the memory use cannot be read on this system")
 	}
+	if manager := r.app.manager; manager != nil {
+		m.CalinDisk = manager.DiskUse()
+	}
 	return jsonResponse(200, &m)
 }

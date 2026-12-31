@@ -32,6 +32,7 @@ type Manager struct {
 	automations *automations.Store
 	attachments *workspace.AttachmentStore
 	sizes       workspace.SizeCache
+	disk        diskUse
 	config      Config
 	github      git.GitHub
 
