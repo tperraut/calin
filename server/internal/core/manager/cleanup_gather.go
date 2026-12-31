@@ -27,29 +27,50 @@ type repoBranch struct{ repo, branch string }
 type sessionClone struct{ session, repo string }
 type knownPullsOf func(string) ([]proto.WorkPullRequest, bool)
 
-func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known knownPullsOf) (cleanupBatch, error) {
+// cleanupSessions are all sessions, the oldest first, and which of them a scope covers.
+type cleanupSessions struct {
+	all  []proto.Session
+	rule workspace.Scope
+	// root is the task the scope is about; empty for all of them.
+	root string
+	// archived tells it of each task, by the id of its root.
+	archived map[string]bool
+}
+
+func (c *cleanupSessions) covers(s *proto.Session) bool {
+	return !isImport(s) && (c.root == "" || s.RootSessionID == c.root)
+}
+
+func (m *Manager) sessionsIn(ctx context.Context, scope proto.CleanupScope) (*cleanupSessions, error) {
 	sessions, err := m.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rule, root := workspace.Unused, ""
+	in := &cleanupSessions{all: sessions, rule: workspace.Unused, archived: map[string]bool{}}
 	if task, ok := scope.(*proto.CleanupScopeTask); ok {
 		detail, err := m.Get(ctx, task.SessionID)
 		if err != nil {
 			return nil, err
 		}
-		rule, root = workspace.Task, detail.Session.RootSessionID
+		in.rule, in.root = workspace.Task, detail.Session.RootSessionID
 	}
 	slices.SortStableFunc(sessions, func(a, b proto.Session) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
-	archived := map[string]bool{}
 	for _, s := range sessions {
 		if s.ParentSessionID == nil {
-			archived[s.ID] = s.Archived
+			in.archived[s.ID] = s.Archived
 		}
+	}
+	return in, nil
+}
+
+func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known knownPullsOf) (cleanupBatch, error) {
+	in, err := m.sessionsIn(ctx, scope)
+	if err != nil {
+		return nil, err
 	}
 	survey := cleanupSurvey{uses: map[repoBranch][]string{}, imported: map[string]bool{}, paths: map[string]int{}}
 	depths := map[string]int{}
-	for index, s := range sessions {
+	for index, s := range in.all {
 		session, err := m.Files(ctx, s.ID)
 		if err != nil {
 			return nil, err
@@ -57,13 +78,13 @@ func (m *Manager) gather(ctx context.Context, scope proto.CleanupScope, known kn
 		if s.ParentSessionID != nil {
 			depths[s.ID] = depths[*s.ParentSessionID] + 1
 		}
-		facts := workspace.Facts{Scope: rule, Archived: archived[s.RootSessionID]}
+		facts := workspace.Facts{Scope: in.rule, Archived: in.archived[s.RootSessionID]}
 		if status := session.Detail.Session.Status; !status.IsSettled() {
 			facts.Busy = new(string(status))
 		}
-		survey.add(session, facts, root, index, depths[s.ID])
+		survey.add(session, facts, in.covers(&s), index, depths[s.ID])
 	}
-	return survey.inspect(ctx, m, known, len(sessions))
+	return survey.inspect(ctx, m, known, len(in.all))
 }
 
 type cleanupSurvey struct {
@@ -73,10 +94,9 @@ type cleanupSurvey struct {
 	levels   [][]cleanupRead
 }
 
-func (survey *cleanupSurvey) add(session workspace.Session, facts workspace.Facts, root string, index, depth int) {
+func (survey *cleanupSurvey) add(session workspace.Session, facts workspace.Facts, candidate bool, index, depth int) {
 	s := session.Detail.Session
-	imported := s.Imported != nil && *s.Imported
-	candidate := !imported && (root == "" || s.RootSessionID == root)
+	imported := isImport(&s)
 	for _, repo := range session.Detail.Repos {
 		survey.paths[repo.Path]++
 		if repo.Branch == nil {

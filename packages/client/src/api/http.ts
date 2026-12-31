@@ -357,8 +357,9 @@ export interface Api {
    */
   cleanupPlan(task?: string): Promise<CleanupPlan>;
   /**
-   * Removes the worktrees and deletes the merged branches of the plan's items, exactly as shown:
-   * the confirmation is bound to the whole request, tips included. One outcome per item.
+   * Removes the worktrees and deletes the merged branches of the plan's items, exactly as shown,
+   * and removes the containers named: the confirmation is bound to the whole request, tips
+   * included. One outcome per item and per container.
    */
   cleanUp(body: CleanupRequest): Promise<CleanupResult>;
   /** Puts a deleted worktree back on its branch; 409 when it cannot. */
@@ -889,12 +890,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
       ),
     cleanUp: (body) =>
       confirmed<CleanupResult>(
-        {
-          action: "clean_up",
-          scope: body.scope,
-          items: body.items,
-          discard_unsaved: body.discard_unsaved ?? false,
-        },
+        { action: "clean_up", ...body, discard_unsaved: body.discard_unsaved ?? false },
         "POST",
         "/worktrees/cleanup",
         body,

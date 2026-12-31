@@ -191,6 +191,35 @@ type CleanupPlan struct {
 	// Every `write` repo of the scope has its branch merged, empty or gone:
 	// what makes archiving a task offer the clean-up.
 	AllMerged bool `json:"all_merged"`
+
+	// The containers the scope's agents started and labelled; none when no
+	// container engine answered in time.
+	Containers []CleanupContainer `json:"containers" wire:"default" ts:"optional"`
+}
+
+// A container an agent labelled with the id of its session (workspace spec,
+// section 2, "Containers of a task").
+type CleanupContainer struct {
+	// The full id.
+	ID string `json:"id"`
+
+	// The program that lists it, and removes it: `podman` or `docker`.
+	Engine  string `json:"engine"`
+	Name    string `json:"name"`
+	Image   string `json:"image"`
+	Running bool   `json:"running"`
+
+	// Started with `--rm`: its anonymous volumes go with it.
+	AutoRemove   bool   `json:"auto_remove"`
+	SessionID    string `json:"session_id"`
+	SessionTitle string `json:"session_title"`
+}
+
+// One container of a clean-up as the dialog showed it.
+type CleanupContainerTarget struct {
+	ID        string `json:"id"`
+	Engine    string `json:"engine"`
+	SessionID string `json:"session_id"`
 }
 
 // One item of a clean-up as the dialog showed it: what the confirmation
@@ -219,6 +248,9 @@ type CleanupRequest struct {
 	// Also the items whose worktree or branch holds work nothing else has,
 	// up to what each item says the dialog showed.
 	DiscardUnsaved bool `json:"discard_unsaved" wire:"default" ts:"optional"`
+
+	// The containers to remove, running ones included.
+	Containers []CleanupContainerTarget `json:"containers" wire:"default" ts:"optional"`
 }
 
 // What became of one item.
@@ -238,6 +270,15 @@ type CleanupOutcome struct {
 	Refused *string `json:"refused,omitzero"`
 }
 
+// What became of one container.
+type CleanupContainerOutcome struct {
+	ID string `json:"id"`
+
+	// Why it was not removed; absent when it was.
+	Refused *string `json:"refused,omitzero"`
+}
+
 type CleanupResult struct {
-	Items []CleanupOutcome `json:"items"`
+	Items      []CleanupOutcome          `json:"items"`
+	Containers []CleanupContainerOutcome `json:"containers" wire:"default" ts:"optional"`
 }

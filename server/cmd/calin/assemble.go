@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"calin/internal/agents"
+	"calin/internal/containers"
 	"calin/internal/core/manager"
 	"calin/internal/core/store"
 	"calin/internal/install"
@@ -128,6 +129,12 @@ func managerConfig(cfg config) manager.Config {
 	c.ClaudeDir, c.CheckOutput = cfg.claudeDir, cfg.checkOutput
 	if cfg.ghBin != "" {
 		c.GHBin = cfg.ghBin
+	}
+	switch {
+	case cfg.containerBin != "":
+		c.Containers = containers.New(cfg.containerBin)
+	case !cfg.agents.DryRun:
+		c.Containers = containers.New("podman", "docker")
 	}
 	if cfg.shortResume {
 		c.AutoResume.Margin, c.AutoResume.MinDelay = time.Second, time.Second
