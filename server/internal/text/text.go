@@ -96,6 +96,15 @@ func Quote(s string) string {
 	return out.String()
 }
 
+// Cut is s when it has fewer characters than limit, else its start and "…", limit characters in all.
+func Cut(s string, limit int) string {
+	runes := []rune(s)
+	if len(runes) < limit {
+		return s
+	}
+	return string(runes[:limit-1]) + "…"
+}
+
 // OSError is what the operating system said of err, without the path or the call Go adds:
 // "No such file or directory (os error 2)".
 func OSError(err error) string {

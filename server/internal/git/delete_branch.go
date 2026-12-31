@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"calin/internal/text"
 )
 
 // RemoteMessageLimit is the most of a remote's refusal that is kept, in characters.
@@ -170,13 +172,5 @@ func (d *BranchDeletion) deleteOnRemote(op operation, dir, ref string, limit tim
 	if failed, is := errors.AsType[*CommandError](err); is {
 		words = failed.Stderr
 	}
-	return RemoteDeletion{RemoteRefused, remoteMessage(words)}, nil
-}
-
-func remoteMessage(s string) string {
-	runes := []rune(s)
-	if len(runes) < RemoteMessageLimit {
-		return s
-	}
-	return string(runes[:RemoteMessageLimit-1]) + "…"
+	return RemoteDeletion{RemoteRefused, text.Cut(words, RemoteMessageLimit)}, nil
 }
