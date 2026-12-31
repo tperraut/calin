@@ -95,7 +95,7 @@ type candidate struct {
 }
 
 type walked struct {
-	survey
+	bytes  uint64
 	inTime bool
 }
 
@@ -151,8 +151,6 @@ func (c *candidate) decide() verdict {
 		return verdict{kind: walkIt}
 	case !c.walked.inTime:
 		return keep("it could not be looked through in time")
-	case c.walked.holdsGit:
-		return keep("it holds a git repository")
 	}
 	return verdict{kind: freeIt, bytes: c.walked.bytes}
 }
@@ -176,7 +174,8 @@ type BuildFolders struct {
 
 // FreeBuildFolders deletes the build outputs and installed dependencies of the worktree dir once
 // its task is archived (workspace spec, section 5, "Freeing build folders"). Git names the
-// candidates, and only folders go: never a file, a link, or anything tracked.
+// candidates, and only folders go: never a file, a link, or anything the worktree tracks. A repository
+// or worktree inside a build folder goes with it.
 //
 // A folder that cannot be read or deleted is kept with its reason. An error means that git could
 // not list the worktree.
@@ -221,8 +220,8 @@ func free(op operation, root, rel string, ignoredFolder bool) verdict {
 	}
 	end := found.decide()
 	if end.kind == walkIt {
-		size, inTime := surveyWithin(op, at.abs, buildWalkLimit)
-		found.walked = &walked{size, inTime}
+		bytes, inTime := SizeWithin(op, at.abs, buildWalkLimit)
+		found.walked = &walked{bytes, inTime}
 		end = found.decide()
 	}
 	if end.kind != freeIt {
