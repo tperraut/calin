@@ -378,8 +378,9 @@ automation, workflow, poller, retention rule or agent tool.
   containers. If the task is not all merged, the dialog shows its containers alone.
 - **Removing.** `CleanupRequest::containers` names the chosen ones (full id, engine, session) and
   `ConfirmCleanUp` carries them, so the token is bound to exactly these. They go before the
-  worktrees, which they may still write in. For each, in the driver of the task's root (the task
-  cannot be unarchived meanwhile), the server checks that the task is archived, reads the container
+  worktrees, which they may still write in, and what the worktrees' rules go by is read after that. For each, in the driver of the task's root (the task
+  cannot be unarchived meanwhile), the server checks that the task is archived and that the
+  container's session is not at work, reads the container
   again by its full id, and refuses when its label is not the one the dialog showed. Then it runs
   `container rm --force <full id>`, which stops it first, for at most one minute, and never with a
   flag that deletes volumes. `CleanupResult::containers` says what became of each; one refusal stops
@@ -539,7 +540,8 @@ by its address and from every link to it, and can be unarchived at any time.
   schema 11). Worktrees, branches, containers and links stay; only build folders are freed (below).
   The web app may offer the clean-up of section 2, "Cleaning up merged work" and "Containers of a
   task", which is a confirmed action of its own.
-- An archived session takes no message and no resume (409 "unarchive it first"). Its page opens
+- An archived session, and every session below it, takes no message and no resume (409 "unarchive it
+  first"). Its page opens
   as any task's, message box included: sending from it unarchives the task first, then sends,
   and a refused unarchive sends nothing and keeps the draft (2026-12-16, replacing a line in
   place of the message box). The session header has **Archive** while the session is settled.
@@ -1046,7 +1048,10 @@ merged. Calin never merges or closes anything to get there.
   of a repo change (a read of GitHub, a merge from Calin's dialog), and when the server starts.
 - **Afterwards.** The idle agent's process ends. Archiving also ends those of every session below
   it, at any depth, in the background: they keep their status, and a stop that fails is logged and
-  does not fail the archive (2026-12-31). Background work of a session that is archived goes
+  does not fail the archive (2026-12-31). Archiving a task is written only if no session of it has
+  a newer event than those it was decided on. A report that still reaches a session below an
+  archived one is recorded and wakes nobody, and an agent that got to work there all the same is
+  let go once it rests. Background work of a session that is archived goes
   on: the session's attention is `working` until it ends, and the process ends then, unless the task
   was unarchived meanwhile. A done task that is not archived takes a message, a repo and a tick as one in `review` does:
   the message starts its agent again on its conversation. It cannot be stopped, since nothing of it

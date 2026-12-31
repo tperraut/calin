@@ -435,6 +435,78 @@ func TestUnarchivingATaskStillLetsGoOfWhatAnArchivedChildCovers(t *testing.T) {
 	coder.obeyStop(t)
 }
 
+func TestASessionBelowAnArchivedOneTakesNoMessage(t *testing.T) {
+	f := newTree(t)
+	planner, coder := f.restingTeam()
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	// A message let in just before the archive.
+	direct := func(id string) error {
+		_, err := ask(f.ctx, f.m, id, func(d *driver) (*proto.IdleOffer, error) { return d.message("go on", nil, nil) })
+		return err
+	}
+	for _, one := range []*played{planner, coder} {
+		one.obeyStop(t)
+		refused(t, f.message(one.id, "go on"), core.Conflict, "")
+		refused(t, direct(one.id), core.Conflict, "")
+	}
+	check(t, f.m.SetArchived(f.ctx, f.root.id, false))
+	f.send(coder.id, "go on")
+	f.play()
+}
+
+func TestATurnThatOvertookTheArchiveStillLetsGoOfItsAgent(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Fix the parser")
+	child.endLastTurn()
+	f.root.hearsReport()
+	f.send(child.id, "go on")
+	equal(t, child.message(), "go on")
+	f.archiveUnchecked(f.root.id)
+	child.emit(t, agents.TurnEnded{})
+	child.obeyStop(t)
+}
+
+func TestAReportThatArrivesOnceItsTaskIsArchivedWakesNobody(t *testing.T) {
+	f := newTree(t)
+	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder := f.dispatchIn(planner.ref, "Code", "coder")
+	planner.endLastTurn()
+	f.root.hearsReport()
+	f.archiveUnchecked(f.root.id)
+	planner.obeyStop(t)
+	coder.emit(t, agents.TurnEnded{})
+	coder.obeyStop(t)
+	f.untilLabel(planner.id, 0, "message_received:report")
+	f.stepOver(planner.id)
+	f.wantStatus(planner.id, proto.SessionStatusReview)
+}
+
+func TestUnarchivingAChildOfAnArchivedTaskLetsNoAgentStay(t *testing.T) {
+	f := newTree(t)
+	planner := f.dispatchIn(f.root.ref, "Plan", "planner")
+	coder := f.dispatchIn(planner.ref, "Code", "coder")
+	coder.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	coder.endLastTurn()
+	planner.hearsReport()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, planner.id, true))
+	planner.obeyStop(t)
+	check(t, f.m.SetArchived(f.ctx, f.root.id, true))
+	check(t, f.m.SetArchived(f.ctx, planner.id, false))
+	coder.emit(t, agents.SubagentEnded{Key: "s1", OK: true})
+	coder.obeyStop(t)
+}
+
+// archiveUnchecked archives the session as if those below it had been at rest when that was decided.
+func (f *fixture) archiveUnchecked(id string) {
+	f.t.Helper()
+	check(f.t, f.m.tell(f.ctx, id, func(d *driver) error {
+		_, err := d.append(byCalin(&proto.EventSessionArchived{Archived: true}, nil))
+		return err
+	}))
+	f.m.releaseAgentsBelow(f.ctx, id)
+}
+
 func (f *tree) restingTeam() (planner, coder *played) {
 	planner = f.dispatchIn(f.root.ref, "Plan", "planner")
 	coder = f.dispatchIn(planner.ref, "Code", "coder")

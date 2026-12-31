@@ -39,11 +39,14 @@ type driver struct {
 	archived bool
 	// deliveryOwed is true while the task may be `done` once its lead rests.
 	deliveryOwed bool
-	// releaseOwed is true from the move to `done`, or from archiving a session above, until the agent
-	// is released, once whoever asked for it has its answer and no background work is left.
+	// releaseOwed is true from the move to `done` until the agent is released, once whoever asked for
+	// the move has its answer and no background work is left.
 	releaseOwed bool
-	title       string
-	prompt      string
+	// belowArchived is whether a session above was archived when last read: the agent is then released
+	// whenever it rests.
+	belowArchived bool
+	title         string
+	prompt        string
 	// rootSessionID is the root of the session's tree: the session itself unless it is a child.
 	rootSessionID string
 	// advisor is true when the lead may use its advisor at its next start: the task's option, and
@@ -317,7 +320,7 @@ func (d *driver) afterStep() bool {
 	if d.deliveryOwed && !d.goesOn(d.finishDelivered(), "could not make the task done") {
 		return false
 	}
-	if d.releaseOwed && d.isIdle() && !d.goesOn(d.releaseAgent(), "could not release the agent of a session that is over") {
+	if !d.goesOn(d.releaseIfOver(), "could not release the agent of a session that is over") {
 		return false
 	}
 	// A slot is for a session that prepares or runs. Every path gives it back with the status; this
@@ -364,6 +367,9 @@ func (d *driver) load() error {
 	d.setup = *setup
 	d.setup.Model, d.setup.Effort = session.SelectedModel, session.Effort
 	d.status, d.archived = session.Status, session.Archived
+	if d.belowArchived, err = d.m.isBelowArchived(d.ctx, &session); err != nil {
+		return err
+	}
 	d.title, d.prompt = session.Title, session.Prompt
 	d.rootSessionID = session.RootSessionID
 	d.advisor = session.ParentSessionID == nil && session.Advisor != nil && *session.Advisor
