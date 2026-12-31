@@ -304,7 +304,7 @@ describe("Current tasks", () => {
       ]);
       expect(dialog().textContent).toContain("The data inside a removed container is lost.");
       expect(dialog().textContent).toContain("Its volumes are kept");
-      expect(dialog().textContent).toContain("its anonymous volumes are deleted with it");
+      expect(dialog().textContent).toContain("its anonymous volumes may be deleted with it");
       expect(dialog().getAttribute("aria-label")).toBe(
         "Archive, and clean up 1 worktree and 1 branch?",
       );
