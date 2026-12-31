@@ -540,12 +540,14 @@ them; the next build or the setup command brings them back.
      Cargo writes in every `target/`);
   4. no file at its top looks like a secret (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.jks`,
      `*.keystore`, `credentials*`, `secrets*`);
-  5. no `.git` is in it, at any depth, nor in a folder between it and the worktree's root: a
-     nested repository or worktree (another session's, under `.worktrees/` or
-     `.claude/worktrees/`) is never touched. The walk that looks for it also measures the folder;
-     one that cannot be walked in two minutes is kept. Rules 1 to 5 are read again right before
-     the delete, as a folder on the way may have become a link during the walk (2026-12-10,
-     after a security review).
+  5. no `.git` is in a folder between it and the worktree's root: the build folders of a nested
+     repository or worktree (another session's, under `.worktrees/` or `.claude/worktrees/`) are
+     never touched. A repository or worktree inside the build folder itself goes with it, work
+     that is not committed or pushed included (2026-12-31, replacing a rule that kept the whole
+     folder: one test repository in `target/` kept 15 GB). The folder is measured before the
+     delete; one that cannot be walked in two minutes is kept. Rules 1 to 5 are read again right
+     before the delete, as a folder on the way may have become a link during the walk
+     (2026-12-10, after a security review).
 
   Files are never deleted, at any level (`.env`, `local.properties`, a keystore stay), and the
   folders a deleted one holds go with it. A generic name (`cache`, `lib`, `out`, `config`,

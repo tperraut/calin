@@ -33,50 +33,38 @@ func entries(dir *os.File) iter.Seq[fs.DirEntry] {
 // read counts as nothing. False when the walk takes longer than limit or ctx is done: a tree that
 // large is told as of unknown size, not waited for.
 func SizeWithin(ctx context.Context, dir string, limit time.Duration) (uint64, bool) {
-	found, inTime := surveyWithin(ctx, dir, limit)
-	return found.bytes, inTime
-}
-
-type survey struct {
-	bytes uint64
-
-	holdsGit bool
-}
-
-func surveyWithin(ctx context.Context, dir string, limit time.Duration) (survey, bool) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	var found survey
+	var total uint64
 	for pending := []string{dir}; len(pending) > 0; {
 		last := len(pending) - 1
-		next := pending[last]
-		inner, inTime := found.add(ctx, next)
+		bytes, inner, inTime := sizeOf(ctx, pending[last])
 		if !inTime {
-			return survey{}, false
+			return 0, false
 		}
+		total += min(bytes, math.MaxUint64-total)
 		pending = append(pending[:last], inner...)
 	}
-	return found, true
+	return total, true
 }
 
-func (s *survey) add(ctx context.Context, folder string) (inner []string, inTime bool) {
+func sizeOf(ctx context.Context, folder string) (bytes uint64, inner []string, inTime bool) {
 	open, err := os.OpenFile(folder, openFolder, 0)
 	if err != nil {
-		return nil, true
+		return 0, nil, true
 	}
 	defer open.Close()
 	for entry := range entries(open) {
 		if ctx.Err() != nil {
-			return nil, false
+			return 0, nil, false
 		}
-		s.holdsGit = s.holdsGit || isDotGit(entry.Name())
 		if entry.IsDir() {
 			inner = append(inner, joinFrom(folder, entry.Name()))
 		} else if entry.Type().IsRegular() {
 			if info, err := entry.Info(); err == nil {
-				s.bytes += min(uint64(info.Size()), math.MaxUint64-s.bytes)
+				bytes += min(uint64(info.Size()), math.MaxUint64-bytes)
 			}
 		}
 	}
-	return inner, true
+	return bytes, inner, true
 }

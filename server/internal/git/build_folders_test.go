@@ -12,7 +12,7 @@ func buildFolder(rel string) candidate {
 }
 
 func (c candidate) with(change func(*candidate)) candidate {
-	c.walked = &walked{survey{bytes: 1}, true}
+	c.walked = &walked{1, true}
 	change(&c)
 	return c
 }
@@ -29,7 +29,7 @@ func TestListedIgnoredFolderIsWalkedThenFreed(t *testing.T) {
 		decides(t, buildFolder(rel), walkIt)
 	}
 	found := buildFolder("node_modules")
-	found.walked = &walked{survey{bytes: 42}, true}
+	found.walked = &walked{42, true}
 	isTrue(t, found.decide() == verdict{kind: freeIt, bytes: 42}, found.decide())
 }
 
@@ -70,8 +70,7 @@ func TestFolderWithASecretAtItsTopStays(t *testing.T) {
 	decides(t, buildFolder("build").with(func(c *candidate) { c.secret = ".env" }), keepIt)
 }
 
-func TestFolderInOrHoldingARepositoryStaysAndSoDoesOneTooBigToWalk(t *testing.T) {
-	decides(t, buildFolder("target").with(func(c *candidate) { c.walked.holdsGit = true }), keepIt)
+func TestFolderInARepositoryStaysAndSoDoesOneTooBigToWalk(t *testing.T) {
 	decides(t, buildFolder(".worktrees/x/target").with(func(c *candidate) { c.gitAbove = true }), keepIt)
 	decides(t, buildFolder("node_modules").with(func(c *candidate) { c.walked = &walked{} }), keepIt)
 }
@@ -159,18 +158,25 @@ func TestFolderWhoseParentBecameALinkAfterTheWalkIsNotDeleted(t *testing.T) {
 	isTrue(t, exists(elsewhere, "target/precious.txt"))
 }
 
-func TestFolderHoldingANestedRepositoryStays(t *testing.T) {
+func TestBuildFolderGoesWithTheRepositoriesAndWorktreesInIt(t *testing.T) {
 	t.Parallel()
 	repo := newSandbox(t).repo("api")
-	write(t, repo, ".gitignore", "build/\n")
+	write(t, repo, ".gitignore", "build/\n/checkouts/\n")
 	commitAll(t, repo, "ignore")
-	inner := repo + "/build/vendored"
-	mkdir(t, inner)
-	git(t, inner, "init", "-q")
-	write(t, inner, "work.txt", "x")
-	equal(t, must(FreeBuildFolders(t.Context(), repo))(t),
-		BuildFolders{Kept: []KeptFolder{{"build", "it holds a git repository"}}})
-	isTrue(t, exists(inner, "work.txt"))
+	for _, inner := range []string{repo + "/build/probe/toy", repo + "/checkouts/toy"} {
+		mkdir(t, inner)
+		git(t, inner, "init", "-q")
+		write(t, inner, "work.txt", "x")
+		commitAll(t, inner, "work")
+	}
+	git(t, repo, "worktree", "add", "-q", "-b", "other", repo+"/build/other")
+
+	done := must(FreeBuildFolders(t.Context(), repo))(t)
+
+	equal(t, freedPaths(done), []string{"build"})
+	equal(t, len(done.Kept), 0)
+	isTrue(t, !exists(repo, "build"))
+	isTrue(t, exists(repo, "checkouts/toy/work.txt"), "a repository outside build folders stays")
 }
 
 func TestWhollyIgnoredFolderOfTheListsIsFoundWithItsFoldersInside(t *testing.T) {
