@@ -40,8 +40,10 @@ type config struct {
 	ghBin       string // empty: gh
 	shortResume bool   // a dry run whose mock limit resets in milliseconds waits a second after it
 	gcloudBin   string // empty: gcloud
-	updateURL   string // empty: GitHub
-	updates     *update.Updater
+	// containerBin is the container engine to use; empty: podman and docker, and none in dry run.
+	containerBin string
+	updateURL    string // empty: GitHub
+	updates      *update.Updater
 }
 
 type handoff struct {
@@ -108,13 +110,14 @@ func readSettings(inv invocation) (config, error) {
 	registry := agents.ConfigFromEnv()
 	return config{
 		addr: addr, home: home, mode: mode, devHTTP: dev, agents: registry,
-		handoff:     idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
-		claudeDir:   agents.ClaudeConfigDir(),
-		checkOutput: os.Getenv("CALIN_CHECK_OUTPUT") == "1",
-		ghBin:       os.Getenv("CALIN_GH_BIN"),
-		shortResume: os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
-		gcloudBin:   os.Getenv("CALIN_GCLOUD_BIN"),
-		updateURL:   updateURL,
+		handoff:      idleHandoff(os.Getenv("CALIN_IDLE_HANDOFF"), registry.DryRun),
+		claudeDir:    agents.ClaudeConfigDir(),
+		checkOutput:  os.Getenv("CALIN_CHECK_OUTPUT") == "1",
+		ghBin:        os.Getenv("CALIN_GH_BIN"),
+		shortResume:  os.Getenv("CALIN_MOCK_LIMIT_RESET_MS") != "",
+		gcloudBin:    os.Getenv("CALIN_GCLOUD_BIN"),
+		containerBin: os.Getenv("CALIN_CONTAINER_BIN"),
+		updateURL:    updateURL,
 	}, nil
 }
 

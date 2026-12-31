@@ -48,6 +48,7 @@ func (m *Manager) RolePrompt(ctx context.Context, name string, asChild bool) (st
 	}
 	role := roles[at]
 	prompt := promptParts{
+		sessionID: "<the session's id>",
 		cwd:       "<the session's worktree>",
 		artifacts: "<the session's artifacts folder>",
 		tools:     true,

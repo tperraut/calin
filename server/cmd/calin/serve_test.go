@@ -175,16 +175,16 @@ func TestAPushContactThatIsNotAMailtoStopsPublicMode(t *testing.T) {
 func TestTheSettingsOfTheSessionManager(t *testing.T) {
 	cfg, err := settingsFor(t, nil)
 	must(t, err)
-	if cfg.ghBin != "" || cfg.gcloudBin != "" || cfg.shortResume || cfg.checkOutput || cfg.handoff != nil || cfg.agents.DryRun {
+	if cfg.ghBin != "" || cfg.gcloudBin != "" || cfg.containerBin != "" || cfg.shortResume || cfg.checkOutput || cfg.handoff != nil || cfg.agents.DryRun {
 		t.Errorf("%+v", cfg)
 	}
 	if !strings.HasSuffix(cfg.claudeDir, ".claude") {
 		t.Error(cfg.claudeDir)
 	}
-	cfg, err = settingsFor(t, nil, "CALIN_GH_BIN=/opt/gh", "CALIN_GCLOUD_BIN=/opt/gcloud", "CALIN_DRY_RUN= 1 ",
+	cfg, err = settingsFor(t, nil, "CALIN_GH_BIN=/opt/gh", "CALIN_GCLOUD_BIN=/opt/gcloud", "CALIN_CONTAINER_BIN=/opt/podman", "CALIN_DRY_RUN= 1 ",
 		"CALIN_MOCK_LIMIT_RESET_MS=2000", "CALIN_CHECK_OUTPUT=1", "CALIN_IDLE_HANDOFF=observe")
 	must(t, err)
-	if cfg.ghBin != "/opt/gh" || cfg.gcloudBin != "/opt/gcloud" || !cfg.shortResume || !cfg.checkOutput || !cfg.agents.DryRun {
+	if cfg.ghBin != "/opt/gh" || cfg.gcloudBin != "/opt/gcloud" || cfg.containerBin != "/opt/podman" || !cfg.shortResume || !cfg.checkOutput || !cfg.agents.DryRun {
 		t.Errorf("%+v", cfg)
 	}
 	if cfg.handoff == nil || *cfg.handoff != (handoff{observeOnly: true}) {

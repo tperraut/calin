@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 
 	"calin/internal/core/workspace"
 	"calin/internal/git"
@@ -23,11 +24,23 @@ func (m *Manager) CleanupPlan(ctx context.Context, task *string) (proto.CleanupP
 	if task != nil {
 		scope = &proto.CleanupScopeTask{SessionID: *task}
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	var (
+		listed  []proto.CleanupContainer
+		listErr error
+		listing sync.WaitGroup
+	)
+	defer listing.Wait()
+	defer cancel()
+	listing.Go(func() { listed, listErr = m.containersIn(ctx, scope) })
 	batch, err := m.gather(ctx, scope, m.knownPulls)
 	if err != nil {
 		return proto.CleanupPlan{}, err
 	}
-	return batch.plan(), nil
+	listing.Wait()
+	plan := batch.plan()
+	plan.Containers = listed
+	return plan, listErr
 }
 
 func (batch cleanupBatch) plan() proto.CleanupPlan {
@@ -60,7 +73,11 @@ func (m *Manager) CleanUp(ctx context.Context, request proto.CleanupRequest) (pr
 	if err != nil {
 		return proto.CleanupResult{}, err
 	}
-	return m.applyCleanup(ctx, request, fresh), nil
+	// First: a container may still write in a worktree that goes.
+	removed := m.removeContainers(ctx, request)
+	result := m.applyCleanup(ctx, request, fresh)
+	result.Containers = removed
+	return result, nil
 }
 
 func (m *Manager) applyCleanup(ctx context.Context, request proto.CleanupRequest, fresh cleanupBatch) proto.CleanupResult {

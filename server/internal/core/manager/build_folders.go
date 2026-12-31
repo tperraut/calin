@@ -162,7 +162,7 @@ func (m *Manager) protectedFolders(ctx context.Context) (map[string]bool, error)
 	}
 	protected := map[string]bool{}
 	for _, s := range sessions {
-		imported := s.Imported != nil && *s.Imported
+		imported := isImport(&s)
 		if !imported && !slices.ContainsFunc(s.AttachedRepos, func(repo proto.SessionRepoSummary) bool { return repo.Mode == proto.RepoModeLive }) {
 			continue
 		}

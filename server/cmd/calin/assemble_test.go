@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"calin/internal/agents"
+	"calin/internal/containers"
 	"calin/internal/core"
 	"calin/internal/core/manager"
 	"calin/internal/core/store"
@@ -364,13 +365,27 @@ func TestAStartThatFailsClosesWhatItOpened(t *testing.T) {
 func TestTheConfigurationOfTheSessionManager(t *testing.T) {
 	t.Parallel()
 	usual := manager.DefaultConfig()
-	if got := managerConfig(config{}); !reflect.DeepEqual(got, usual) || usual.GHBin != "gh" {
+	dry := agents.RegistryConfig{DryRun: true}
+	for _, c := range []struct {
+		cfg  config
+		want *containers.Engines
+	}{
+		{config{}, containers.New("podman", "docker")},
+		{config{agents: dry}, containers.New()},
+		{config{containerBin: "/opt/podman"}, containers.New("/opt/podman")},
+		{config{agents: dry, containerBin: "/opt/podman"}, containers.New("/opt/podman")},
+	} {
+		if got := managerConfig(c.cfg).Containers; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%+v, want %+v", got, c.want)
+		}
+	}
+	if got := managerConfig(config{agents: dry}); !reflect.DeepEqual(got, usual) || usual.GHBin != "gh" {
 		t.Errorf("%+v, want %+v", got, usual)
 	}
 	want := usual
 	want.GHBin, want.ClaudeDir, want.CheckOutput = "/opt/gh/bin/gh", "/home/a/.claude", true
 	want.AutoResume.Margin, want.AutoResume.MinDelay = time.Second, time.Second
-	got := managerConfig(config{ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, shortResume: true})
+	got := managerConfig(config{agents: dry, ghBin: "/opt/gh/bin/gh", claudeDir: "/home/a/.claude", checkOutput: true, shortResume: true})
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
