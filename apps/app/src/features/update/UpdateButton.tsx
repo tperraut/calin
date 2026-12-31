@@ -77,7 +77,7 @@ export function UpdateStatusIcon() {
       busy={busy()}
       disabled={available() === undefined && updates.status()?.checks === false}
       onClick={() => {
-        if (available() === undefined) run(updates.checkAndShow);
+        if (available() === undefined) run(() => updates.checkAndShow());
         else updates.openDialog();
       }}
     >
