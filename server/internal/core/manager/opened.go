@@ -185,12 +185,11 @@ func (m *Manager) openedLinks(ctx context.Context) (map[pullKey]bool, error) {
 }
 
 func (m *Manager) myPullRequests(ctx context.Context) ([]git.MyPullRequest, bool, error) {
-	select {
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
-	case m.githubSlots <- struct{}{}:
-		defer func() { <-m.githubSlots }()
+	release, err := m.githubSlot(ctx)
+	if err != nil {
+		return nil, false, err
 	}
+	defer release()
 	if !m.budget.mayAsk() {
 		return nil, false, nil
 	}
