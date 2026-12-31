@@ -17,6 +17,8 @@ type shelf struct {
 	held []containers.Container
 	// stuck are the ids it fails to remove.
 	stuck []string
+	// meanwhile happens while it removes one.
+	meanwhile func()
 }
 
 func (s *shelf) List(context.Context) []containers.Container { return slices.Clone(s.held) }
@@ -36,6 +38,9 @@ func (s *shelf) Get(_ context.Context, engine, id string) (containers.Container,
 func (s *shelf) Remove(_ context.Context, engine, id string) error {
 	if slices.Contains(s.stuck, id) {
 		return errors.New("podman: it has dependent containers")
+	}
+	if s.meanwhile != nil {
+		s.meanwhile()
 	}
 	s.held = slices.Delete(s.held, s.at(engine, id), s.at(engine, id)+1)
 	return nil
@@ -185,4 +190,33 @@ func TestTheContainersOfAnImportedTaskAreLeftAlone(t *testing.T) {
 	equal(t, c.listed(&c.root), []string{})
 	equal(t, c.remove(&proto.CleanupScopeUnused{}, targetOf(c.rootsOwn)), []string{"not part of this clean-up"})
 	equal(t, len(c.held), 3)
+}
+
+func TestATaskUnarchivedWhileContainersGoKeepsItsWorktree(t *testing.T) {
+	c := startWithContainers(t)
+	check(t, c.archive(c.root, true))
+	check(t, c.archive(c.other, true))
+	scope := &proto.CleanupScopeUnused{}
+	plan, err := c.m.CleanupPlan(c.ctx, nil)
+	check(t, err)
+	var items []proto.CleanupTarget
+	for _, one := range cleanupTargets(plan) {
+		if one.SessionID == c.root {
+			items = append(items, one)
+		}
+	}
+	equal(t, len(items), 1)
+	c.meanwhile = func() { check(t, c.archive(c.root, false)) }
+	result, err := c.m.CleanUp(c.ctx, proto.CleanupRequest{Scope: scope, Items: items, DiscardUnsaved: true, Containers: []proto.CleanupContainerTarget{targetOf(c.elsewhere)}})
+	check(t, err)
+	equal(t, orEmpty(result.Containers[0].Refused), "")
+	contains(t, orEmpty(result.Items[0].Refused), "archived")
+}
+
+func TestTheContainerOfASessionAtWorkStays(t *testing.T) {
+	c := startWithContainers(t)
+	c.send(c.child, "go on")
+	c.untilLabel(c.child, 0, "session_status:running")
+	c.archiveUnchecked(c.root)
+	equal(t, c.remove(c.ofTask(c.root), targetOf(c.childs)), []string{"its session is running"})
 }
