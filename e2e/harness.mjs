@@ -4,7 +4,7 @@
 // directory, so nothing here needs an agent login or touches ~/.calin.
 
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { browserCommand } from "./browser.mjs";
 
+const fakePodman = fileURLToPath(new URL("./fake-podman.sh", import.meta.url));
 const fakeGcloud = fileURLToPath(new URL("./fake-gcloud.sh", import.meta.url));
 const defaultShots = fileURLToPath(new URL("../target/e2e/shots", import.meta.url));
 
@@ -113,6 +114,10 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
 
   try {
     const gcloudState = join(scratch, "gcloud-signed-in");
+    // What fake-podman.sh holds: a file per container.
+    const containers = join(scratch, "engine", "held");
+    mkdirSync(containers, { recursive: true });
+    copyFileSync(fakePodman, join(scratch, "engine", "podman"));
     const port = await freePort();
     const base = `http://${host}:${port}`;
     const program = copied ? join(scratch, "calin") : binary;
@@ -127,6 +132,7 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
         // A `gcloud` that is signed in while the state file exists.
         CALIN_GCLOUD_BIN: fakeGcloud,
         CALIN_E2E_GCLOUD_STATE: gcloudState,
+        CALIN_CONTAINER_BIN: join(scratch, "engine", "podman"),
         ...(await serverEnv(port, { scratch, children })),
       },
       stdio: "ignore",
@@ -250,6 +256,11 @@ export async function start({ binary, shots, serverEnv = () => ({}), host = "127
       async signOutGcloud() {
         rmSync(gcloudState, { force: true });
         await api("DELETE", "/gcloud/login");
+      },
+      /** Puts a container in the fake engine, or tells whether it is still there. */
+      container: {
+        put: (id, { session, name, rm = false }) => writeFileSync(join(containers, id), `session=${session} name=${name} rm=${rm}\n`),
+        exists: (id) => existsSync(join(containers, id)),
       },
       repo,
       check,

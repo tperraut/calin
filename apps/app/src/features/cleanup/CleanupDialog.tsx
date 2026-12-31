@@ -1,3 +1,4 @@
+import type { CleanupContainer } from "@calin/client/gen/CleanupContainer";
 import type { CleanupItem } from "@calin/client/gen/CleanupItem";
 import type { CleanupPlan } from "@calin/client/gen/CleanupPlan";
 import type { CleanupResult } from "@calin/client/gen/CleanupResult";
@@ -6,15 +7,25 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Check } from "../../ui/Check";
 import { Dialog } from "../../ui/Dialog";
-import { countWords, deletesWords, outcomeWords, unsavedWords } from "./model";
+import {
+  type CleanupChoice,
+  containerOutcomeWords,
+  containerWords,
+  countWords,
+  deletesWords,
+  isEmpty,
+  offeredBy,
+  outcomeWords,
+  unsavedWords,
+} from "./model";
 
 export type CleanupDialogProps = {
   plan: CleanupPlan;
   /**
-   * Carries out these items; the result shows here. Without a result the work goes on elsewhere
+   * Carries out this choice; the result shows here. Without a result the work goes on elsewhere
    * (an archive, in the background) and the dialog closes.
    */
-  run: (items: readonly CleanupItem[]) => Promise<CleanupResult | undefined>;
+  run: (choice: CleanupChoice) => Promise<CleanupResult | undefined>;
   /** Archive mode: archives the task and cleans nothing. */
   archiveOnly?: () => Promise<void>;
   onClose: () => void;
@@ -46,13 +57,64 @@ function ItemCard(props: { item: CleanupItem; withTask: boolean; selected: boole
   );
 }
 
-function createSelection(items: () => readonly CleanupItem[]) {
+function createSelection(offered: () => CleanupChoice) {
   const [discardFiles, setDiscardFiles] = createSignal(false);
   const [discardCommits, setDiscardCommits] = createSignal(false);
   const included = (item: CleanupItem) =>
     (item.uncommitted === 0 || discardFiles()) && (item.unsaved_commits === 0 || discardCommits());
-  const selected = createMemo(() => items().filter(included));
-  return { discardFiles, setDiscardFiles, discardCommits, setDiscardCommits, included, selected };
+  const [containers, setContainers] = createSignal<readonly string[]>([]);
+  const picked = (container: CleanupContainer) => containers().includes(container.id);
+  const pick = (container: CleanupContainer, wanted: boolean) =>
+    setContainers((ids) =>
+      wanted ? [...ids, container.id] : ids.filter((id) => id !== container.id),
+    );
+  const selected = createMemo((): CleanupChoice => ({
+    items: offered().items.filter(included),
+    containers: offered().containers.filter(picked),
+  }));
+  return {
+    discardFiles,
+    setDiscardFiles,
+    discardCommits,
+    setDiscardCommits,
+    included,
+    picked,
+    pick,
+    selected,
+  };
+}
+
+function ContainerCard(props: {
+  container: CleanupContainer;
+  selected: boolean;
+  onChange: (selected: boolean) => void;
+  busy: boolean;
+}) {
+  return (
+    <li class="flex flex-col gap-1 rounded-box border border-line px-3 py-2">
+      <Check
+        label={`Remove the container ${props.container.name}`}
+        checked={props.selected}
+        onChange={props.onChange}
+        disabled={props.busy}
+      />
+      <span class="font-code text-mono wrap-anywhere text-muted">{props.container.image}</span>
+      <span class="text-small text-muted wrap-anywhere">{props.container.session_title}</span>
+      <For each={containerWords(props.container)}>
+        {(line) => <span class="text-small wrap-anywhere">{line}</span>}
+      </For>
+    </li>
+  );
+}
+
+function introduction(plan: CleanupPlan, archive: boolean): string {
+  if (plan.items.length === 0)
+    return archive
+      ? "This task has containers. Calin archives the task before removing those you select."
+      : "Calin removes only the containers of archived tasks.";
+  return archive
+    ? "Every repo of this task is merged or empty. Calin archives the task before cleaning up the selected items."
+    : "Calin cleans up only archived tasks. Review the selected worktrees and branches before deleting them.";
 }
 
 function CleanupPreview(props: {
@@ -63,12 +125,10 @@ function CleanupPreview(props: {
 }) {
   return (
     <>
+      <Show when={!isEmpty(offeredBy(props.plan))}>
+        <p class="m-0 text-muted">{introduction(props.plan, props.archive)}</p>
+      </Show>
       <Show when={props.plan.items.length > 0}>
-        <p class="m-0 text-muted">
-          {props.archive
-            ? "Every repo of this task is merged or empty. Calin archives the task before cleaning up the selected items."
-            : "Calin cleans up only archived tasks. Review the selected worktrees and branches before deleting them."}
-        </p>
         <Show when={props.plan.items.some((item) => item.uncommitted > 0)}>
           <Check
             label="Include worktrees with uncommitted files and discard the changes"
@@ -97,6 +157,25 @@ function CleanupPreview(props: {
           </For>
         </ul>
       </Show>
+      <Show when={offeredBy(props.plan).containers.length > 0}>
+        <h3 class="m-0 text-small font-semibold">Containers</h3>
+        <p class="m-0 text-small text-muted">
+          The data inside a removed container is lost. Its volumes are kept, unless its line says
+          otherwise.
+        </p>
+        <ul class="m-0 flex list-none flex-col gap-2 p-0">
+          <For each={offeredBy(props.plan).containers}>
+            {(container) => (
+              <ContainerCard
+                container={container}
+                selected={props.selection.picked(container)}
+                onChange={(picked) => props.selection.pick(container, picked)}
+                busy={props.busy}
+              />
+            )}
+          </For>
+        </ul>
+      </Show>
       <Show when={props.plan.skipped.length > 0}>
         <details class="text-small">
           <summary class="flex min-h-11 cursor-pointer items-center desk:min-h-0">
@@ -114,9 +193,9 @@ function CleanupPreview(props: {
           </ul>
         </details>
       </Show>
-      <Show when={props.plan.items.length > 0}>
+      <Show when={!isEmpty(offeredBy(props.plan))}>
         <p class="m-0 text-small font-semibold" aria-live="polite">
-          {props.selection.selected().length === 0
+          {isEmpty(props.selection.selected())
             ? "Nothing selected"
             : `Delete ${countWords(props.selection.selected())}`}
         </p>
@@ -153,17 +232,34 @@ function CleanupResults(props: { plan: CleanupPlan; result: CleanupResult }) {
             );
           }}
         </For>
+        <For each={props.result.containers ?? []}>
+          {(outcome) => (
+            <li class="flex flex-col gap-1 rounded-box border border-line px-3 py-2">
+              <span class="font-code text-mono wrap-anywhere">
+                {props.plan.containers?.find((one) => one.id === outcome.id)?.name ?? outcome.id}
+              </span>
+              <span
+                class={[
+                  "text-small wrap-anywhere",
+                  outcome.refused === undefined ? "" : "text-error",
+                ]}
+              >
+                Container {containerOutcomeWords(outcome)}
+              </span>
+            </li>
+          )}
+        </For>
       </ul>
-      <Show when={props.result.items.length === 0}>
+      <Show when={props.result.items.length + (props.result.containers?.length ?? 0) === 0}>
         <p class="m-0 text-muted">Nothing was cleaned up.</p>
       </Show>
     </>
   );
 }
 
-function previewTitle(archive: boolean, plan: CleanupPlan, selected: readonly CleanupItem[]) {
-  if (plan.items.length === 0) return "Nothing to clean up";
-  if (selected.length === 0) return archive ? "Archive and clean up?" : "Choose what to clean up";
+function previewTitle(archive: boolean, plan: CleanupPlan, selected: CleanupChoice) {
+  if (isEmpty(offeredBy(plan))) return "Nothing to clean up";
+  if (isEmpty(selected)) return archive ? "Archive and clean up?" : "Choose what to clean up";
   const what = countWords(selected);
   return archive ? `Archive, and clean up ${what}?` : `Clean up ${what}?`;
 }
@@ -172,9 +268,9 @@ export function CleanupDialog(props: CleanupDialogProps) {
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>();
   const [result, setResult] = createSignal<CleanupResult | undefined>();
-  const selection = createSelection(() => props.plan.items);
+  const selection = createSelection(() => offeredBy(props.plan));
   const archive = () => props.archiveOnly !== undefined;
-  const disabled = () => busy() || selection.selected().length === 0;
+  const disabled = () => busy() || isEmpty(selection.selected());
   const title = createMemo(() =>
     result() ? "Clean-up done" : previewTitle(archive(), props.plan, selection.selected()),
   );
@@ -236,7 +332,7 @@ export function CleanupDialog(props: CleanupDialogProps) {
           }
         >
           <Button disabled={busy()} onClick={close}>
-            {props.plan.items.length === 0 ? "Close" : "Cancel"}
+            {isEmpty(offeredBy(props.plan)) ? "Close" : "Cancel"}
           </Button>
           <Show when={props.archiveOnly}>
             {(archiveOnly) => (
@@ -253,7 +349,7 @@ export function CleanupDialog(props: CleanupDialogProps) {
               </Button>
             )}
           </Show>
-          <Show when={props.plan.items.length > 0}>
+          <Show when={!isEmpty(offeredBy(props.plan))}>
             <Button variant="primary" disabled={disabled()} onClick={confirm}>
               {archive() ? "Archive and clean up" : "Clean up"}
             </Button>

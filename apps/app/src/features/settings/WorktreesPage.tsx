@@ -93,8 +93,8 @@ function OnDisk() {
         {(shown) => (
           <CleanupDialog
             plan={shown}
-            run={async (items) => {
-              const done = await api.cleanUp(requestFor({ scope: "unused" }, items));
+            run={async (choice) => {
+              const done = await api.cleanUp(requestFor({ scope: "unused" }, choice));
               load();
               return done;
             }}

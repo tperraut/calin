@@ -9,6 +9,7 @@ import {
   deferred,
   makeBrowserStatus,
   makeCatalogEntry,
+  makeCleanupContainer,
   makeCleanupItem,
   makeHomePull,
   makeRepo,
@@ -309,6 +310,46 @@ describe("Worktrees", () => {
     const done = find(document.body, '[role="dialog"]');
     expect(done.textContent).toContain("origin kept it: protected branch");
     expect(listWorktrees.mock.calls.length).toBe(reads + 1);
+  });
+
+  it("removes the containers ticked, though no worktree is left, and says what became of them", async () => {
+    const containers = [
+      makeCleanupContainer(),
+      makeCleanupContainer({ id: "d".repeat(64), name: "cache" }),
+      makeCleanupContainer({ id: "e".repeat(64), name: "queue" }),
+    ];
+    const cleanUp = vi.fn((_body: CleanupRequest) =>
+      Promise.resolve({
+        items: [],
+        containers: [{ id: "c".repeat(64) }, { id: "d".repeat(64), refused: "podman: busy" }],
+      }),
+    );
+    const { host } = await mountApp("/settings/worktrees", {
+      api: server({
+        cleanupPlan: () =>
+          Promise.resolve({ items: [], skipped: [], all_merged: false, containers }),
+        cleanUp,
+      }),
+    });
+    await until(() => host.textContent?.includes("Worktrees on disk") === true);
+    await click(button(host, "Clean up"));
+    const dialog = () => find(document.body, '[role="dialog"]');
+    expect(dialog().getAttribute("aria-label")).toBe("Choose what to clean up");
+    const boxes = [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((box) => box.checked)).toEqual([false, false, false]);
+    expect(button(dialog(), "Clean up").disabled).toBe(true);
+    await click(boxes[0] as HTMLInputElement);
+    await click(boxes[1] as HTMLInputElement);
+    expect(dialog().getAttribute("aria-label")).toBe("Clean up 2 containers?");
+    await click(button(dialog(), "Clean up"));
+    await until(() => dialog().getAttribute("aria-label") === "Clean-up done");
+    expect(cleanUp.mock.calls[0]?.[0].containers?.map((one) => one.id)).toEqual([
+      "c".repeat(64),
+      "d".repeat(64),
+    ]);
+    expect(dialog().textContent).toContain("Container removed");
+    expect(dialog().textContent).toContain("Container not removed: podman: busy");
+    expect(dialog().textContent).not.toContain("Nothing was cleaned up");
   });
 
   it("previews one batch and submits only the selected items with their exact risks", async () => {

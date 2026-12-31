@@ -556,7 +556,8 @@ its dependencies come back. When every repo of the task
 worktrees and M branches?**, listing each worktree and branch and where it goes ("on this machine",
 "and on origin"). **Archive and clean up** archives first, then cleans the selected items.
 **Archive only** keeps the worktrees and branches. **Cancel** does nothing. If any repo has
-unmerged work, Calin archives the task without asking. See "Cleaning up merged work" below.
+unmerged work, Calin archives the task without asking, unless the task has containers: the dialog
+then offers those alone. See "Cleaning up merged work" below.
 An archived session opens
 without being unarchived: the titles under **Archived** in the left panel and on `/archived` link to
 it. The server takes no message for it, so sending one from its page unarchives the task first; when
@@ -656,6 +657,10 @@ click.
   commits. If an item has both, it stays out until you allow both. Review the counts and the
   local and remote branches listed before you confirm. Removing a worktree also removes its
   ignored files, such as `.env` and build output. The preview shows how many.
+- **Containers.** Agents label the containers they start (`calin.session=<session id>`), and the
+  dialog lists those of the task, or of every archived task from Settings. Each has its own box,
+  unticked. Removing one stops it and loses the data inside it. Its volumes stay, except the
+  anonymous ones of a container started with `--rm`. A container without the label is not listed.
 - **Changes during cleanup.** Calin checks the selected items again. It skips an item if
   the branch it plans to delete has moved or either count of unsaved work has increased.
   The remaining items can still go ahead.
@@ -1648,6 +1653,7 @@ yet; the generated Caddy file has never been checked by Caddy.
 | `CALIN_CODEX_BIN` | Path of the Codex CLI. Default `codex` on `PATH`. |
 | `CALIN_GH_BIN` | Path of the GitHub CLI. Default `gh` on `PATH`. Never run in dry run. |
 | `CALIN_GCLOUD_BIN` | Path of the Google Cloud CLI. Default `gcloud` on `PATH`. |
+| `CALIN_CONTAINER_BIN` | Path of the container engine to use. Default `podman` and `docker` on `PATH`; none in dry run. |
 | `CALIN_LOG` | Log filter, for example `debug` or `calin_core=trace`. Default `info`. Logs go to stderr. |
 | `CALIN_PRIVATE_URLS` | Private network mode: the origins your other devices type, comma-separated (section 9). |
 | `CALIN_PUBLIC_URL`, `CALIN_OIDC_ISSUER`, `CALIN_OIDC_CLIENT_ID`, `CALIN_OIDC_CLIENT_SECRET`, `CALIN_ALLOWED_USERS` | Public mode and sign-in (section 9). |
