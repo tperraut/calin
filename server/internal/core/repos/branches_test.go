@@ -254,3 +254,12 @@ func TestTwoEntriesOfOneCloneCannotDeclareTwoDefaults(t *testing.T) {
 		t.Error(v)
 	}
 }
+
+func TestChangingAKeyLeavesItsNeighbours(t *testing.T) {
+	entry := "repos:\n  api:\n    dev_branch: dev\n      # until March\n\n    -notes: keep\n    checks:\n    - make lint\n    -\n      make test\n    # the end\n"
+	after, err := WithEntry(entry, "api", []Edit{{proto.RepoCommandKeyChecks, []string{"make"}}}, Branches{Dev: new("qa")})
+	must(t, err)
+	if want := "repos:\n  api:\n    dev_branch: qa\n      # until March\n\n    -notes: keep\n    checks: [make]\n    # the end\n"; after != want {
+		t.Fatal(after)
+	}
+}

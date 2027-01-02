@@ -201,6 +201,16 @@ func (e Edit) yaml() string {
 	return Scalar(e.Values[0])
 }
 
+func listItem(text string) bool {
+	rest, ok := strings.CutPrefix(text, "-")
+	return ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t')
+}
+
+func blankOrComment(line string) bool {
+	text := strings.TrimSpace(line)
+	return text == "" || text[0] == '#'
+}
+
 // setKey writes key of the entry at line entry as value, or removes it when value is "".
 func setKey(lines []string, entry, depth int, key, value string) []string {
 	last, child := entry, 0
@@ -232,10 +242,13 @@ func setKey(lines []string, entry, depth int, key, value string) []string {
 		for end <= last {
 			line := lines[end]
 			n := indent(line)
-			if strings.TrimSpace(line) != "" && n <= child && !(n == child && strings.HasPrefix(line[n:], "-")) {
+			if strings.TrimSpace(line) != "" && n <= child && !(n == child && listItem(line[n:])) {
 				break
 			}
 			end++
+		}
+		for end > start+1 && blankOrComment(lines[end-1]) {
+			end--
 		}
 	}
 	if value == "" {
