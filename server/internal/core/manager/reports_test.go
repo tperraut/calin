@@ -124,6 +124,23 @@ func TestAReportFromAChildAtRestReachesItsParentOnce(t *testing.T) {
 	contains(t, root.message(), "Done with that too.")
 }
 
+func TestWhatAnArchivedChildReportsWakesNobody(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Leave a command behind")
+	child.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	child.endLastTurn()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, child.id, true))
+	f.stepOver(child.id)
+	before := f.head(f.root.id)
+
+	f.report(child, "The command ended.")
+	f.stepOver(child.id)
+	f.stepOver(f.root.id)
+	f.root.wantNoInput(t)
+	equal(t, f.head(f.root.id), before)
+}
+
 // wantReportsDrawn checks that the graph and the timeline tell of a child that was dispatched and
 // reported twice.
 func (f *tree) wantReportsDrawn(child *played) {

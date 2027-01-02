@@ -268,9 +268,9 @@ package proto
 //     `report` tool, else its last text, with a line saying so when it was
 //     stopped or failed without reporting) goes back the same way as a
 //     `report` message and is delivered to the dispatching agent as its next
-//     input, with the child's branch names. An agent at rest can go on by
-//     itself, when a command it left in the background ends: what it then passes
-//     to `report` is delivered at once. A child stopped because its parent
+//     input, with the child's branch names. An agent in `review` can go on
+//     by itself, when a command it left in the background ends: what it then
+//     passes to `report` is delivered at once, unless it is archived. A child stopped because its parent
 //     was stopped sends nothing.
 //     At most `Settings::max_children` children of one session run at a time
 //     (4 by default; a tool error beyond that). A child can dispatch only when
