@@ -93,7 +93,15 @@ func (d *driver) withdrawParked(inputID string, was proto.SessionStatus) error {
 		}
 		return d.rearm()
 	case d.inbox.first(inputWaiting) != nil:
-		return d.runPending()
+		if err := d.runPending(); err != nil {
+			return err
+		}
+		// The next one may wait for a slot too: taken back, it leaves the session as this one found it.
+		if next, waits := d.parkedLaunch(d.inbox.first(inputWaiting)); waits {
+			next.was = was
+			d.parked.then = next
+		}
+		return nil
 	case was == proto.SessionStatusWaiting:
 		// It waited on a limit with the turn that was taken back: nothing is left to go on with.
 		return d.rest()

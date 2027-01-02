@@ -457,3 +457,34 @@ func TestTheLogsOfTheRustServerOweNothingAtRest(t *testing.T) {
 		t.Fatal("the logs cover too little")
 	}
 }
+
+func TestTakingBackEveryMessageThatWaitsForASlotPutsTheSessionBackAsItWas(t *testing.T) {
+	for _, was := range []proto.SessionStatus{nowReview, proto.SessionStatusCancelled} {
+		t.Run(string(was), func(t *testing.T) {
+			onFakeTime(t, func(t *testing.T) {
+				f := newFixture(t)
+				f.limitTo(1)
+				id, agent := f.puppet("first")
+				f.settleTurn(agent)
+				if was == proto.SessionStatusCancelled {
+					f.send(id, "again")
+					agent.wantInput(t, agents.UserMessage("again"))
+					stopped := async(func() error { return f.m.Stop(f.ctx, id) })
+					agent.obeyStop(t)
+					check(t, finish(t, stopped))
+				}
+				f.createRunning("other")
+				f.send(id, "second")
+				f.send(id, "third")
+				f.wantStatuses([]string{id}, nowQueued)
+				for _, event := range f.log(id) {
+					if sent, ok := event.Body.(*proto.EventUserMessage); ok && (sent.Text == "second" || sent.Text == "third") {
+						_, err := f.m.WithdrawMessage(f.ctx, id, event.ID)
+						check(t, err)
+					}
+				}
+				f.wantStatuses([]string{id}, was)
+			})
+		})
+	}
+}
