@@ -70,8 +70,8 @@ type driver struct {
 	idleInput    *idleInput
 	compaction   compactionState
 	overload     overloadState
-	// paused is the turn that waits for the user's word to run.
-	paused *pausedTurn
+	// introduction is what a lead that took over is told before the first text it reads.
+	introduction string
 	// allowedTools are those the user allowed for the whole session: their later requests are
 	// allowed by policy, so each one is still recorded.
 	allowedTools map[string]bool
@@ -83,9 +83,9 @@ type driver struct {
 	attach      attachState
 	// parked is set while the session waits for a queue slot.
 	parked *parked
-	// held are permission decisions of the user's that wait with the session for a slot: handing
-	// one over lets the agent's tool call run.
-	held []heldDecision
+	// requests are the permission requests the agent waits on, until it is told the answer or the one
+	// that asked is gone.
+	requests []*openRequest
 
 	workflow workflowState
 }
@@ -134,12 +134,6 @@ type turnState struct {
 	unheeded *time.Timer
 	// cause is the input the turn answers: the parent of its events.
 	cause *string
-	// text is what the turn was started with, before any handoff, then what the agent read during it.
-	text *string
-	// opening is the input text starts with.
-	opening string
-	// open are the permission requests that wait for the user.
-	open []openRequest
 	// items are the running ones, by item id.
 	items map[string]turnItem
 	// calledSince is when the first tool call of the turn began.
@@ -147,8 +141,6 @@ type turnState struct {
 	// limitHit is set once the runner said the turn ran out of the plan's allowance.
 	limitHit *agents.LimitReached
 }
-
-func (t *turnState) startText(text, inputID string) { t.text, t.opening = &text, inputID }
 
 // turnItem is an item of the current turn that is still running.
 type turnItem struct {
@@ -162,7 +154,7 @@ type turnItem struct {
 	startedAt int64
 }
 
-// openRequest is a permission request waiting for the user.
+// openRequest is a permission request the agent waits on.
 type openRequest struct {
 	requestID string
 	// eventID is the `permission_requested` event: the cause of the answer.
@@ -173,10 +165,12 @@ type openRequest struct {
 	// agentID is the agent that asked: the lead, or one of its subagents.
 	agentID *string
 	tool    string
+	// answer is the user's, while it waits with the session for a slot: telling the agent lets its call
+	// run.
+	answer *permissionAnswer
 }
 
-type heldDecision struct {
-	request  openRequest
+type permissionAnswer struct {
 	decision proto.PermissionDecision
 	message  *string
 }
@@ -202,7 +196,6 @@ func newDriver(m *Manager, sessionID string, self *driverHandle) *driver {
 		status:       proto.SessionStatusQueued,
 		agent:        newAgentState(),
 		turn:         turnState{items: map[string]turnItem{}},
-		inbox:        inbox{waited: map[string]wait{}},
 		allowedTools: map[string]bool{},
 	}
 }
@@ -327,6 +320,7 @@ func (d *driver) afterStep() bool {
 	if !d.goesOn(d.releaseIfOver(), "could not release the agent of a session that is over") {
 		return false
 	}
+	d.forwardAnswers()
 	// A slot is for a session that prepares or runs. Every path gives it back with the status; this
 	// holds for the one that does not.
 	if !d.status.IsActive() && d.parked == nil {
@@ -394,6 +388,9 @@ func (d *driver) load() error {
 	// Missing them is better than not starting at all.
 	if d.inbox.notes, err = d.unheardReports(); err != nil {
 		slog.Warn("could not look for reports the agent never got", "session", d.id, "err", err)
+	}
+	if waitsOnLimit(&session) {
+		return d.restoreInputs()
 	}
 	return nil
 }

@@ -98,7 +98,7 @@ func (d *driver) answerQuestion(questionID, answer string, comment *string) erro
 	if d.workflow.answered(questionID, answer, comment) {
 		return nil
 	}
-	if err := d.handOn(input{briefing.AnswerText(answer), answered.ID}); err != nil {
+	if err := d.handOn(newInput(briefing.AnswerText(answer), answered.ID)); err != nil {
 		return err
 	}
 	// The agent has not ended its turn yet: it no longer waits on the user.

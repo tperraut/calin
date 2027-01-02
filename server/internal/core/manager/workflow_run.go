@@ -162,10 +162,12 @@ func (r *run) leaveWork() {
 
 // startRun starts the session's workflow: the run is on record, then its first node begins. The
 // session holds its queue slot by now.
-func (d *driver) startRun(prompt input) error {
+func (d *driver) startRun(prompt *input) error {
 	flow := *d.workflow.next
 	d.workflow.next = nil
-	d.turn.cause = &prompt.eventID
+	d.turn.cause = &prompt.cause
+	// The run asks for the work in its own words.
+	d.inbox.remove(prompt)
 	if d.status != proto.SessionStatusRunning {
 		if err := d.setStatus(proto.SessionStatusRunning, nil); err != nil {
 			return err
@@ -430,10 +432,9 @@ func (d *driver) overBudget(why string) error {
 		return d.settleRun()
 	}
 	// The turn is asked to end; the session rests when it has.
-	if err := d.expirePermissions(); err != nil {
+	if err := d.endRequests(); err != nil {
 		return err
 	}
-	d.held = nil
 	return d.askToEndTurn()
 }
 

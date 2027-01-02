@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"calin/internal/core/store"
 	"calin/internal/proto"
 )
 
@@ -41,21 +42,20 @@ func (d *driver) withdraw(inputID string) (proto.WithdrawnMessage, error) {
 	if message.withdrawn {
 		return proto.WithdrawnMessage{}, conflict("this message was already taken back")
 	}
-	_, waits := d.inbox.waited[inputID]
-	at := slices.IndexFunc(d.inbox.pending, func(waiting input) bool { return waiting.eventID == inputID })
-	launch, isParked := d.parkedLaunch(inputID)
+	one := d.inbox.byID(inputID)
+	launch, isParked := d.parkedLaunch(one)
 	switch {
 	// Never said to wait: the agent's at once, or the prompt a queued session starts on, which is
 	// the session's own state.
 	case message.handed || !message.queued:
 		return proto.WithdrawnMessage{}, alreadyTaken()
-	case at >= 0:
-		err = d.withdrawPending(inputID, at)
 	case isParked:
 		err = d.withdrawParked(inputID, launch.was)
-	case waits:
+	case one != nil && (one.state != inputWaiting || d.preparation != nil && d.preparation.input == one):
 		// Written to the agent, or on its way into a turn: it is the agent's.
 		return proto.WithdrawnMessage{}, alreadyTaken()
+	case one != nil:
+		err = d.withdrawPending(inputID, one)
 	default:
 		// Waited for a driver a restart, a stop or a failure dropped: nothing will hand it any more.
 		err = d.withdrawn(inputID)
@@ -70,9 +70,8 @@ func alreadyTaken() error {
 	return conflict("the agent already has this message, so it can no longer be taken back")
 }
 
-func (d *driver) withdrawPending(inputID string, at int) error {
-	d.inbox.pending = slices.Delete(d.inbox.pending, at, at+1)
-	delete(d.inbox.waited, inputID)
+func (d *driver) withdrawPending(inputID string, one *input) error {
+	d.inbox.remove(one)
 	if err := d.withdrawn(inputID); err != nil {
 		return err
 	}
@@ -80,14 +79,21 @@ func (d *driver) withdrawPending(inputID string, at int) error {
 }
 
 func (d *driver) withdrawParked(inputID string, was proto.SessionStatus) error {
-	delete(d.inbox.waited, inputID)
 	d.leaveQueue()
 	if err := d.withdrawn(inputID); err != nil {
 		return err
 	}
 	switch {
-	case len(d.inbox.pending) > 0:
+	case was == proto.SessionStatusWaiting && d.inbox.first(inputHeld) != nil:
+		if err := d.setStatus(was, new(store.WaitingForReset)); err != nil {
+			return err
+		}
+		return d.rearm()
+	case d.inbox.first(inputWaiting) != nil:
 		return d.runPending()
+	case was == proto.SessionStatusWaiting:
+		// It waited on a limit with the turn that was taken back: nothing is left to go on with.
+		return d.rest()
 	case d.status != was:
 		return d.setStatus(was, nil)
 	default:
@@ -101,18 +107,18 @@ func (d *driver) withdrawn(inputID string) error {
 }
 
 // parkedLaunch is the turn on that input, when that is what the session waits for a slot with.
-func (d *driver) parkedLaunch(inputID string) (resumeLaunch, bool) {
-	if d.parked == nil {
+func (d *driver) parkedLaunch(one *input) (resumeLaunch, bool) {
+	if d.parked == nil || one == nil {
 		return resumeLaunch{}, false
 	}
 	launch, ok := d.parked.then.(resumeLaunch)
-	return launch, ok && launch.input.eventID == inputID
+	return launch, ok && launch.input == one
 }
 
 // restIfNothingWaits lets a session that waited for a slot only to run what was taken back rest
 // instead.
 func (d *driver) restIfNothingWaits() error {
-	if d.turn.running || len(d.inbox.pending) > 0 || d.parked == nil {
+	if d.turn.running || d.inbox.first(inputWaiting) != nil || d.parked == nil {
 		return nil
 	}
 	if _, forTurn := d.parked.then.(resumeTurn); !forTurn {

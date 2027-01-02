@@ -59,7 +59,7 @@ func (d *driver) start(order launchOrder, answer *reply[*proto.SessionDetail]) b
 		slog.Error("could not record the new session", "session", d.id, "err", err)
 		return false
 	}
-	return d.goesOn(d.launch(input{d.initialPrompt(), cause}, order.repos), "could not start the session")
+	return d.goesOn(d.launch(d.inbox.add(newInput(d.initialPrompt(), cause)), order.repos), "could not start the session")
 }
 
 func (d *driver) recordPrompt(brief *brief) (cause string, detail *proto.SessionDetail, err error) {

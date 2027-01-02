@@ -23,7 +23,7 @@ func TestAPreparationThatPanicsFailsTheSessionAndStartsNoAgent(t *testing.T) {
 	f.exitAgent(agent)
 	after := f.headOf(id)
 	check(t, f.m.tell(f.ctx, id, func(d *driver) error {
-		d.preparation = &preparation{job: preparingBroken(d), input: input{text: "go on"}}
+		d.preparation = &preparation{job: preparingBroken(d), input: &input{text: "go on"}}
 		return nil
 	}))
 	events := f.until(id, after, proto.SessionStatusFailed)

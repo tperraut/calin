@@ -130,10 +130,13 @@ and:
 - **Waiting**, when fallback is off, empty, or no pair is left: the session becomes `waiting`
   with the reason `limit`, the transcript says why, and the app shows the reset time from the
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
-  the session waits on a limit). A message sent meanwhile starts a turn as usual. The cut turn is
-  its own text and every message the agent read during it. An agent that exits meanwhile, with an
-  error or not, changes nothing but that it is started again for the cut turn: no agent is needed
-  to wait. What it was written and did not read follows that turn.
+  the session waits on a limit). A message sent meanwhile starts a turn as usual, and the cut turn
+  follows it; when other messages wait behind the cut turn already, all run in their order. The cut
+  turn is its own text and every message the agent read during it. An agent that exits meanwhile,
+  with an error or not, changes nothing but that it is started again for the cut turn: no agent is
+  needed to wait, nor to wait for a slot once the turn was resumed. What it was written and did not
+  read follows that turn. A stop ends the cut turn with the session. Taking back a message that waited
+  for a slot leaves the session waiting on the limit as before, its timer armed.
 
 The limit can also stop a turn the CLI began by itself while the lead rested (a background command
 ended, a wakeup fell due). A session in `review` then goes on or waits the same way, and what it
@@ -176,8 +179,15 @@ priority: this applies only to the waiting case above.
 - **Restart.** A session that waits on a limit is no longer failed by a restart, since it has no
   agent to lose: it stays waiting. At start the timers of those with the setting on are armed
   again, from the board when it knows the reset (it does not after a restart), else from the last
-  `limits` event of the session's log, else after the 30 minutes. The resumed turn asks the lead
-  to go on, as a resume after a restart always did.
+  `limits` event of the session's log, else after the 30 minutes. What the session owes its agent is
+  read back from its log: the cut turn, which runs in its own words as without a restart, and the
+  user's messages that waited behind it (`input_queued` with no `input_handed`). A turn the CLI began
+  by itself is asked to go on.
+- **Repeats.** The cut turn is handed over once per resume, with or without a restart, even when the
+  agent had acted on it before the limit: Calin cannot tell how far it got. An agent that continues its
+  conversation sees what it did. Work can still be repeated where it does not: on a fallback runner,
+  which is handed a summary, and on a runner that had not reported a conversation yet. A message is
+  handed twice when the process dies after the agent read it and before `input_handed` is in the log.
 - **Dry run.** `demo: limit` makes the mock hit the limit once. `CALIN_MOCK_LIMIT_RESET_MS` sets
   how far ahead the mock says the window resets (default: the end of the 5-hour stretch), and
   shortens the margin to 1 second, so that a test of the real binary does not wait for hours.

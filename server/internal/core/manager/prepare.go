@@ -91,7 +91,7 @@ func (repoFailed) prepared()   {}
 // preparation is repos being made ready in the background, and the turn that waits for them.
 type preparation struct {
 	job   *job[prepared]
-	input input
+	input *input
 	repos reservation
 }
 
@@ -110,7 +110,7 @@ func (p *preparation) leave() {
 
 // launch runs a turn on an input, after making the session's repos ready if some are not yet. It
 // takes over the reservation.
-func (d *driver) launch(next input, repos reservation) error {
+func (d *driver) launch(next *input, repos reservation) error {
 	if !d.takeSlot() {
 		return d.waitForSlot(next, repos)
 	}
@@ -120,7 +120,7 @@ func (d *driver) launch(next input, repos reservation) error {
 			repos.release()
 		}
 	}()
-	d.turn.cause = &next.eventID
+	d.turn.cause = &next.cause
 	var plans []attachPlan
 	for i, wanted := range d.setup.Repos {
 		// By repo, not by count: repos attached later are in the list too.
@@ -156,7 +156,7 @@ func repoMode(named *proto.RepoMode) proto.RepoMode {
 
 // firstTurn follows the repos being ready: the session's workflow starts if it has one that did not
 // start yet, else a turn on the input.
-func (d *driver) firstTurn(next input) error {
+func (d *driver) firstTurn(next *input) error {
 	if d.workflow.toStart() {
 		return d.startRun(next)
 	}

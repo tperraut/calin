@@ -417,9 +417,9 @@ func TestARestartArmsASessionWhoseLogHasNoResetAfterTheFixedWaitAndItContinues(t
 	id, _, _ := f.onLimit(nil, nil)
 	f = f.restart(timed(resumeMinDelay))
 	f.wantDue(id, limitsT0+resumeUnknownDelay)
-	// The agent is gone with the process: the lead starts again and is asked to go on.
+	// The agent is gone with the process: the lead starts again on the turn that was held.
 	again := f.agent()
-	equal(t, again.params.Prompt, "Continue where you stopped.")
+	equal(t, again.params.Prompt, "go")
 	again.emit(t, agents.TurnEnded{})
 	f.until(id, again.params.StartSeq, proto.SessionStatusReview)
 	again.wantNoInput(t)

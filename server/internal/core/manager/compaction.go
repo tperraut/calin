@@ -336,7 +336,7 @@ func (d *driver) canCompact() bool {
 		ready = d.status == proto.SessionStatusRunning
 	}
 	return ready && d.compaction.available && !d.turn.interrupted && d.turn.limitHit == nil &&
-		!d.waitsOnUser() && len(d.inbox.sent) == 0 && len(d.held) == 0 &&
+		!d.waitsOnUser() && d.inbox.first(inputWritten) == nil && len(d.requests) == 0 &&
 		len(d.agent.subagents) == 0 && d.attach.current == nil
 }
 
@@ -399,8 +399,9 @@ func (d *driver) compactionBoundary() (bool, error) {
 	if d.turn.interrupted {
 		d.turn.limitHit = nil
 	} else if hit := d.turn.limitHit; hit != nil {
-		if next, found := d.inbox.next(); found {
-			d.turn.text, d.turn.cause = &next.text, &next.eventID
+		if next := d.inbox.first(inputWaiting); next != nil {
+			d.inbox.hold([]*input{next})
+			d.turn.cause = &next.cause
 			return false, nil
 		}
 		d.turn.limitHit = nil
@@ -408,7 +409,7 @@ func (d *driver) compactionBoundary() (bool, error) {
 			return false, err
 		}
 	}
-	if !d.compaction.wasIdle || len(d.inbox.pending) > 0 {
+	if !d.compaction.wasIdle || d.inbox.first(inputWaiting) != nil {
 		return false, nil
 	}
 	d.forgetTurn()

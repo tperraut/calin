@@ -341,6 +341,7 @@ func (d *driver) overloadBoundary() (model string, moves bool, err error) {
 
 // continueOn goes on with the turn that ended after an overload.
 func (d *driver) continueOn(model string) error {
+	cut := d.inbox.turn()
 	d.turn.running = false
 	d.clearTurnActivity()
 	if err := d.endLeadTurn(); err != nil {
@@ -363,10 +364,11 @@ func (d *driver) continueOn(model string) error {
 	if err := d.say(fmt.Sprintf("Continuing on %s model `%s` after overload.", runnerLabel(d.runnerID), on)); err != nil {
 		return err
 	}
-	text := continueTurn
-	if d.turn.text != nil && !d.overload.madeProgress {
-		text = *d.turn.text
+	next := d.inbox.hold(cut)
+	if next == nil {
+		next = d.inbox.add(&input{text: continueTurn, cause: orEmpty(d.turn.cause)})
+	} else if d.overload.madeProgress {
+		next.again = continueTurn
 	}
-	d.turn.text = nil
-	return d.beginTurn(input{text, orEmpty(d.turn.cause)})
+	return d.beginTurn(next)
 }

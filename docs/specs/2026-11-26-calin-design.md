@@ -248,8 +248,9 @@ for a turn that never comes. An id echoed twice counts once.
 A permission request is always answered, so that the CLI never waits on one. Asked while no turn of
 Calin's runs (by a turn the CLI began by itself, or by a subagent in the background), it gets the
 policy's answer, and a no with the reason when it would need the user. A background subagent whose
-request still waits for the user when the lead's turn ends gets that no too. One the user has
-answered, while the session waits for a slot, gets that answer when the turn ends.
+request still waits for the user when the lead's turn ends, or is interrupted, gets that no too. An
+answer the user gave while the session waits for a slot stays owed until the session waits for none,
+whatever became of the turn, or until the one that asked is gone.
 
 Calin also shows an agent that runs and produces nothing, whatever the cause. A lead whose turn
 runs with no tool call open and no output for 15 minutes (`SilentAfter`) gives its session, and the
@@ -271,11 +272,18 @@ overtakes a message held before it. What is still held when the turn ends starts
 input after the other, as a message that waited for the turn's end does. While Calin holds a
 `user_message`, whatever it waits for, the user can take it back (`input_withdrawn`, the "Messages"
 semantics in `api.rs`): the session's driver decides, the task that hands inputs, so a message is
-handed or withdrawn, never both. The log keeps the `user_message`; the transcript hides it. No
-waiting input survives a restart: the session fails with it and nothing hands what waited, so such
-a message can be taken back afterwards too. Codex is sent a
+handed or withdrawn, never both. The log keeps the `user_message`; the transcript hides it. A
+waiting input survives a restart only in a session that waits on a usage limit (integrations spec,
+section 1). Any other fails with the restart and nothing hands what waited, so such a message can be
+taken back afterwards too. Codex is sent a
 message only between turns: its app-server has a `turn/steer` request (0.172.0 schema) that Calin
 does not use yet.
+
+The driver's inbox owns every input from its arrival until its turn is over, in one state at a time:
+it waits in Calin, was written to the agent, was read by it, or is held because the allowance ran out
+on its turn. Every end goes through the same moves. The end of a turn finishes what was read. A limit
+holds it. An agent that is gone gives back what it did not read. A stop or a failure ends them all.
+The held turn is those inputs, joined, never a copy of their text kept elsewhere.
 
 The Codex runner keeps one `codex app-server` per agent. It sends `initialize`, then
 `thread/start` (or `thread/resume` to continue) in the agent's working directory with the model,

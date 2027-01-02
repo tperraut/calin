@@ -44,7 +44,7 @@ func (d *driver) beginLead(node *workflow.RunAgent) error {
 	// Only the agent is told about the branches: the transcript keeps the node's own prompt.
 	text := briefing.WithNotes(run.notes, node.Prompt)
 	run.notes = nil
-	text, err := d.handOver(&leadMove{runner: node.Runner, model: node.Model, why: "workflow step `" + node.Node + "`"}, text)
+	err := d.handOver(&leadMove{runner: node.Runner, model: node.Model, why: "workflow step `" + node.Node + "`"})
 	if core.IsKind(err, core.Conflict) {
 		run.done = nodeLeft(node.Node, "failed", err.Error())
 		return nil
@@ -53,7 +53,7 @@ func (d *driver) beginLead(node *workflow.RunAgent) error {
 		return err
 	}
 	run.waits = &leadWait{node: node.Node, verdicts: node.Verdicts}
-	return d.beginTurn(input{text, *run.nodeEvent})
+	return d.beginTurn(d.inbox.add(&input{text: text, cause: *run.nodeEvent}))
 }
 
 // openLeadNode is the node the lead works on while its result is open.
@@ -102,6 +102,10 @@ func (d *driver) leadRested() {
 func (d *driver) leadLost(message string) error {
 	followed := d.turnTracker()
 	defer followed.release()
+	d.inbox.turnOver()
+	if prompt := d.inbox.first(inputWritten); prompt != nil && len(prompt.ids) == 0 {
+		d.inbox.remove(prompt)
+	}
 	if err := d.dropAgent(); err != nil {
 		return err
 	}

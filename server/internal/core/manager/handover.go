@@ -41,52 +41,49 @@ func (d *driver) leadRunnerName() string {
 	return d.runnerID
 }
 
-// handOver puts the lead on the runner and model named before the turn that starts with text, and
-// gives what that turn starts with. The same runner with another model keeps the conversation;
+// handOver puts the lead on the runner and model named before the turn that starts next. The same runner with another model keeps the conversation;
 // another runner starts a new lead in the same worktrees, handed a summary.
-func (d *driver) handOver(move *leadMove, text string) (string, error) {
+func (d *driver) handOver(move *leadMove) error {
 	if move.model != nil {
 		if err := settings.CheckModel(*move.model); err != nil {
-			return "", conflict("%s", err)
+			return conflict("%s", err)
 		}
 	}
 	named := d.leadRunnerName()
 	if move.runner != nil && *move.runner != named {
 		runner := d.m.registry.Resolve(move.runner)
 		if runner == nil {
-			return "", conflict("runner %s is not available", *move.runner)
+			return conflict("runner %s is not available", *move.runner)
 		}
-		return d.changeRunner(runner, move, text)
+		return d.changeRunner(runner, move)
 	}
 	if move.model == nil || samePtr(move.model, d.setup.Model) {
-		return text, nil
+		return nil
 	}
 	if err := d.setModel(move.model); err != nil {
-		return "", err
+		return err
 	}
-	return text, d.say(move.line(named))
+	return d.say(move.line(named))
 }
 
-func (d *driver) changeRunner(runner agents.Runner, move *leadMove, text string) (string, error) {
+func (d *driver) changeRunner(runner agents.Runner, move *leadMove) error {
 	before := d.leadRunnerName()
 	if d.setup.Model != nil {
 		before += " · " + *d.setup.Model
 	}
 	first := d.lead == nil
 	if _, err := d.newLead(nil); err != nil {
-		return "", err
+		return err
 	}
 	d.runnerID, d.runner, d.leadRunner = runner.ID(), runner, move.runner
 	if err := d.setModel(move.model); err != nil {
-		return "", err
+		return err
 	}
 	if first {
-		return text, nil
+		return nil
 	}
-	if err := d.say(move.line(*move.runner)); err != nil {
-		return "", err
-	}
-	return handoff(d.task(), before, d.child.lastText, text), nil
+	d.introduction = handoff(d.task(), before, d.child.lastText, "")
+	return d.say(move.line(*move.runner))
 }
 
 // newLead ends the lead, so that the next start is a new one. With a checkpoint it is false, and
@@ -134,7 +131,7 @@ func (d *driver) setModel(model *string) error {
 		return err
 	}
 	d.setup.Model = model
-	if !d.turn.running || !d.agent.takesInput || len(d.inbox.pending) == 0 {
+	if !d.turn.running || !d.agent.takesInput || d.inbox.first(inputWaiting) == nil {
 		return nil
 	}
 	if until, waits := d.inputWait(); waits {
