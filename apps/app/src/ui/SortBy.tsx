@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { Select } from "./Select";
 import type { TableOrder } from "./sort";
 
 /** One column a phone can order the cards by: the id of its sort key and the header's text. */
@@ -13,11 +14,10 @@ export function SortBy(props: { choices: readonly SortChoice[]; order: TableOrde
   const flipped = () => (sort()?.direction === "asc" ? "desc" : "asc");
   return (
     <div class="flex items-center gap-2 px-3 py-3">
-      <select
-        aria-label="Sort by"
-        class="min-h-11 min-w-0 flex-1 cursor-pointer rounded-box border border-line bg-panel px-3 text-body text-text"
-        onChange={(event) => {
-          const column = event.currentTarget.value;
+      <Select
+        label="Sort by"
+        class="flex-1 text-body"
+        onChange={(column) => {
           props.order.set(column === "" ? undefined : { column, direction: "asc" });
         }}
       >
@@ -31,7 +31,7 @@ export function SortBy(props: { choices: readonly SortChoice[]; order: TableOrde
             </option>
           )}
         </For>
-      </select>
+      </Select>
       <button
         type="button"
         aria-label={`Direction: ${sort()?.direction === "desc" ? "descending" : "ascending"}`}

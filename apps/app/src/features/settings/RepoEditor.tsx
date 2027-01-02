@@ -11,6 +11,7 @@ import { messageOf } from "../../app/errors";
 import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Field } from "../../ui/Form";
+import { Select } from "../../ui/Select";
 import { TextArea, TextInput } from "./controls";
 import {
   commandsText,
@@ -43,11 +44,11 @@ function BranchSelect(props: {
   const missing = (branch: string) =>
     props.branches !== undefined && !props.branches.includes(branch);
   return (
-    <select
-      aria-label={props.label}
+    <Select
+      label={props.label}
       disabled={props.disabled || props.branches === undefined || choices().length === 0}
-      class="min-h-11 w-full min-w-0 cursor-pointer truncate rounded-box border border-line bg-panel px-3 text-body text-text disabled:cursor-default disabled:text-disabled desk:min-h-8"
-      onChange={(event) => props.onChange(event.currentTarget.value)}
+      class="w-full text-body desk:min-h-8"
+      onChange={props.onChange}
     >
       <option value="" disabled={!props.optional} selected={props.value === ""}>
         {props.none}
@@ -59,7 +60,7 @@ function BranchSelect(props: {
           </option>
         )}
       </For>
-    </select>
+    </Select>
   );
 }
 
