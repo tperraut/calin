@@ -349,10 +349,16 @@ that do not fit (pointing at it names them).
 Every session says what it needs from you in one word (`attention` on each session the API
 returns): **question** (an agent asked you something, or a workflow gate waits), **permission**
 (an agent waits for your permission to use a tool), **limit** (the runner's plan ran out),
+**silent** (an agent runs, has no tool call open and has produced nothing for 15 minutes),
 **error** (the session failed), **review** (the agents are done), **working**, **done**, or
 **stopped**. A session that started child sessions speaks for its whole team: when one of its
 children waits on you, or still works, its row says so even while its own lead rests. A child that
 failed or finished reports to the agent that started it, not to you.
+**Silent** only tells you: Calin neither interrupts nor restarts the agent. The task moves to
+**Needs you** and, in public mode, a notification is sent under the choice "A task needs you". It
+goes as soon as the agent says something. Look at its conversation and interrupt the turn if it is
+stuck; what waits for the agent then runs. An agent that waits for you, for a limit, for a command
+or for the sessions it dispatched is never silent.
 A session whose turn is over keeps saying **working**, not **review**, while its agent has work
 running in the background: a subagent, or a shell command started with `run_in_background`. It
 says **review** once the last one ends. A command that never ends keeps the task in progress until
@@ -1900,6 +1906,7 @@ reason it waits, and its team (a root session covers its whole team).
 | `question` | Question | Needs you |
 | `permission` | Permission | Needs you |
 | `limit`, `error` | Error | Needs you |
+| `silent` | Silent | Needs you |
 | `review` | To review | Needs you |
 | `review`, for an agent of the team whose dispatched sessions still run | Waiting for agents (a team agent's node only; a task keeps its own state) | none |
 | `working` | Working | In progress |
@@ -1954,13 +1961,12 @@ for); the page does the clock, and the durations tick every 5 seconds without a 
 | `Running cargo test · 4 min`, then `+2` | A tool call is open (the oldest one shows; `+2` is how many others are open) |
 | `Thinking · 40 s` | A turn runs with no tool open; the time is since the last output |
 | `Waiting for coder, tester` | The agent's own turn ended while sessions it dispatched still run (queued, preparing, running or waiting). The state reads **Waiting for agents**, not "To review" |
+| `Silent for 16 min`, in the question colour | The state reads **Silent**: no tool is open and nothing came out for 15 minutes. The hover text says "No output since 14:02. The agent runs no command: it may be stuck. You can interrupt the turn from its conversation." |
 | `Silent for 6 min`, in the question colour | A tool is open and nothing came out for more than 5 minutes (`SILENT_AFTER_MS`). The node's hover text says "No output since 14:02. The agent may be waiting on a long command. You can interrupt the turn from its conversation." |
 
-"Output" is any item that starts or ends: text, reasoning, a tool call. Text still streaming
-inside one item does not count, so a long answer being written can read as silent only while a
-tool is also open. A session that is queued or preparing shows no line: the server does not
-record why (the reason of `waiting` is the only one it keeps). A graph looked at in the past
-(`at`) carries no activity.
+"Output" is any item that starts, goes on or ends: text, reasoning, a tool call. A session that is
+queued or preparing shows no line: the server does not record why (the reason of `waiting` is the
+only one it keeps). A graph looked at in the past (`at`) carries no activity.
 
 A subagent of the CLI is not a node of its own: its node lists the ones that run now, one line
 each (`↳ what it was asked · 40 s`), and the finished ones stay in the "N subagents" count.
@@ -2151,6 +2157,7 @@ meaning to its Material name; a screen names the meaning. Zed, VS Code, Claude a
 | To review | `visibility` | Archive | `archive` |
 | Working | `play_circle` | Unarchive | `unarchive` |
 | Waiting for agents | `hourglass_top` | Edit, run now | `edit`, `play_arrow` |
+| Silent | `volume_off` | | |
 | Done | `check_circle` | Folded, unfolded | `arrow_right`, `arrow_drop_down` |
 | New task | `edit_square` | Open externally | `open_in_new` |
 | Zoom in | `add` | Go to the agent that made it | `arrow_outward` |

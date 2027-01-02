@@ -36,6 +36,8 @@ type Store struct {
 	upserts  *broadcast[Feed]
 	timer    *time.Timer
 	timerSet bool
+	// silent are the sessions AnnounceSilent found last.
+	silent map[string]bool
 }
 
 // EventDraft is an event before the store gives it an id, a sequence number and a timestamp.

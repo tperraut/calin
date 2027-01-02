@@ -40,6 +40,7 @@ func TestWhatIsOpenDecidesTheAttention(t *testing.T) {
 		{proto.SessionStatusWaiting, "permission", openWork{question: true, permission: true}, proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "question", openWork{permission: true}, proto.AttentionPermission},
 		{proto.SessionStatusReview, "", openWork{background: true}, proto.AttentionWorking},
+		{proto.SessionStatusRunning, "", openWork{silent: true}, proto.AttentionSilent},
 		// A wait on the user is theirs, whatever runs.
 		{proto.SessionStatusWaiting, "question", openWork{background: true}, proto.AttentionQuestion},
 		{proto.SessionStatusWaiting, "", openWork{background: true, question: true}, proto.AttentionQuestion},
@@ -61,6 +62,8 @@ func TestATeamShowsTheMostUrgentWaitThenWork(t *testing.T) {
 		{proto.AttentionReview, attentions{proto.AttentionWorking, proto.AttentionPermission}, proto.AttentionPermission},
 		{proto.AttentionLimit, attentions{proto.AttentionQuestion}, proto.AttentionQuestion},
 		{proto.AttentionReview, attentions{proto.AttentionWorking, proto.AttentionDone}, proto.AttentionWorking},
+		{proto.AttentionWorking, attentions{proto.AttentionWorking, proto.AttentionSilent}, proto.AttentionSilent},
+		{proto.AttentionSilent, attentions{proto.AttentionLimit}, proto.AttentionLimit},
 		{proto.AttentionError, attentions{proto.AttentionWorking}, proto.AttentionError},
 		// A child's own end is its parent's business.
 		{proto.AttentionWorking, attentions{proto.AttentionError}, proto.AttentionWorking},

@@ -15,9 +15,22 @@ import (
 
 const maxPending = 256
 
+var silentAgent = fmt.Sprintf("An agent runs but has produced nothing for %.0f minutes.", store.SilentAfter.Minutes())
+
 type notification struct {
 	status  proto.SessionStatus
 	payload proto.PushPayload
+}
+
+// standing is what the watcher compares of a session. silent is for a task: it covers its team.
+type standing struct {
+	status proto.SessionStatus
+	silent bool
+}
+
+func standingOf(session *proto.Session) standing {
+	silent := session.ParentSessionID == nil && session.Attention != nil && *session.Attention == proto.AttentionSilent
+	return standing{session.Status, silent}
 }
 
 type decision struct {
@@ -45,7 +58,7 @@ const (
 type watcher struct {
 	store      *store.Store
 	queue      chan notification
-	known      map[string]proto.SessionStatus
+	known      map[string]standing
 	started    int64
 	onDecision func(decision)
 }
@@ -55,7 +68,7 @@ func (a *App) notify() {
 		return
 	}
 	w := &watcher{
-		store: a.manager.Store(), queue: make(chan notification, maxPending), known: map[string]proto.SessionStatus{},
+		store: a.manager.Store(), queue: make(chan notification, maxPending), known: map[string]standing{},
 		started: time.Now().UnixMilli(), onDecision: a.onDecision,
 	}
 	sessions, live, err := w.store.SubscribeSessions(a.closing)
@@ -64,7 +77,7 @@ func (a *App) notify() {
 		return
 	}
 	for i := range sessions {
-		w.known[sessions[i].ID] = sessions[i].Status
+		w.known[sessions[i].ID] = standingOf(&sessions[i])
 	}
 	a.push.pending.Go(func() {
 		defer close(w.queue)
@@ -106,12 +119,20 @@ func (w *watcher) follow(ctx context.Context, live *store.Live[store.Feed]) erro
 
 func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	previous, known := w.known[session.ID]
-	w.known[session.ID] = session.Status
-	if !known || previous == session.Status || session.UpdatedAt < w.started {
+	now := standingOf(session)
+	w.known[session.ID] = now
+	if !known || session.UpdatedAt < w.started {
+		return
+	}
+	if now.silent && !previous.silent {
+		w.notify(session, proto.PushKindWaiting, session.Title, silentAgent)
+		return
+	}
+	if previous.status == now.status {
 		return
 	}
 	kind := pushKind(session)
-	if previous == proto.SessionStatusDone && session.Status == proto.SessionStatusReview {
+	if previous.status == proto.SessionStatusDone && session.Status == proto.SessionStatusReview {
 		// Unarchived: no work of an agent's ended.
 		kind = ""
 	}
@@ -128,6 +149,10 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 			title = root.Session.Title
 		}
 	}
+	w.notify(session, kind, title, body)
+}
+
+func (w *watcher) notify(session *proto.Session, kind proto.PushKind, title, body string) {
 	payload := proto.PushPayload{Kind: kind, Title: title, Body: body, Path: "/tasks/" + session.ID, SessionID: &session.ID}
 	select {
 	case w.queue <- notification{session.Status, payload}:

@@ -3,7 +3,10 @@ package manager
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"calin/internal/agents"
+	"calin/internal/core/store"
 	"calin/internal/proto"
 )
 
@@ -52,4 +55,32 @@ func TestAFailedSessionShowsError(t *testing.T) {
 	id := f.session("work", "broken")
 	f.until(id, 0, proto.SessionStatusFailed)
 	f.wantAttention(id, proto.AttentionError)
+}
+
+func TestALeadThatRunsAndSaysNothingIsShownSilentAndLeftAlone(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := newFixture(t)
+		id, agent := f.puppet("work")
+		_, live, err := f.m.store.SubscribeSessions(f.ctx)
+		check(t, err)
+		defer live.Close()
+		time.Sleep(store.SilentAfter + time.Minute)
+		for {
+			update, err := live.Next(f.ctx)
+			check(t, err)
+			if *update.Session.Attention == proto.AttentionSilent {
+				break
+			}
+		}
+		f.wantAttention(id, proto.AttentionSilent)
+		agent.wantNoInput(t)
+		agent.emit(t, startItem("i1"), agents.TurnEnded{})
+		f.until(id, 0, proto.SessionStatusReview)
+		f.wantAttention(id, proto.AttentionReview)
+	})
+}
+
+func TestARestartEndsTheBackgroundWorkOfATaskWhoseChildWentSilent(t *testing.T) {
+	task := &proto.Session{Status: proto.SessionStatusReview, Attention: new(proto.AttentionSilent)}
+	equal(t, leavesBackgroundWork(task), true)
 }

@@ -535,9 +535,9 @@ export function AgentConversation(props: {
   // A lead at work can be interrupted; a subagent's turn is its lead's, so it shows none.
   const interruptible = () => {
     const status = sessions.get(sessionId() ?? "")?.status;
-    return (
-      !subagent() && member()?.state === "working" && status !== undefined && canInterrupt(status)
-    );
+    const state = member()?.state;
+    const works = state === "working" || state === "silent";
+    return !subagent() && works && status !== undefined && canInterrupt(status);
   };
   const [interrupting, setInterrupting] = createSignal(false);
   const interrupt = () => {

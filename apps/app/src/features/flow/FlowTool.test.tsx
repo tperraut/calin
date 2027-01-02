@@ -1,5 +1,6 @@
 import { claude, claudeShown } from "../../test/runners";
 import { sessionTopic, TOPIC_SESSIONS } from "@calin/client/api/socket";
+import type { Attention } from "@calin/client/gen/Attention";
 import type { EventBody } from "@calin/client/gen/EventBody";
 import { makeBrowserStatus, makeEvent, makeSession } from "@calin/client/testing/fixtures";
 import { makeGraph, makeTeamMember } from "@calin/client/testing/orchestration";
@@ -587,31 +588,34 @@ describe("the Flow tool", () => {
     expect(sendMessage).toHaveBeenCalledWith("s2", { text: "Also add a test" });
   });
 
-  it("interrupts the turn of a lead at work, and only then", async () => {
-    const interruptSession = vi.fn(() => Promise.resolve());
-    const listSessions = vi.fn(() => Promise.resolve([session]));
-    const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
-      api: {
-        getGraph: () => Promise.resolve(makeGraph()),
-        getTeam: () => Promise.resolve(team),
-        listSessions,
-        interruptSession,
-      },
-    });
-    await until(() => host.querySelector('[aria-label="Interrupt the turn"]') !== null);
-    const reads = listSessions.mock.calls.length;
-    host.querySelector<HTMLButtonElement>('[aria-label="Interrupt the turn"]')!.click();
-    await until(() => interruptSession.mock.calls.length === 1);
-    expect(interruptSession).toHaveBeenCalledWith("s1");
-    // A list read now would be older than the upsert that follows, and undo it.
-    expect(listSessions.mock.calls.length).toBe(reads);
-    // The session rests after the answer: the task list's socket says so, and the control goes.
-    socket.emit(TOPIC_SESSIONS, {
-      op: "session_upserted",
-      session: { ...session, status: "review", attention: "review" },
-    });
-    await until(() => host.querySelector('[aria-label="Interrupt the turn"]') === null);
-  });
+  it.each<Attention>(["working", "silent"])(
+    "interrupts the turn of a lead that is %s, and only then",
+    async (state) => {
+      const interruptSession = vi.fn(() => Promise.resolve());
+      const listSessions = vi.fn(() => Promise.resolve([session]));
+      const { host, socket } = await mountApp("/tasks/s1?agent=a1", {
+        api: {
+          getGraph: () => Promise.resolve(makeGraph()),
+          getTeam: () => Promise.resolve(team.map((member) => ({ ...member, state }))),
+          listSessions,
+          interruptSession,
+        },
+      });
+      await until(() => host.querySelector('[aria-label="Interrupt the turn"]') !== null);
+      const reads = listSessions.mock.calls.length;
+      host.querySelector<HTMLButtonElement>('[aria-label="Interrupt the turn"]')!.click();
+      await until(() => interruptSession.mock.calls.length === 1);
+      expect(interruptSession).toHaveBeenCalledWith("s1");
+      // A list read now would be older than the upsert that follows, and undo it.
+      expect(listSessions.mock.calls.length).toBe(reads);
+      // The session rests after the answer: the task list's socket says so, and the control goes.
+      socket.emit(TOPIC_SESSIONS, {
+        op: "session_upserted",
+        session: { ...session, status: "review", attention: "review" },
+      });
+      await until(() => host.querySelector('[aria-label="Interrupt the turn"]') === null);
+    },
+  );
 
   it("offers no interrupt for an agent that is not at work", async () => {
     const { host } = await mountApp("/tasks/s1?agent=a2", {

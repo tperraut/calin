@@ -454,13 +454,39 @@ func TestShutdownWithHangingPushService(t *testing.T) {
 	n.stop()
 }
 
+func TestNotifiesOnceForATaskThatFallsSilent(t *testing.T) {
+	t.Parallel()
+	l := newDiary(t)
+	l.known = map[string]standing{}
+	l.queue = make(chan notification, maxPending)
+	seen := func(id string, parent *string, attention proto.Attention) {
+		l.seen(t.Context(), &proto.Session{
+			ID: id, Title: "Fix the login bug", RootSessionID: "task", ParentSessionID: parent,
+			Status: proto.SessionStatusRunning, Attention: &attention,
+		})
+	}
+	for _, attention := range []proto.Attention{proto.AttentionWorking, proto.AttentionSilent, proto.AttentionSilent} {
+		seen("child", new("task"), attention)
+		seen("task", nil, attention)
+	}
+	equal(t, len(l.queue), 1)
+	same(t, (<-l.queue).payload, proto.PushPayload{
+		Kind: proto.PushKindWaiting, Title: "Fix the login bug", Body: "An agent runs but has produced nothing for 15 minutes.",
+		Path: "/tasks/task", SessionID: new("task"),
+	})
+	seen("task", nil, proto.AttentionWorking)
+	equal(t, len(l.queue), 0)
+	seen("task", nil, proto.AttentionSilent)
+	equal(t, len(l.queue), 1)
+}
+
 func TestNotifiesAfterLag(t *testing.T) {
 	t.Parallel()
 	l := newDiary(t)
 	l.append(turned(proto.SessionStatusRunning, nil))
 	_, live, err := l.store.SubscribeSessions(t.Context())
 	check(t, err)
-	l.known = map[string]proto.SessionStatus{l.session.ID: proto.SessionStatusRunning}
+	l.known = map[string]standing{l.session.ID: {status: proto.SessionStatusRunning}}
 	l.queue = make(chan notification, maxPending)
 	for i := range 300 {
 		status := proto.SessionStatusRunning
@@ -488,7 +514,7 @@ func TestFullQueueDrops(t *testing.T) {
 	t.Parallel()
 	l := newDiary(t)
 	l.queue = make(chan notification, 1)
-	l.known = map[string]proto.SessionStatus{}
+	l.known = map[string]standing{}
 	for _, status := range []proto.SessionStatus{proto.SessionStatusRunning, proto.SessionStatusReview, proto.SessionStatusRunning, proto.SessionStatusReview} {
 		l.session.Status = status
 		l.seen(t.Context(), l.session)

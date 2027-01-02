@@ -17,7 +17,7 @@ import (
 
 // schemaVersion is bumped when the tables change. A database with another version is dropped and
 // rebuilt from the logs.
-const schemaVersion = 26
+const schemaVersion = 27
 
 //go:embed schema.sql
 var schema string
@@ -164,6 +164,7 @@ type agentWork struct {
 	tokens uint64
 	// background is true while a subagent runs.
 	background bool
+	silent     bool
 }
 
 // querySessions reads the sessions the clauses select, which must all be in the scope.
@@ -171,9 +172,9 @@ func querySessions(db *database, of scope, clauses string, id ...string) ([]prot
 	args := texts(id)
 	work := make(map[string]agentWork)
 	// The "+" stops SQLite from grouping through agents_by_session, which looks up every agent on its own.
-	err := db.query(`SELECT session_id, SUM(tokens_in + tokens_out), MAX(kind = 'subagent' AND status = 'running') 
-         FROM agents `+string(of)+" GROUP BY +session_id", func(r *row) bool {
-		work[r.text(0)] = agentWork{r.unsigned(1), r.boolean(2)}
+	err := db.query(`SELECT session_id, SUM(tokens_in + tokens_out), MAX(kind = 'subagent' AND status = 'running'), 
+         MAX(`+isSilentLead()+`) FROM agents `+string(of)+" GROUP BY +session_id", func(r *row) bool {
+		work[r.text(0)] = agentWork{r.unsigned(1), r.boolean(2), r.boolean(3)}
 		return true
 	}, args...)
 	if err != nil {
@@ -420,7 +421,7 @@ func sessionFromRow(r *row, work agentWork) proto.Session {
 		reason = new(string)
 	}
 	attention := ownAttention(status, *reason,
-		openWork{question: r.boolean(19), permission: r.boolean(20), background: work.background})
+		openWork{question: r.boolean(19), permission: r.boolean(20), background: work.background, silent: work.silent})
 	imported := r.optionalBoolean(27)
 	if imported != nil {
 		attention = proto.AttentionDone

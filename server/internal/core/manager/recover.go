@@ -82,7 +82,8 @@ func lostByRestart(session *proto.Session) bool {
 // leavesBackgroundWork is true for a session at rest that the index shows working: it has a
 // subagent or a command left running, whose process dies with the server.
 func leavesBackgroundWork(session *proto.Session) bool {
-	return !lostByRestart(session) && session.Attention != nil && *session.Attention == proto.AttentionWorking
+	return !lostByRestart(session) && session.Attention != nil &&
+		(*session.Attention == proto.AttentionWorking || *session.Attention == proto.AttentionSilent)
 }
 
 func bySession[T any](items []T, sessionID func(T) string) map[string][]T {

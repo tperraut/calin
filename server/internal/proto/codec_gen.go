@@ -745,11 +745,11 @@ func (v *Attachment) decode(d *decoder) {
 func (v Attachment) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *Attachment) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
 
-var variantsOfAttention = []string{"question", "permission", "limit", "error", "review", "working", "done", "stopped"}
+var variantsOfAttention = []string{"question", "permission", "limit", "silent", "error", "review", "working", "done", "stopped"}
 
 func (v Attention) valid() bool {
 	switch v {
-	case AttentionQuestion, AttentionPermission, AttentionLimit, AttentionError, AttentionReview, AttentionWorking, AttentionDone, AttentionStopped:
+	case AttentionQuestion, AttentionPermission, AttentionLimit, AttentionSilent, AttentionError, AttentionReview, AttentionWorking, AttentionDone, AttentionStopped:
 		return true
 	}
 	return false
@@ -766,6 +766,8 @@ func (v *Attention) decode(d *decoder) {
 		*v = AttentionPermission
 	case "limit":
 		*v = AttentionLimit
+	case "silent":
+		*v = AttentionSilent
 	case "error":
 		*v = AttentionError
 	case "review":

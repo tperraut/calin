@@ -250,6 +250,12 @@ Calin's runs (by a turn the CLI began by itself, or by a subagent in the backgro
 policy's answer, and a no with the reason when it would need the user. A background subagent whose
 request still waits for the user when the lead's turn ends gets that no too.
 
+Calin also shows an agent that runs and produces nothing, whatever the cause. A lead whose turn
+runs with no tool call open and no output for 15 minutes (`SilentAfter`) gives its session, and the
+task above it, the attention `silent`. The index works it out from the agent's last output and the
+clock; no event records it, so once a minute the store announces the sessions that fell silent.
+Nothing is interrupted or restarted.
+
 Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool
 call of the lead's own runs, and writes it then (`input_queued` again, `written`): the CLI reads it
 when that call returns, the same step it would have read it at had it been written on arrival. It

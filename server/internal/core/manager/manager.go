@@ -129,6 +129,7 @@ func Start(ctx context.Context, s *store.Store, registry *agents.Registry, confi
 		return nil, err
 	}
 	m.watchDelivered()
+	m.watchSilent()
 	// After a restart the board is empty: the usage must not wait for an agent to run.
 	m.askLimits()
 	if config.Automations {

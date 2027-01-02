@@ -5,4 +5,4 @@
  * and why, without reading its events. `SessionStatus::Waiting` says only
  * that it waits; this says on what.
  */
-export type Attention = "question" | "permission" | "limit" | "error" | "review" | "working" | "done" | "stopped";
+export type Attention = "question" | "permission" | "limit" | "silent" | "error" | "review" | "working" | "done" | "stopped";
