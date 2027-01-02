@@ -56,6 +56,7 @@ func (d *driver) keepReport(summary string) error {
 	}
 	d.child.report = &summary
 	if d.status == proto.SessionStatusReview && !d.archived {
+		defer d.m.messages.begin(d.rootSessionID)()
 		return d.sendReport(ending{how: endedRested})
 	}
 	return nil
