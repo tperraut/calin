@@ -363,6 +363,29 @@ func TestARestartEndsTheBackgroundWorkOfASessionInReview(t *testing.T) {
 	equal(t, after.Agents[0].Status, proto.AgentStatusIdle)
 }
 
+func TestARestartEndsTheBackgroundWorkOfASessionThatWaitsOnALimit(t *testing.T) {
+	f := newFixture(t)
+	root := f.inReviewWithACommandRunning()
+	root.emit(t, agents.LimitReached{})
+	f.events(root.id, 0, func(event *proto.Event) bool {
+		_, armed := event.Body.(*proto.EventAutoResumeArmed)
+		return armed
+	})
+	stopped, err := f.m.TasksARestartStops(f.ctx)
+	check(t, err)
+	equal(t, stopped, 1)
+	f.crash()
+	f = f.restart(options{})
+	after := f.get(root.id)
+	equal(t, after.Session.Attention, new(proto.AttentionLimit))
+	wantNoneRunning(t, after)
+	check(t, f.m.Resume(f.ctx, root.id))
+	again := f.agentOf(root.id)
+	again.emit(t, agents.TurnEnded{})
+	f.until(root.id, again.params.StartSeq, proto.SessionStatusReview)
+	equal(t, f.get(root.id).Session.Attention, new(proto.AttentionReview))
+}
+
 func TestALeadThatExitsBetweenTurnsEndsItsBackgroundCommand(t *testing.T) {
 	f := newFixture(t)
 	root := f.inReviewWithACommandRunning()

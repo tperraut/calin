@@ -1,0 +1,20 @@
+{
+  "turns": [
+    "Run the shell command `echo one` with the Bash tool. When it has returned, write a story of about 200 words about a lighthouse, with no other tool call."
+  ],
+  "args": [
+    "--replay-user-messages"
+  ],
+  "mid_turn": {
+    "turn": 1,
+    "after_tool_use": "Bash",
+    "at": "tool_result",
+    "text": [
+      "Reply with the word: red.",
+      "Reply with the word: green.",
+      "Reply with the word: blue."
+    ]
+  },
+  "results": 2,
+  "ids": true
+}

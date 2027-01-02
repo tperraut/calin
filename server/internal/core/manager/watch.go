@@ -28,6 +28,22 @@ func (m *Manager) knownPulls(id string) ([]proto.WorkPullRequest, bool) {
 	return m.board.repo(id).latestPulls()
 }
 
+// watchSilent has the store announce the sessions whose agent fell silent.
+func (m *Manager) watchSilent() {
+	m.background.start(func(ctx context.Context) {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
+			if err := m.store.AnnounceSilent(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("could not look for silent agents", "err", err)
+			}
+		}
+	})
+}
+
 // startGitHubPoll looks at GitHub on one timer: first what could not be read when a turn ended, then
 // the rest of GitHub's state, repo by repo (GitHub work spec, section 4).
 func (m *Manager) startGitHubPoll() {

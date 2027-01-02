@@ -14,8 +14,9 @@ import (
 	"calin/internal/proto"
 )
 
-// longestWait is how long an automatic resume goes without a look at the clock.
-const longestWait = 24 * time.Hour
+// longestWait is how long an automatic resume goes without a look at the clock: a timer stands still
+// while the machine sleeps.
+const longestWait = time.Minute
 
 // AutoResumeTiming says when automatic resume acts: a session that waits on a usage limit continues
 // by itself once the limit has reset (integrations spec, section 1).

@@ -38,6 +38,10 @@ const (
 	// or for a resume on another runner.
 	AttentionLimit Attention = "limit"
 
+	// An agent runs with no tool call open and has produced nothing for 15
+	// minutes: it may be stuck. Nothing stops it.
+	AttentionSilent Attention = "silent"
+
 	// The session failed.
 	AttentionError Attention = "error"
 

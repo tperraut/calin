@@ -3,7 +3,6 @@ package manager
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"calin/internal/agents"
@@ -14,9 +13,9 @@ import (
 	"calin/internal/proto"
 )
 
-// startAgent starts the lead agent on text in the session's working directory, with what it may
+// startAgent starts the lead agent on an input in the session's working directory, with what it may
 // reach; its first start puts it on record.
-func (d *driver) startAgent(text string) error {
+func (d *driver) startAgent(next *input) error {
 	runner := d.sessionRunner()
 	if runner == nil {
 		return d.fail(fmt.Sprintf("runner %s is not available", d.runnerID))
@@ -40,7 +39,7 @@ func (d *driver) startAgent(text string) error {
 	params := agents.StartParams{
 		SessionID:      d.id,
 		AgentID:        agentID,
-		Prompt:         text,
+		Prompt:         d.words(next),
 		Cwd:            cwd,
 		AddDirs:        append(addDirs, artifacts),
 		Env:            []string{core.EnvArtifactsDir + "=" + artifacts},
@@ -75,7 +74,7 @@ func (d *driver) startAgent(text string) error {
 		}
 	}
 	d.turn.running = true
-	return d.turnHanded(text)
+	return d.turnHanded(next)
 }
 
 // sessionRunner is the one the session was started with, else the one of its name this server has.
@@ -233,12 +232,9 @@ func (d *driver) dropAgent() error {
 	if d.previousLead != nil {
 		d.lead, d.previousLead = d.previousLead, nil
 		d.workflow.forgetReservedLead()
-		d.inbox.sent = nil
 	}
 	d.closeAgent()
-	// What it was handed and never read goes to its next start, first.
-	d.inbox.pending = slices.Concat(d.inbox.sent, d.inbox.pending)
-	d.inbox.sent = nil
+	d.inbox.agentGone()
 	d.m.trackers.forget(d.id)
 	// Its next start is told about every repo in its system prompt.
 	d.inbox.notes = nil
@@ -257,6 +253,7 @@ func (d *driver) closeAgent() {
 		d.agent.handle.Close()
 		d.agent.handle = nil
 	}
+	d.dropAnswers(func(*openRequest) bool { return true })
 	d.revokeToken()
 	d.disarmUnheeded()
 	clear(d.agent.taskCalls)
@@ -275,6 +272,14 @@ func (d *driver) agentExited() error {
 	}
 	followed := d.turnTracker()
 	defer followed.release()
+	waits := d.waitsToBegin()
+	if d.turn.running {
+		// Its exit ends the turn. One the user ended is over whether the agent read its input or not.
+		if d.turn.interrupted {
+			d.inbox.remove(d.inbox.turn()...)
+		}
+		d.inbox.turnOver()
+	}
 	if err := d.dropAgent(); err != nil {
 		return err
 	}
@@ -289,11 +294,15 @@ func (d *driver) agentExited() error {
 	if err := d.closeAgents(&followed, proto.AgentStatusStopped, proto.AgentStatusDone); err != nil {
 		return err
 	}
+	// That turn starts the agent again, and what else waits follows it.
+	if waits {
+		return nil
+	}
 	// A workflow node that is not the lead's holds what waits for it.
 	if d.workflow.holdsLead() {
 		return nil
 	}
-	if next, found := d.inbox.next(); found {
+	if next := d.inbox.first(inputWaiting); next != nil {
 		// Messages are still waiting: the next turn starts the agent again.
 		return d.beginTurn(next)
 	}

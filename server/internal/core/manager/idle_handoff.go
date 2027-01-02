@@ -3,6 +3,7 @@ package manager
 import (
 	"cmp"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,13 +63,14 @@ func (d *driver) isIdle() bool {
 
 func (d *driver) isTransitioning() bool {
 	return d.compaction.pending() || d.overload.pending != nil || d.turn.limitHit != nil ||
-		d.paused != nil || d.workflow.isRunning() || d.workflow.toStart() ||
+		d.inbox.first(inputHeld) != nil || d.workflow.isRunning() || d.workflow.toStart() ||
 		d.attach.current != nil
 }
 
+// hasWaitingInput does not count the input whose turn is about to begin.
 func (d *driver) hasWaitingInput() bool {
-	return len(d.inbox.pending) > 0 || len(d.inbox.sent) > 0 || len(d.inbox.waited) > 0 ||
-		len(d.held) > 0
+	return len(d.requests) > 0 ||
+		slices.ContainsFunc(d.inbox.inputs, func(one *input) bool { return !samePtr(&one.cause, d.turn.cause) })
 }
 
 // isAtCheckpoint is true while the session is as it was at that event, at rest and unarchived.
@@ -315,7 +317,7 @@ func (d *driver) message(said string, attachments []proto.Attachment, choice pro
 	}
 	d.idleInput = arrived
 	defer func() { d.idleInput = nil }()
-	return nil, d.handOn(input{d.withAttachments(body, attachments), sent.ID})
+	return nil, d.handOn(newInput(d.withAttachments(body, attachments), sent.ID))
 }
 
 // refuses says why a lead that rested that long, with that much in its context, keeps its

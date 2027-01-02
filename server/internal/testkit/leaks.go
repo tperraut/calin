@@ -17,11 +17,19 @@ const Marker = "CALIN_TEST_PROCESS"
 
 const settle = 5 * time.Second
 
-// Main runs the tests of a package, then fails when they left a goroutine or a process running.
-// A package calls it from its TestMain.
+// Main runs the tests of a package, in a temporary folder whose path has no link, then fails when
+// they left a goroutine or a process running. A package calls it from its TestMain.
 func Main(m *testing.M) {
 	mark := strconv.Itoa(os.Getpid())
 	if err := os.Setenv(Marker, mark); err != nil {
+		panic(err)
+	}
+	// macOS's temporary folder is under /var, a link to /private/var.
+	temp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		panic(err)
+	}
+	if err := os.Setenv("TMPDIR", temp); err != nil {
 		panic(err)
 	}
 	code := m.Run()

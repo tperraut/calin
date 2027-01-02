@@ -4,6 +4,7 @@ import type { Session } from "@calin/client/gen/Session";
 import type { SessionDetail } from "@calin/client/gen/SessionDetail";
 import { counted } from "@calin/client/words";
 import { canStop } from "../../model/task";
+import type { TaskState } from "../../ui/states";
 import { currentStep } from "../details/info";
 import type { FlowAgent, Subagent } from "./team";
 
@@ -94,8 +95,9 @@ export function stripRows(from: {
   return below(from.leadSessionId, 0);
 }
 
+const ASKING: ReadonlySet<TaskState> = new Set(["question", "permission", "silent"]);
 export const needsUser = (row: StripRow): boolean =>
-  row.kind === "agent" && (row.agent.state === "question" || row.agent.state === "permission");
+  row.kind === "agent" && ASKING.has(row.agent.state);
 export const hasError = (row: StripRow): boolean =>
   row.kind === "agent" ? row.agent.state === "error" : row.failed;
 

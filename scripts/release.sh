@@ -34,10 +34,14 @@ last_version() {
 # Commit text is untrusted: no links, mentions of people or HTML in the notes, but for text between
 # a pair of plain inline tags.
 as_markdown() {
+  local tag pairs=()
+  # One expression per tag: macOS's sed has no \1 in the pattern of an extended expression.
+  for tag in b strong i em sub sup kbd code; do
+    pairs+=(-e "s/&lt;$tag>\([^<&]*\)&lt;\/$tag>/<$tag>\1<\/$tag>/g")
+  done
   printf '%s' "$1" | tr -d '\000-\037\177' |
     sed -e 's/\\/\\\\/g' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/\[/\\[/g' -e 's/\]/\\]/g' \
-      -e "s/@/@$ZERO_WIDTH_SPACE/g" |
-    sed -E 's/&lt;(b|strong|i|em|sub|sup|kbd|code)>([^<&]*)&lt;\/\1>/<\1>\2<\/\1>/g'
+      -e "s/@/@$ZERO_WIDTH_SPACE/g" "${pairs[@]}"
 }
 
 entry() {

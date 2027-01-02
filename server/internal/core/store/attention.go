@@ -13,11 +13,16 @@ const (
 	WaitingForReset      = "limit"
 )
 
-type openWork struct{ question, permission, background bool }
+type openWork struct{ question, permission, background, silent bool }
 
 func ownAttention(status proto.SessionStatus, waitReason string, open openWork) proto.Attention {
 	switch status {
-	case proto.SessionStatusQueued, proto.SessionStatusPreparing, proto.SessionStatusRunning:
+	case proto.SessionStatusQueued, proto.SessionStatusPreparing:
+		return proto.AttentionWorking
+	case proto.SessionStatusRunning:
+		if open.silent {
+			return proto.AttentionSilent
+		}
 		return proto.AttentionWorking
 	case proto.SessionStatusWaiting:
 		switch {
@@ -51,7 +56,7 @@ func ownAttention(status proto.SessionStatus, waitReason string, open openWork) 
 
 // waitsByUrgency are the attentions that ask for the user, most urgent first.
 var waitsByUrgency = []proto.Attention{
-	proto.AttentionQuestion, proto.AttentionPermission, proto.AttentionLimit,
+	proto.AttentionQuestion, proto.AttentionPermission, proto.AttentionLimit, proto.AttentionSilent,
 }
 
 func teamAttention(root proto.Attention, children []proto.Attention) proto.Attention {

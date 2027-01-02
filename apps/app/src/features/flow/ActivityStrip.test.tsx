@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { mountApp, until } from "../../test/app";
 import { find, settle, unmountAll } from "../../test/render";
+import { RELOAD_DELAY_MS } from "./useTeam";
 
 /** What watches the size of elements; the DOM of the tests has no layout, so a test says it changed. */
 const resizers = new Map<Element, () => void>();
@@ -184,6 +185,23 @@ describe("the activity strip", () => {
     expect(itemOf(host, "Review branch")).toBe(row);
     expect(row.textContent).not.toContain("Needs you");
     expect(document.activeElement).toBe(row.querySelector("a"));
+  });
+
+  it("reads the team again when an agent falls silent, which no event says", async () => {
+    let team = [planner, coder];
+    const { host, socket } = await openChat({ team: () => team });
+    toggle(host)!.click();
+    await settle();
+    expect(itemOf(host, "Export route")?.textContent).not.toContain("Needs you");
+    // Opening the page reads the team again once: not that read, but the one silence asks for.
+    await new Promise((over) => setTimeout(over, 2 * RELOAD_DELAY_MS));
+    team = [planner, { ...coder, state: "silent" }];
+    socket.emit(TOPIC_SESSIONS, {
+      op: "session_upserted",
+      session: { ...child("s2"), attention: "silent" },
+    });
+    await until(() => itemOf(host, "Export route")?.textContent?.includes("Needs you") === true);
+    expect(itemOf(host, "Export route")?.textContent).toContain("Needs you");
   });
 });
 

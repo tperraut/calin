@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"uuid"
 
 	"calin/internal/proto"
 )
@@ -20,7 +21,8 @@ type claude struct {
 	commands                     []string
 	running                      []toolCall
 	started, denied              map[string]bool
-	pending                      map[string]obj
+	pending                      map[string]claudeAsk
+	echoed                       map[string]bool
 	totals                       proto.EventUsage
 	turnError                    string
 	refused                      *proto.LimitWindow
@@ -40,8 +42,14 @@ type toolCall struct {
 	input     obj
 }
 
+// claudeAsk is a permission request with no answer yet, and the subagent that asks, if one does.
+type claudeAsk struct {
+	owner   string
+	request obj
+}
+
 func newClaude(cwd, prefix string) *claude {
-	return &claude{cwd: cwd, prefix: prefix, scopes: make(map[string]*scope), started: make(map[string]bool), denied: make(map[string]bool), pending: make(map[string]obj)}
+	return &claude{cwd: cwd, prefix: prefix, scopes: make(map[string]*scope), started: make(map[string]bool), denied: make(map[string]bool), pending: make(map[string]claudeAsk), echoed: make(map[string]bool)}
 }
 
 func (c *claude) emit(o Output) { c.out = append(c.out, o) }
@@ -94,9 +102,17 @@ func (c *claude) finish() []Output {
 
 func (c *claude) redact(s string) string { return s }
 
-func (c *claude) open(prompt string) []obj { return []obj{c.contextRequest(), claudeUser(prompt)} }
+func (c *claude) open(prompt string) []obj {
+	return append([]obj{c.contextRequest()}, c.userMessage(prompt)...)
+}
 
-func (c *claude) userMessage(text string) []obj { return []obj{claudeUser(text)} }
+// userMessage has an id: the CLI echoes each message it reads in one turn only when they have one
+// (fixtures/claude/2.1.352/merged-messages and merged-messages-without-ids).
+func (c *claude) userMessage(text string) []obj {
+	message := claudeUser(text)
+	message["uuid"] = uuid.NewV4().String()
+	return []obj{message}
+}
 
 func claudeUser(text string) obj {
 	return obj{"type": "user", "message": obj{"role": "user", "content": []obj{{"type": "text", "text": text}}}}
@@ -209,14 +225,10 @@ func (c *claude) endSub(key string, ok bool) {
 }
 
 func (c *claude) cutCalls(owner string) {
+	maps.DeleteFunc(c.pending, func(_ string, ask claudeAsk) bool { return ask.owner == owner })
 	c.running = slices.DeleteFunc(c.running, func(call toolCall) bool {
 		if call.owner != owner {
 			return false
-		}
-		for id, p := range c.pending {
-			if p["tool_use_id"] == call.id {
-				delete(c.pending, id)
-			}
 		}
 		status := proto.ItemStatusFailed
 		if c.denied[call.id] {
@@ -245,7 +257,6 @@ func (c *claude) closeAll(all bool) {
 	}
 	c.cutCalls("")
 	clear(c.denied)
-	clear(c.pending)
 }
 
 func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }

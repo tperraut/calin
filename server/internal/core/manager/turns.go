@@ -5,6 +5,7 @@ import (
 	"calin/internal/core/store"
 	"calin/internal/proto"
 	"fmt"
+	"slices"
 )
 
 const (
@@ -14,17 +15,16 @@ const (
 )
 
 // beginTurn starts a turn on an input, starting the agent first if it is not running.
-func (d *driver) beginTurn(next input) error {
-	// A turn that starts while another is held: the held one runs next.
-	if held := d.paused; held != nil {
-		d.paused = nil
-		d.inbox.pending = append([]input{held.input()}, d.inbox.pending...)
-	}
+func (d *driver) beginTurn(next *input) error {
+	next.state = inputWaiting
 	// A session that waits on the user stays `waiting` through the turn.
 	if !d.waitsOnUser() && !d.takeSlot() {
 		return d.waitForSlot(next, nil)
 	}
-	d.turn.cause = &next.eventID
+	if err := d.releaseHeld(); err != nil {
+		return err
+	}
+	d.turn.cause = &next.cause
 	text, err := d.idleReturn(next.text)
 	if err != nil {
 		return err
@@ -34,8 +34,7 @@ func (d *driver) beginTurn(next input) error {
 		return err
 	}
 	// What the agent is handed, which may say more than the user wrote.
-	text = d.withNotes(text)
-	d.turn.text = &text
+	next.text = d.withNotes(text)
 	if d.restartNeeded() {
 		if err := d.stopAgent(); err != nil {
 			return err
@@ -45,17 +44,41 @@ func (d *driver) beginTurn(next input) error {
 		}
 	}
 	d.followChanges()
-	if d.agent.handle == nil {
-		return d.startAgent(text)
+	if len(next.ids) > 1 {
+		// The turn is on record as the answer to one of them: the log is to say which others it has.
+		if err := d.recordWait(next, wait{until: proto.InputWaitNextStep, written: true}); err != nil {
+			return err
+		}
 	}
-	if d.agent.handle.Send(agents.UserMessage(text)) != nil {
+	if d.agent.handle == nil {
+		return d.startAgent(next)
+	}
+	if d.agent.handle.Send(agents.UserMessage(d.words(next))) != nil {
 		return d.fail(agentGone)
 	}
 	if _, err := d.setAgentStatus(proto.AgentStatusRunning); err != nil {
 		return err
 	}
 	d.turn.running = true
-	return d.turnHanded(text)
+	return d.turnHanded(next)
+}
+
+// releaseHeld is for a turn that starts while another is held: the held one runs next, with all the
+// agent read since it was cut short.
+func (d *driver) releaseHeld() error {
+	held := d.inbox.holdRead()
+	if held == nil {
+		return nil
+	}
+	held.state = inputWaiting
+	if err := d.nameCause(held); err != nil {
+		return err
+	}
+	until := proto.InputWaitTurnEnd
+	if runner := d.sessionRunner(); runner != nil && runner.TakesInputMidTurn() {
+		until = proto.InputWaitNextStep
+	}
+	return d.noteWait(held, until)
 }
 
 // followChanges takes what the repos hold now as not this turn's doing: neither what was there when
@@ -66,10 +89,10 @@ func (d *driver) followChanges() {
 	tracker.baseline(d.ctx, d.id, d.repos)
 }
 
-// turnHanded follows the text the turn that just began was handed, for its cause; what else waits
-// follows it into the turn when the agent takes that.
-func (d *driver) turnHanded(text string) error {
-	if err := d.handed(input{text, orEmpty(d.turn.cause)}); err != nil {
+// turnHanded follows the input the turn that just began was handed; what else waits follows it into the
+// turn when the agent takes that.
+func (d *driver) turnHanded(next *input) error {
+	if err := d.handed(next); err != nil {
 		return err
 	}
 	return d.handWaiting()
@@ -91,16 +114,21 @@ func (d *driver) restartNeeded() bool {
 
 func (d *driver) turnEnded() error {
 	if !d.turn.running {
+		// One the agent began by itself, on what it was written.
+		d.inbox.turnOver()
 		return nil
 	}
-	// The runner voided what was still unanswered; say so in the log.
-	if err := d.expirePermissions(); err != nil {
+	if err := d.endRequests(); err != nil {
 		return err
 	}
 	if model, moves, err := d.overloadBoundary(); err != nil {
 		return err
 	} else if moves {
 		return d.continueOn(model)
+	}
+	// Asked to stop, it stops: running out on the way changes nothing.
+	if d.turn.limitHit == nil || d.turn.interrupted {
+		d.inbox.turnOver()
 	}
 	if compacting, err := d.compactionBoundary(); err != nil || compacting {
 		return err
@@ -113,7 +141,6 @@ func (d *driver) turnEnded() error {
 	}
 	hit := d.turn.limitHit
 	d.turn.limitHit = nil
-	// Asked to stop, it stops: running out on the way changes nothing.
 	if hit != nil && !interrupted {
 		return d.ranOut(hit)
 	}
@@ -125,12 +152,11 @@ func (d *driver) turnEnded() error {
 func (d *driver) afterTurn() error {
 	// The turn ended before the agent read what it was sent last: the agent reads it in a turn it
 	// starts by itself (`Runner`, "Input during a turn"). Nothing is sent again.
-	if len(d.inbox.sent) > 0 {
-		unread := d.inbox.sent[0]
-		d.turn.text = &unread.text
-		return d.turnBoundary(unread.eventID)
+	if unread := d.inbox.first(inputWritten); unread != nil {
+		return d.turnBoundary(unread.cause)
 	}
-	if len(d.inbox.pending) == 0 {
+	next := d.inbox.first(inputWaiting)
+	if next == nil {
 		return d.restAfterTurn()
 	}
 	// The next turn follows at once when the session may run. One that may not waits for a slot,
@@ -138,7 +164,6 @@ func (d *driver) afterTurn() error {
 	if !d.nextTurnRuns() {
 		return d.holdNextTurn()
 	}
-	next, _ := d.inbox.next()
 	return d.nextTurn(next)
 }
 
@@ -182,7 +207,7 @@ func (d *driver) holdNextTurn() error {
 }
 
 // nextTurn begins the next turn on an input, which the agent is handed.
-func (d *driver) nextTurn(next input) error {
+func (d *driver) nextTurn(next *input) error {
 	if d.restartNeeded() {
 		d.turn.running = false
 		if err := d.endLeadTurn(); err != nil {
@@ -190,12 +215,11 @@ func (d *driver) nextTurn(next input) error {
 		}
 		return d.beginTurn(next)
 	}
-	if err := d.turnBoundary(next.eventID); err != nil {
+	if err := d.turnBoundary(next.cause); err != nil {
 		return err
 	}
 	next.text = d.withNotes(next.text)
-	d.turn.text = &next.text
-	if err := d.sendToAgent(next); err != nil {
+	if err := d.sendToAgent(next, d.words(next)); err != nil {
 		return err
 	}
 	return d.handWaiting()
@@ -257,7 +281,9 @@ func (d *driver) rest() error {
 }
 
 // waitsOnUser is true while the user owes the session an answer.
-func (d *driver) waitsOnUser() bool { return len(d.turn.open) > 0 || d.question != nil }
+func (d *driver) waitsOnUser() bool {
+	return d.question != nil || slices.ContainsFunc(d.requests, (*openRequest).isOpen)
+}
 
 // waitForUser makes the session wait for the user, unless it already does.
 func (d *driver) waitForUser(reason string) error {
@@ -298,7 +324,6 @@ func (d *driver) forgetTurn() {
 func (d *driver) clearTurnActivity() {
 	d.disarmUnheeded()
 	clear(d.turn.items)
-	d.held = nil
 }
 
 func tooManyChanges(more int, repo string) *proto.EventError {

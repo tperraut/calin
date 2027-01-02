@@ -105,10 +105,9 @@ func (d *driver) interrupt() error {
 		return noTurn(d.status)
 	}
 	// An interrupted turn asks for nothing any more.
-	if err := d.expirePermissions(); err != nil {
+	if err := d.endRequests(); err != nil {
 		return err
 	}
-	d.held = nil
 	// The turn is about to end: a session without a slot does not join the queue for that, it stays
 	// as it is until it rests.
 	if d.parked == nil && !d.waitsOnUser() && d.takeSlot() {
@@ -181,7 +180,7 @@ func (d *driver) stop(by stopBy) error {
 		return err
 	}
 	d.forgetTurn()
-	d.dropPending()
+	d.inbox.clear()
 	// Before the session's last status: the changes belong to the turn.
 	if err := d.closeAgents(&followed, proto.AgentStatusStopped, proto.AgentStatusStopped); err != nil {
 		return err
@@ -255,7 +254,7 @@ func (d *driver) fail(message string) error {
 		d.preparation = nil
 	}
 	d.forgetTurn()
-	d.dropPending()
+	d.inbox.clear()
 	for _, step := range []func() error{
 		d.expirePermissions,
 		d.expireQuestion,

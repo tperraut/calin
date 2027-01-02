@@ -11,18 +11,13 @@ import (
 	"calin/internal/proto"
 )
 
-// goOn is what a lead is told when it resumes a turn after a restart lost it.
+// goOn is what a lead is told when it resumes a turn that no message of the inbox is about.
 const goOn = "Continue where you stopped."
 
-// pausedTurn is a turn that did not run because the lead's plan ran out and no fallback could take
-// over (integrations spec, section 1), held for the user's word.
-type pausedTurn struct {
-	// text is what the lead is handed when it runs.
-	text  string
-	cause *string
+// holdsTurn is true while the session waits with a turn that needs no agent before it runs.
+func (d *driver) holdsTurn() bool {
+	return d.inbox.first(inputHeld) != nil && d.status == proto.SessionStatusWaiting
 }
-
-func (p *pausedTurn) input() input { return input{p.text, orEmpty(p.cause)} }
 
 // reportLimits keeps the agent's report of the plan limits and logs it when the rule of the
 // integrations spec, section 1, says to.
@@ -49,12 +44,11 @@ func (d *driver) ranOut(hit *agents.LimitReached) error {
 	if err := d.recordLimit(hit); err != nil {
 		return err
 	}
-	spent := d.leadRunnerName()
-	held := &pausedTurn{text: goOn, cause: d.turn.cause}
-	if d.turn.text != nil {
-		held.text = *d.turn.text
-		d.turn.text = nil
+	if d.inbox.hold(d.inbox.turn()) == nil {
+		// A turn the agent began by itself: what it was about is in the agent's conversation.
+		d.inbox.hold([]*input{{text: goOn, cause: orEmpty(d.turn.cause)}})
 	}
+	spent := d.leadRunnerName()
 	reached := fmt.Sprintf("`%s` reached its %s", spent, windowWords(hit.Window))
 	// The lead rests, and the changes of its turn are on record.
 	d.turn.running = false
@@ -63,29 +57,33 @@ func (d *driver) ranOut(hit *agents.LimitReached) error {
 		return err
 	}
 	if pair == nil {
-		return d.pauseForReset(reached, held)
+		return d.pauseForReset(reached)
 	}
-	handed, err := d.handOver(&leadMove{
+	err := d.handOver(&leadMove{
 		runner: &pair.Runner,
 		model:  pair.Model,
 		said:   fmt.Sprintf("%s; continued on `%s`%s.", reached, pair.Runner, modelSuffix(pair.Model)),
-	}, held.text)
+	})
 	if core.IsKind(err, core.Conflict) {
-		return d.pauseForReset(reached, held)
+		return d.pauseForReset(reached)
 	}
 	if err != nil {
 		return err
 	}
-	if err := d.beginTurn(input{handed, orEmpty(held.cause)}); err != nil {
-		return err
+	return d.beginTurn(d.inbox.first(inputHeld))
+}
+
+// ranOutAtRest is for a turn the agent began by itself, which has no end here.
+func (d *driver) ranOutAtRest(hit *agents.LimitReached) error {
+	if d.status != proto.SessionStatusReview {
+		d.inbox.holdRead()
+		return nil
 	}
-	// A second run-out hands over the turn, not the handoff around it.
-	d.turn.text = &held.text
-	return nil
+	return d.ranOut(hit)
 }
 
 // pauseForReset has nothing to go on with: the session waits.
-func (d *driver) pauseForReset(reached string, held *pausedTurn) error {
+func (d *driver) pauseForReset(reached string) error {
 	when, err := d.m.autoResumeDue(d.ctx, d.id, d.m.knownReset(d.leadRunnerName()))
 	if err != nil {
 		return err
@@ -97,10 +95,13 @@ func (d *driver) pauseForReset(reached string, held *pausedTurn) error {
 		// the timer re-checks before it acts.
 		d.m.armAutoResume(d.id, *when)
 	}
-	if err := d.hold(held, line, store.WaitingForReset); err != nil {
+	if err := d.say(line); err != nil {
 		return err
 	}
-	if when == nil || d.status != proto.SessionStatusWaiting {
+	if err := d.setStatus(proto.SessionStatusWaiting, new(store.WaitingForReset)); err != nil {
+		return err
+	}
+	if when == nil {
 		return nil
 	}
 	// After the status: the app reads it as that status's.
@@ -124,8 +125,14 @@ func (d *driver) setAutoResume(enabled bool) error {
 		d.m.disarmAutoResume(d.id)
 		return nil
 	}
-	if !waitsOnLimit(&detail.Session) {
-		return nil
+	return d.rearm()
+}
+
+// rearm gives a session that waits on a limit its automatic resume again, and says when it comes.
+func (d *driver) rearm() error {
+	detail, err := d.m.store.Session(d.ctx, d.id)
+	if err != nil || !waitsOnLimit(&detail.Session) {
+		return err
 	}
 	reset, err := d.m.resetOf(d.ctx, &detail.Session)
 	if err != nil {
@@ -141,20 +148,6 @@ func (d *driver) setAutoResume(enabled bool) error {
 	d.m.armAutoResume(d.id, *when)
 	_, err = d.append(byCalin(&proto.EventAutoResumeArmed{At: when.atMS}, nil))
 	return err
-}
-
-// hold makes the session wait with a turn for the user, saying why. A turn held while another one
-// is waits behind it.
-func (d *driver) hold(held *pausedTurn, line, reason string) error {
-	if d.paused != nil {
-		d.inbox.pending = append(d.inbox.pending, held.input())
-		return nil
-	}
-	d.paused = held
-	if err := d.say(line); err != nil {
-		return err
-	}
-	return d.setStatus(proto.SessionStatusWaiting, &reason)
 }
 
 // fallbackPair is the first pair of the fallback order that may take over from spent, or nil when
@@ -210,8 +203,7 @@ func (d *driver) waitsOnLimit() bool {
 	return d.status == proto.SessionStatusWaiting && !d.waitsOnUser() && !d.turn.running
 }
 
-// resume is the user's word to go on: the turn that was held runs now. After a restart nothing is
-// held, and the lead is asked to go on.
+// resume is the word to go on, the user's or the timer's: the turn that was held runs now.
 func (d *driver) resume(automatic bool) error {
 	if !d.waitsOnLimit() {
 		return conflict("the session does not wait on a usage limit")
@@ -221,11 +213,19 @@ func (d *driver) resume(automatic bool) error {
 			return err
 		}
 	}
-	if d.paused == nil {
+	held := d.inbox.holdRead()
+	if held == nil {
 		return d.continueAfterLimit()
 	}
+	// A worktree deleted meanwhile comes back for the turn.
+	if err := d.restoreMissing(); err != nil {
+		return err
+	}
 	d.m.limits.Lift(d.leadRunnerName())
-	return d.runHeld()
+	if err := d.nameCause(held); err != nil {
+		return err
+	}
+	return d.beginTurn(held)
 }
 
 // resumeOn goes on with a lead on that runner (and model), from the turn held for a limit, or after
@@ -249,20 +249,22 @@ func (d *driver) resumeOn(runner string, model *string) error {
 	if failed && !hasConversation {
 		return d.retryFirstStart(move)
 	}
-	held := d.paused
-	d.paused = nil
-	if held == nil {
-		held = &pausedTurn{text: goOn}
+	held := d.inbox.holdRead()
+	owed := held != nil
+	if !owed {
+		held = &input{text: goOn}
 	}
-	cause, err := d.resumeCause(held.cause)
-	if err != nil {
+	if err := d.nameCause(held); err != nil {
 		return err
 	}
-	handed, err := d.handOver(move, held.text)
-	if err != nil {
+	if err := d.handOver(move); err != nil {
 		return err
 	}
-	return d.beginTurn(input{handed, cause})
+	d.m.disarmAutoResume(d.id)
+	if !owed {
+		d.inbox.add(held)
+	}
+	return d.beginTurn(held)
 }
 
 func (d *driver) retryFirstStart(move *leadMove) error {
@@ -270,19 +272,17 @@ func (d *driver) retryFirstStart(move *leadMove) error {
 	if err != nil {
 		return err
 	}
-	var first *string
+	first := &input{text: d.initialPrompt()}
 	if at := slices.IndexFunc(events, isFirstInput); at >= 0 {
-		first = &events[at].ID
+		first = newInput(first.text, events[at].ID)
 	}
-	handed, err := d.handOver(move, d.initialPrompt())
-	if err != nil {
+	if err := d.handOver(move); err != nil {
 		return err
 	}
-	cause, err := d.resumeCause(first)
-	if err != nil {
+	if err := d.nameCause(first); err != nil {
 		return err
 	}
-	return d.launch(input{handed, cause}, nil)
+	return d.launch(d.inbox.add(first), nil)
 }
 
 func isFirstInput(event *proto.Event) bool {
@@ -293,25 +293,15 @@ func isFirstInput(event *proto.Event) bool {
 	return written
 }
 
-// runHeld runs the held turn now.
-func (d *driver) runHeld() error {
-	held := d.paused
-	d.paused = nil
-	cause, err := d.resumeCause(held.cause)
+// nameCause gives what the turn that goes on answers: a message that says so when nothing does.
+func (d *driver) nameCause(one *input) error {
+	if one.cause != "" {
+		return nil
+	}
+	asked, err := d.append(byCalin(&proto.EventUserMessage{Text: one.text}, nil))
 	if err != nil {
 		return err
 	}
-	return d.beginTurn(input{held.text, cause})
-}
-
-// resumeCause is what the turn that goes on answers: a message that says so when nothing does.
-func (d *driver) resumeCause(cause *string) (string, error) {
-	if cause != nil {
-		return *cause, nil
-	}
-	asked, err := d.append(byCalin(&proto.EventUserMessage{Text: goOn}, nil))
-	if err != nil {
-		return "", err
-	}
-	return asked.ID, nil
+	one.cause, one.ids = asked.ID, []string{asked.ID}
+	return nil
 }

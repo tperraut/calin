@@ -61,6 +61,13 @@ describe("the line that says what an agent does", () => {
     expect(activityLine(idle, "working", NOW)?.silent).toBe(false);
   });
 
+  it("warns of an agent the server calls silent, since its last output in the turn", () => {
+    const quiet = activity({ turn_started_at: NOW - 16 * MIN, last_output_at: NOW - 60 * MIN });
+    const line = activityLine(quiet, "silent", NOW);
+    expect(line).toMatchObject({ text: "Silent for 16 min", silent: true });
+    expect(line?.hint).toContain("The agent runs no command: it may be stuck.");
+  });
+
   it("names the sessions an agent waits for", () => {
     const waiting = activity({
       waiting_for: [

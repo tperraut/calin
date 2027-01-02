@@ -68,6 +68,7 @@ Canvas: https://claude.ai/artifact/11pk8diVz3UmE4jzLyE6wg (private).
 | Permission | padlock | `#e6db74` |
 | Error | crossed circle | `#f85149` |
 | To review | eye | `#ae81ff` |
+| Silent (runs, and says nothing) | crossed speaker | `#fd971f` |
 | Working | play | `#66d9ef` |
 | Done | tick | `#56d364` |
 

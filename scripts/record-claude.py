@@ -41,8 +41,11 @@ A scenario is a JSON object. Only `turns` is required, unless `usage` is set.
         "after_tool_use": "Bash",           ... at the first call of this tool ...
         "at": "tool_use",                   ... as soon as the call is reported ("tool_use") or
                                             once its result is ("tool_result") ...
-        "text": "Also say hello."           ... with this text
+        "text": "Also say hello."           ... with this text, or one message per text of a list
       },
+      "ids": true,                          give each user message a `uuid`, as the runner does
+      "results": 2,                         how many `result`s end the recording, when the CLI starts
+                                            turns by itself; default the number of `turns`
       "resume_from": "edit-existing-file",  continue the conversation of that scenario's raw
                                             recording (same --out directory), in its directory
       "context_usage": {                    ask for the context usage (`get_context_usage`) ...
@@ -68,6 +71,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 
 def load_previous(out_path: str, name: str) -> tuple[str, str]:
@@ -167,7 +171,15 @@ def main() -> int:
             pass
 
     def user(text: str) -> None:
-        send({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}})
+        message = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+        if scenario.get("ids"):
+            message["uuid"] = str(uuid.uuid4())
+        send(message)
+
+    def user_mid_turn() -> None:
+        texts = mid_turn["text"]
+        for text in [texts] if isinstance(texts, str) else texts:
+            user(text)
 
     def give_up() -> None:
         time.sleep(timeout)
@@ -180,6 +192,7 @@ def main() -> int:
     threading.Thread(target=give_up, daemon=True).start()
 
     turn = 1
+    results = 0
     asked = 0
     interrupted = False
     # The id of the call the mid-turn message waits on, then True once it is written.
@@ -267,7 +280,7 @@ def main() -> int:
                 mid_turn_call = call.get("id")
                 if mid_turn.get("at", "tool_use") == "tool_use":
                     mid_turn_call = True
-                    user(mid_turn["text"])
+                    user_mid_turn()
         elif mid_turn and isinstance(mid_turn_call, str) and kind == "user":
             answered = [
                 block
@@ -276,7 +289,7 @@ def main() -> int:
             ]
             if answered:
                 mid_turn_call = True
-                user(mid_turn["text"])
+                user_mid_turn()
 
         if (
             kind == "assistant"
@@ -292,11 +305,14 @@ def main() -> int:
             break
 
         if kind == "result":
+            results += 1
             if probe.get("after_result"):
                 request_id = ask_context()
             if turn < len(turns):
                 turn += 1
                 user(turns[turn - 1])
+            elif results < scenario.get("results", len(turns)):
+                continue
             elif probe.get("after_result"):
                 last_context = request_id
             else:

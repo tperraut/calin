@@ -3,7 +3,9 @@ package workspace
 import (
 	"calin/internal/agents"
 	"calin/internal/proto"
+	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -207,13 +209,18 @@ func TestResolveLinks(t *testing.T) {
 	w.check(t, Allow, edits, true, "web/index.html")
 }
 func TestPolicyLinkLimit(t *testing.T) {
+	limit := 40
+	if runtime.GOOS == "darwin" {
+		// MAXSYMLINKS: https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/param.h
+		limit = 32
+	}
 	w := setup(t)
 	target := w.root + "/api/src"
-	for i := 1; i <= 41; i++ {
+	for i := 1; i <= limit+1; i++ {
 		name := "outside/link" + strconv.Itoa(i)
 		w.link(t, target, name)
 		target = w.root + "/" + name
 	}
-	w.check(t, Allow, edits, true, "outside/link40/lib.rs")
-	w.check(t, Ask, edits, true, "outside/link41/lib.rs")
+	w.check(t, Allow, edits, true, fmt.Sprintf("outside/link%d/lib.rs", limit))
+	w.check(t, Ask, edits, true, fmt.Sprintf("outside/link%d/lib.rs", limit+1))
 }

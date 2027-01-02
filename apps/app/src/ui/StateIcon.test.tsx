@@ -9,6 +9,7 @@ describe("StateIcon", () => {
     ["permission", "Permission", "lock", "var(--c-state-permission)"],
     ["error", "Error", "cancel", "var(--c-state-error)"],
     ["review", "To review", "visibility", "var(--c-state-review)"],
+    ["silent", "Silent", "volume_off", "var(--c-state-question)"],
     ["working", "Working", "play_circle", "var(--c-state-working)"],
     ["done", "Done", "check_circle", "var(--c-state-done)"],
   ] as const)("shows %s with its name and colour", (state, label, _icon, color) => {
@@ -18,7 +19,7 @@ describe("StateIcon", () => {
     expect(find(host, "span").style.color).toBe(color);
   });
 
-  it("covers the six task states and the agent's waiting for agents", () => {
-    expect(TASK_STATES).toHaveLength(7);
+  it("covers the seven task states and the agent's waiting for agents", () => {
+    expect(TASK_STATES).toHaveLength(8);
   });
 });

@@ -239,7 +239,26 @@ All of these flags exist in the installed CLI (2.1.332). It also passes `--repla
 the CLI echoes each user message when it reads it. A message written during a turn is read after
 the running tool call returns, in the same turn; one written after the last tool call is read in a
 turn the CLI starts by itself once the first ends (both observed on 2.1.333). The echo is how Calin
-knows a message was handed over (`input_handed`) and whether another turn follows.
+knows a message was handed over (`input_handed`) and whether another turn follows. Every message is
+written with a `uuid` of its own: when several wait at the end of a turn the CLI reads them all in
+one turn, and it echoes each of them only when they have one (`fixtures/claude/2.1.352/merged-messages`
+and `merged-messages-without-ids`). Counting one echo for several messages would leave Calin waiting
+for a turn that never comes. An id echoed twice counts once.
+
+A permission request is always answered, so that the CLI never waits on one. Asked while no turn of
+Calin's runs (by a turn the CLI began by itself, or by a subagent in the background), it gets the
+policy's answer, and a no with the reason when it would need the user. A background subagent whose
+request still waits for the user when the lead's turn ends, or is interrupted, gets that no too. An
+answer the user gave while the session waits for a slot stays owed until the session waits for none,
+whatever became of the turn, or until the one that asked is gone.
+
+Calin also shows an agent that runs and produces nothing, whatever the cause. A lead whose turn
+runs with no tool call open and no output for 15 minutes (`SilentAfter`) gives its session, and the
+task above it, the attention `silent`. The index works it out from the agent's last output and the
+clock; no event records it, so once a minute the store announces the sessions that fell silent.
+The 15 minutes start again when the turn begins and when the session is `running` again, so a wait
+for a slot, a limit or the user is not silence.
+Nothing is interrupted or restarted.
 
 Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool
 call of the lead's own runs, and writes it then (`input_queued` again, `written`): the CLI reads it
@@ -253,11 +272,18 @@ overtakes a message held before it. What is still held when the turn ends starts
 input after the other, as a message that waited for the turn's end does. While Calin holds a
 `user_message`, whatever it waits for, the user can take it back (`input_withdrawn`, the "Messages"
 semantics in `api.rs`): the session's driver decides, the task that hands inputs, so a message is
-handed or withdrawn, never both. The log keeps the `user_message`; the transcript hides it. No
-waiting input survives a restart: the session fails with it and nothing hands what waited, so such
-a message can be taken back afterwards too. Codex is sent a
+handed or withdrawn, never both. The log keeps the `user_message`; the transcript hides it. A
+waiting input survives a restart only in a session that waits on a usage limit (integrations spec,
+section 1). Any other fails with the restart and nothing hands what waited, so such a message can be
+taken back afterwards too. Codex is sent a
 message only between turns: its app-server has a `turn/steer` request (0.172.0 schema) that Calin
 does not use yet.
+
+The driver's inbox owns every input from its arrival until its turn is over, in one state at a time:
+it waits in Calin, was written to the agent, was read by it, or is held because the allowance ran out
+on its turn. Every end goes through the same moves. The end of a turn finishes what was read. A limit
+holds it. An agent that is gone gives back what it did not read. A stop or a failure ends them all.
+The held turn is those inputs, joined, never a copy of their text kept elsewhere.
 
 The Codex runner keeps one `codex app-server` per agent. It sends `initialize`, then
 `thread/start` (or `thread/resume` to continue) in the agent's working directory with the model,

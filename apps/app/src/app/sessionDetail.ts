@@ -13,9 +13,14 @@ import {
 import { AppDataContext } from "./data";
 import { messageOf } from "./errors";
 
-/** What moves when a session may have changed: its status and its newest event. */
+/**
+ * What moves when a session may have changed: its status, its newest event, and its attention, which
+ * no event says when it is `silent`.
+ */
 export const sessionVersion = (session: Session | undefined): string =>
-  session === undefined ? "" : `${session.status}:${session.head_seq}:${session.updated_at}`;
+  session === undefined
+    ? ""
+    : `${session.status}:${session.attention}:${session.head_seq}:${session.updated_at}`;
 
 /**
  * A task's session in full (`GET /sessions/{id}`): its repos and worktrees, its agents. Read

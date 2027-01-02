@@ -35,21 +35,25 @@ export function activityLine(
     const names = activity.waiting_for.map((child) => child.role ?? child.title);
     return { text: `Waiting for ${names.join(", ")}`, silent: false, hint: undefined };
   }
-  if (state !== "working") return undefined;
-  const { running, last_output_at: output } = activity;
+  if (state !== "working" && state !== "silent") return undefined;
+  const { running, last_output_at: output, turn_started_at: turn } = activity;
+  const quietSince = (since: number, why: string): ActivityLine => ({
+    text: `Silent for ${formatDuration(now - since)}`,
+    silent: true,
+    hint: `No output since ${resumeTime(since, now)}. ${why} You can interrupt the turn from its conversation.`,
+  });
   if (running !== null) {
     if (output !== null && now - output > SILENT_AFTER_MS) {
-      return {
-        text: `Silent for ${formatDuration(now - output)}`,
-        silent: true,
-        hint: `No output since ${resumeTime(output, now)}. The agent may be waiting on a long command. You can interrupt the turn from its conversation.`,
-      };
+      return quietSince(output, "The agent may be waiting on a long command.");
     }
     const more = activity.open_tools > 1 ? ` +${activity.open_tools - 1}` : "";
     const text = `Running ${running.title} · ${formatDuration(now - running.started_at)}${more}`;
     return { text, silent: false, hint: undefined };
   }
-  const since = output ?? activity.turn_started_at;
-  if (activity.turn_started_at === null || since === null) return undefined;
+  const since = output ?? turn;
+  if (turn === null || since === null) return undefined;
+  if (state === "silent") {
+    return quietSince(Math.max(since, turn), "The agent runs no command: it may be stuck.");
+  }
   return { text: `Thinking · ${formatDuration(now - since)}`, silent: false, hint: undefined };
 }

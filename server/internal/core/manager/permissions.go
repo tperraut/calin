@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"calin/internal/agents"
@@ -52,7 +53,7 @@ func (d *driver) permissionRequested(ask agents.PermissionAsk) error {
 	if !d.turn.running {
 		return d.decided(open, proto.PermissionDecisionDeny, proto.DecisionSourceExpired, new(noTurnToAsk))
 	}
-	d.turn.open = append(d.turn.open, open)
+	d.requests = append(d.requests, open)
 	return d.waitForUser(store.WaitingForPermission)
 }
 
@@ -79,7 +80,7 @@ func (d *driver) verdictOn(ask *agents.PermissionAsk) (workspace.Verdict, []work
 }
 
 // decided records the answer by gave to a request and hands it to the agent.
-func (d *driver) decided(open openRequest, decision proto.PermissionDecision, by proto.DecisionSource, message *string) error {
+func (d *driver) decided(open *openRequest, decision proto.PermissionDecision, by proto.DecisionSource, message *string) error {
 	resolved := &proto.EventPermissionResolved{RequestID: open.requestID, Decision: decision, By: by, Message: message}
 	if _, err := d.append(byAgent(open.agentID, resolved, &open.eventID)); err != nil {
 		return err
@@ -90,7 +91,7 @@ func (d *driver) decided(open openRequest, decision proto.PermissionDecision, by
 
 // recordRequest appends `permission_requested`, caused by the tool item it is about when the runner
 // named one. subagent is the runner's key of the subagent that asks, when one does.
-func (d *driver) recordRequest(request proto.PermissionRequest, subagent *string) (openRequest, error) {
+func (d *driver) recordRequest(request proto.PermissionRequest, subagent *string) (*openRequest, error) {
 	parent := d.turn.cause
 	if request.ItemID != nil {
 		if item, running := d.turn.items[*request.ItemID]; running {
@@ -100,13 +101,14 @@ func (d *driver) recordRequest(request proto.PermissionRequest, subagent *string
 	asker := d.asker(subagent)
 	event, err := d.append(byAgent(asker, &proto.EventPermissionRequested{Request: request}, parent))
 	if err != nil {
-		return openRequest{}, err
+		return nil, err
 	}
-	return openRequest{requestID: request.ID, eventID: event.ID, agentID: asker, tool: request.ToolName}, nil
+	return &openRequest{requestID: request.ID, eventID: event.ID, agentID: asker, tool: request.ToolName}, nil
 }
 
 func (d *driver) answerPermission(requestID string, decision proto.PermissionDecision, message *string) error {
-	open, waits := d.takeRequest(requestID)
+	open := d.takeRequest(requestID)
+	waits := open != nil
 	if !waits {
 		var err error
 		if open, err = d.unheldRequest(requestID); err != nil {
@@ -133,7 +135,8 @@ func (d *driver) answerPermission(requestID string, decision proto.PermissionDec
 	// decision waits with the session: handing it over is what lets the agent go on.
 	resumes := d.status == proto.SessionStatusWaiting && !d.waitsOnUser()
 	if resumes && !d.takeSlot() {
-		d.held = append(d.held, heldDecision{open, decision, message})
+		open.answer = &permissionAnswer{decision, message}
+		d.requests = append(d.requests, open)
 		return d.park(resumeTurn{})
 	}
 	d.forwardDecision(open, decision, message)
@@ -154,56 +157,77 @@ func (d *driver) allowForSession(tool string) error {
 }
 
 // takeRequest takes the oldest open request with that id: a runner may use one twice.
-func (d *driver) takeRequest(requestID string) (openRequest, bool) {
-	at := slices.IndexFunc(d.turn.open, func(open openRequest) bool { return open.requestID == requestID })
+func (d *driver) takeRequest(requestID string) *openRequest {
+	at := slices.IndexFunc(d.requests, func(one *openRequest) bool { return one.isOpen() && one.requestID == requestID })
 	if at < 0 {
-		return openRequest{}, false
+		return nil
 	}
-	taken := d.turn.open[at]
-	d.turn.open = slices.Delete(d.turn.open, at, at+1)
-	return taken, true
+	taken := d.requests[at]
+	d.requests = slices.Delete(d.requests, at, at+1)
+	return taken
 }
 
+// isOpen is true while the request waits for the user.
+func (r *openRequest) isOpen() bool { return r.answer == nil }
+
 // takeRequests takes those that match off the requests that wait for the user.
-func (d *driver) takeRequests(match func(*openRequest) bool) []openRequest {
-	var taken, others []openRequest
-	for _, open := range d.turn.open {
-		if match(&open) {
-			taken = append(taken, open)
+func (d *driver) takeRequests(match func(*openRequest) bool) []*openRequest {
+	var taken, others []*openRequest
+	for _, one := range d.requests {
+		if one.isOpen() && match(one) {
+			taken = append(taken, one)
 		} else {
-			others = append(others, open)
+			others = append(others, one)
 		}
 	}
-	d.turn.open = others
+	d.requests = others
 	return taken
+}
+
+// dropAnswers forgets the answers that wait for a slot and that nobody waits for any more.
+func (d *driver) dropAnswers(match func(*openRequest) bool) {
+	d.requests = slices.DeleteFunc(d.requests, func(one *openRequest) bool { return !one.isOpen() && match(one) })
+}
+
+// forwardAnswers hands the agent the answers that waited for a slot, once the session waits for none:
+// it took one, or what it asked for it no longer needs one for.
+func (d *driver) forwardAnswers() {
+	if d.status == proto.SessionStatusQueued {
+		return
+	}
+	answered := slices.DeleteFunc(slices.Clone(d.requests), (*openRequest).isOpen)
+	d.dropAnswers(func(*openRequest) bool { return true })
+	for _, one := range answered {
+		d.forwardDecision(one, one.answer.decision, one.answer.message)
+	}
 }
 
 // unheldRequest is a request no agent waits on here. One the log still has open belongs to an agent
 // that is gone: the answer is still recorded, so that its card closes.
-func (d *driver) unheldRequest(requestID string) (openRequest, error) {
+func (d *driver) unheldRequest(requestID string) (*openRequest, error) {
 	resolved, found, err := d.m.store.PermissionResolved(d.ctx, d.id, requestID)
 	switch {
 	case err != nil:
-		return openRequest{}, err
+		return nil, err
 	case !found:
-		return openRequest{}, missing("unknown permission request %s", requestID)
+		return nil, missing("unknown permission request %s", requestID)
 	case resolved:
-		return openRequest{}, conflict("this permission request was already answered")
+		return nil, conflict("this permission request was already answered")
 	}
 	all, err := d.m.store.OpenPermissions(d.ctx, &d.id)
 	if err != nil {
-		return openRequest{}, err
+		return nil, err
 	}
 	at := slices.IndexFunc(all, func(open store.OpenPermission) bool { return open.RequestID == requestID })
 	if at < 0 {
-		return openRequest{agentID: d.leadID()}, nil
+		return &openRequest{agentID: d.leadID()}, nil
 	}
-	return openRequest{eventID: all[at].EventID, agentID: all[at].AgentID}, nil
+	return &openRequest{eventID: all[at].EventID, agentID: all[at].AgentID}, nil
 }
 
 // forwardDecision hands a decision to the agent. An allow also opens the repos the request reached
 // into, when the agent was not started with them: it then stops asking about every file there.
-func (d *driver) forwardDecision(open openRequest, decision proto.PermissionDecision, message *string) {
+func (d *driver) forwardDecision(open *openRequest, decision proto.PermissionDecision, message *string) {
 	if d.agent.handle == nil {
 		return
 	}
@@ -245,10 +269,27 @@ func (d *driver) expirePermissions() error {
 	return nil
 }
 
+// endRequests closes what was asked for in a turn that ends. The runner voids what the lead asks; the
+// subagents that go on after the turn are answered as if they asked now: between turns.
+func (d *driver) endRequests() error {
+	d.dropAnswers(func(request *openRequest) bool { return !d.isSubagents(request) })
+	for _, request := range d.takeRequests(d.isSubagents) {
+		if err := d.decided(request, proto.PermissionDecisionDeny, proto.DecisionSourceExpired, new(noTurnToAsk)); err != nil {
+			return err
+		}
+	}
+	return d.expirePermissions()
+}
+
+// isSubagents is true for a request of a subagent that is open.
+func (d *driver) isSubagents(request *openRequest) bool {
+	return request.agentID != nil && slices.Contains(slices.Collect(maps.Values(d.agent.subagents)), *request.agentID)
+}
+
 // permissionVoid closes a request that nobody waits for any more.
 func (d *driver) permissionVoid(requestID string) error {
-	open, waits := d.takeRequest(requestID)
-	if !waits {
+	open := d.takeRequest(requestID)
+	if open == nil {
 		return nil
 	}
 	if err := d.expire(open); err != nil {
@@ -257,7 +298,7 @@ func (d *driver) permissionVoid(requestID string) error {
 	return d.resumeIfWaiting()
 }
 
-func (d *driver) expire(open openRequest) error {
+func (d *driver) expire(open *openRequest) error {
 	_, err := d.append(byAgent(open.agentID, expired(open.requestID), &open.eventID))
 	return err
 }

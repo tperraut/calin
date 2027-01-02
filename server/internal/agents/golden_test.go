@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"uuid"
 
 	"calin/internal/proto"
 )
@@ -46,6 +47,26 @@ func equalJSON(t *testing.T, got any, want string) {
 	if !bytes.Equal(raw(parse(string(b))), raw(parse(want))) {
 		t.Fatalf("got %.1200s\nwant %.1200s", b, want)
 	}
+}
+
+// withoutIDs are user messages as they are recorded: the id each one is sent with is random.
+func withoutIDs(t *testing.T, messages ...obj) []obj {
+	t.Helper()
+	for _, m := range messages {
+		if m["type"] != "user" || m.child("message")["content"] == nil {
+			continue
+		}
+		if _, err := uuid.Parse(m.str("uuid")); err != nil {
+			t.Fatal(m, err)
+		}
+		delete(m, "uuid")
+	}
+	return messages
+}
+
+func equalUserMessage(t *testing.T, want, got string) {
+	t.Helper()
+	equalJSON(t, withoutIDs(t, object(parse(got))), string(raw([]obj{claudeUser(want)})))
 }
 
 func golden(o Output) any {
@@ -212,7 +233,8 @@ func TestClaudeRecordings(t *testing.T) {
 					var written obj
 					switch m.str("type") {
 					case "user":
-						written = c.userMessage(object(array(m.child("message")["content"])[0]).str("text"))[0]
+						written = withoutIDs(t, c.userMessage(object(array(m.child("message")["content"])[0]).str("text"))...)[0]
+						delete(m, "uuid")
 					case "control_request":
 						if m.child("request")["subtype"] == "get_context_usage" {
 							written = c.contextRequest()

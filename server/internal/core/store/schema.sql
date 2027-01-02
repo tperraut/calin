@@ -60,7 +60,7 @@ CREATE TABLE agents (
     effort          TEXT,
     -- A lead's role from the settings.
     team_role       TEXT,
-    -- When the agent last produced anything: an item started or completed.
+    -- When the agent last produced anything: an item started, went on or completed.
     last_output_ts  INTEGER
 ) WITHOUT ROWID;
 CREATE INDEX agents_by_session ON agents (session_id, spawned_seq);

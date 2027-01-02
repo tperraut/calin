@@ -108,7 +108,6 @@ func (m *Manager) ResumeOn(ctx context.Context, sessionID string, request proto.
 			return conflict("The workflow %s never started. Start a new task with that workflow to run its steps.", *session.Workflow)
 		}
 	}
-	m.disarmAutoResume(sessionID)
 	return m.tell(ctx, sessionID, func(d *driver) error { return d.resumeOn(*runner, model) })
 }
 

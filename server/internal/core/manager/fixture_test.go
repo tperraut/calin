@@ -69,6 +69,7 @@ func (p puppet) Start(ctx context.Context, params agents.StartParams) (*agents.H
 		if agent.deaf.Load() {
 			<-agent.over
 		}
+		agent.gone.Store(true)
 	})
 	<-started
 	p.starts <- agent
@@ -82,6 +83,8 @@ type puppetAgent struct {
 	handle *agents.Handle
 	over   chan struct{}
 	deaf   atomic.Bool
+	// gone is true once the agent takes no more input and says nothing more.
+	gone atomic.Bool
 }
 
 // vanish ends the agent without a word.

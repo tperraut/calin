@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -181,10 +182,24 @@ func TestCodexDiscovery(t *testing.T) {
 
 func TestProbeFailures(t *testing.T) {
 	for _, body := range []string{"read line;echo garbage", "exit 3", `read line;echo '{"type":"control_response","response":{"request_id":"calin-usage","subtype":"error","error":"Unsupported"}}'`, "sleep 600"} {
-		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		ctx, cancel := context.WithCancel(t.Context())
 		bin := script(t, body)
+		pids := filepath.Dir(bin) + "/pids"
+		started := false
+		var starting sync.WaitGroup
+		if body == "sleep 600" {
+			starting.Go(func() {
+				defer cancel()
+				for !started && ctx.Err() == nil {
+					data, _ := os.ReadFile(pids)
+					started = strings.HasSuffix(string(data), "\n")
+					time.Sleep(time.Millisecond)
+				}
+			})
+		}
 		_, err := ClaudeRunner{Bin: bin}.LimitsNow(ctx)
 		cancel()
+		starting.Wait()
 		if err == nil || strings.Contains(body, "Unsupported") && err.Error() != "Unsupported" {
 			t.Fatal(err)
 		}
@@ -192,7 +207,10 @@ func TestProbeFailures(t *testing.T) {
 			if err.Error() != "the CLI did not answer in time" {
 				t.Fatal(err)
 			}
-			checkGroupGone(t, lines(t, filepath.Dir(bin)+"/pids")[0])
+			if !started {
+				t.Fatal("the script never started")
+			}
+			checkGroupGone(t, lines(t, pids)[0])
 		}
 		if strings.Contains(body, "garbage") && err.Error() != "the CLI exited without answering" {
 			t.Fatal(err)

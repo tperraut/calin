@@ -55,6 +55,7 @@ import terminal from "@material-symbols/svg-400/outlined/terminal.svg?raw";
 import unarchive from "@material-symbols/svg-400/outlined/unarchive.svg?raw";
 import verifiedUser from "@material-symbols/svg-400/outlined/verified_user.svg?raw";
 import visibility from "@material-symbols/svg-400/outlined/visibility.svg?raw";
+import volumeOff from "@material-symbols/svg-400/outlined/volume_off.svg?raw";
 
 /** The viewBox every Material Symbols SVG is drawn in. */
 export const MATERIAL_VIEWBOX = "0 -960 960 960";
@@ -74,6 +75,7 @@ const MATERIAL = {
   permission: ["lock", lock],
   error: ["cancel", cancel],
   review: ["visibility", visibility],
+  silent: ["volume_off", volumeOff],
   working: ["play_circle", playCircle],
   waiting: ["hourglass_top", hourglassTop],
   done: ["check_circle", checkCircle],

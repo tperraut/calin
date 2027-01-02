@@ -395,7 +395,10 @@ func TestShellThatPrintsWithoutEnd(t *testing.T) {
 	client.read(func() bool { return printedPIDs.MatchString(client.text) })
 	shell, _ := strconv.Atoi(printedPIDs.FindStringSubmatch(client.text)[1])
 	client.types("yes")
-	client.shows(strings.Repeat("y\r\n", 1000))
+	// Counted one by one: when its queue is full, macOS's terminal writes the `\r` of a line twice, see ttyoutput in
+	// https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/tty.c
+	client.read(func() bool { return strings.Count(client.text, "y\r\n") >= 1000 })
+	equal(t, client.closed, false)
 	started := time.Now()
 	s.stop()
 	if took := time.Since(started); took > 4*time.Second {

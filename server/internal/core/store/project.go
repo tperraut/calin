@@ -109,8 +109,10 @@ func project(db *database, event *proto.Event) error {
 		return observeUsage(db, event, string(body.Action), nil, nil)
 	case *proto.EventToolOutputMeasured:
 		return indexToolOutput(db, event, body)
+	case *proto.EventItemDelta:
+		return noteOutput(db, event)
 	case *proto.EventUserMessage, *proto.EventIdleReturn, *proto.EventInputQueued,
-		*proto.EventInputHanded, *proto.EventInputWithdrawn, *proto.EventItemDelta,
+		*proto.EventInputHanded, *proto.EventInputWithdrawn,
 		*proto.EventPlanUpdated, *proto.EventLimits, *proto.EventAutoResumeArmed,
 		*proto.EventAttachmentsDeleted, *proto.EventWorktreeRemoved, *proto.EventWorktreeRestored,
 		*proto.EventBranchDeleted, *proto.EventBuildFoldersFreed, *proto.EventRepoCommandsProposed,

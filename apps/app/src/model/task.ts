@@ -29,6 +29,7 @@ const STATE_OF_ATTENTION: Readonly<Record<Attention, TaskState>> = {
   limit: "error",
   error: "error",
   review: "review",
+  silent: "silent",
   working: "working",
   done: "done",
   stopped: "done",
@@ -44,6 +45,8 @@ export const ATTENTION_TEXT: Readonly<Record<Attention, string>> = {
   limit: "Error: a plan limit was reached.",
   error: "Error: the task failed.",
   review: "To review: read the result, then accept it or send it back.",
+  silent:
+    "Silent: an agent runs but has produced nothing for 15 minutes. Open the task to look, or interrupt it.",
   working: "Working. Nothing is needed from you.",
   done: "Done. Nothing is left to do.",
   stopped: "Stopped.",

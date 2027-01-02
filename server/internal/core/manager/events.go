@@ -139,8 +139,6 @@ func (d *driver) statusRecorded(status proto.SessionStatus) {
 	d.releaseOwed = status == proto.SessionStatusDone
 	if !status.IsActive() && status != proto.SessionStatusQueued {
 		d.leaveQueue()
-		// What waited for a slot with the session is the agent's to have: its turn, if any, goes on.
-		d.forwardHeld()
 	}
 }
 
@@ -200,6 +198,9 @@ func (d *driver) onOutput(output agents.Output) error {
 	case agents.Limits:
 		return d.reportLimits(output)
 	case agents.LimitReached:
+		if !d.turn.running {
+			return d.ranOutAtRest(&output)
+		}
 		d.turn.limitHit = &output
 		return nil
 	case agents.InputTaken:
@@ -211,7 +212,12 @@ func (d *driver) onOutput(output agents.Output) error {
 		return d.turnEnded()
 	case agents.Exited:
 		if output.Error != nil {
-			return d.fail(*output.Error)
+			if !d.waitsToBegin() {
+				return d.fail(*output.Error)
+			}
+			if err := d.recordError(*output.Error); err != nil {
+				return err
+			}
 		}
 		return d.agentExited()
 	}
@@ -459,7 +465,9 @@ func (d *driver) subagentEnded(key string, ok bool) error {
 		delete(d.agent.mergeCalls, key)
 		d.m.mergeEnded(d.id)
 	}
-	void := d.takeRequests(func(request *openRequest) bool { return samePtr(request.agentID, &agentID) })
+	asked := func(request *openRequest) bool { return samePtr(request.agentID, &agentID) }
+	d.dropAnswers(asked)
+	void := d.takeRequests(asked)
 	for _, request := range void {
 		if err := d.expire(request); err != nil {
 			return err

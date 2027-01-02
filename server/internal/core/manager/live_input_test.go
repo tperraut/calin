@@ -1,6 +1,8 @@
 package manager
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +156,42 @@ func TestAMessageTheTurnEndedBeforeReadingRunsInATurnOfItsOwnWithNoRest(t *testi
 	equal(t, events[8].ParentID, &events[5].ID)
 	equal(t, events[10].ParentID, &events[5].ID)
 	agent.wantNoInput(t)
+}
+
+// mergingCLI is the part of Claude Code that reads messages written during a turn that ends before
+// it reads them: it takes them all in one turn of its own, and echoes each one that has a `uuid`,
+// else the turn as one (fixtures/claude/2.1.352/merged-messages and merged-messages-without-ids).
+const mergingCLI = `#!/bin/sh
+next() { while IFS= read -r line; do case "$line" in *'"type":"user"'*) return ;; esac; done; exit 1; }
+echo_read() { echo '{"type":"user","isReplay":true}'; }
+echo '{"type":"system","subtype":"init","session_id":"s"}'
+next; echo_read
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}'
+known=0
+for message in second third fourth; do
+  next
+  case "$line" in *'"uuid":"'*) known=$((known + 1)) ;; esac
+done
+echo '{"type":"result","subtype":"success"}'
+[ "$known" -gt 0 ] || known=1
+while [ "$known" -gt 0 ]; do echo_read; known=$((known - 1)); done
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Read all three."}]}}'
+echo '{"type":"result","subtype":"success"}'
+cat > /dev/null
+`
+
+func TestMessagesTheAgentReadsTogetherAfterItsTurnLeaveItAtRest(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "claude")
+	check(t, os.WriteFile(bin, []byte(mergingCLI), 0o700))
+	f := start(t, t.TempDir(), options{runners: []agents.Runner{agents.ClaudeRunner{Bin: bin}}})
+	id := f.session("first", agents.ClaudeID)
+	f.events(id, 0, isStarted("t1"))
+	for _, text := range []string{"second", "third", "fourth"} {
+		f.send(id, text)
+	}
+	events := f.until(id, 0, proto.SessionStatusReview)
+	handed := slices.DeleteFunc(labels(events), func(label string) bool { return label != "input_handed" })
+	equal(t, len(handed), 3)
 }
 
 func TestAMessageWhileTheAgentWritesWaitsInCalinUntilAToolCallOfItsOwnRuns(t *testing.T) {

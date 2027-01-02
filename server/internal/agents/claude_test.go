@@ -16,6 +16,49 @@ func useTool(id, name string, input obj) obj {
 	return obj{"type": "assistant", "message": obj{"content": []obj{{"type": "tool_use", "id": id, "name": name, "input": input}}}}
 }
 
+func TestABackgroundSubagentsRequestCanBeAnsweredAfterTheTurn(t *testing.T) {
+	c := newClaude("/work", "claude-1")
+	feed(c, useTool("lead", "Bash", obj{}))
+	feed(c, useTool("sub", "Agent", obj{"prompt": "work", "run_in_background": true}))
+	feed(c, toolResult("sub", "started"))
+	ask := func(id, call, parent string) {
+		request := obj{"subtype": "can_use_tool", "tool_name": "Bash", "input": obj{}}
+		if call != "" {
+			request["tool_use_id"] = call
+		}
+		feed(c, obj{"type": "control_request", "request_id": id, "parent_tool_use_id": parent, "request": request})
+	}
+	ask("of-the-lead", "lead", "")
+	ask("of-the-subagent", "call", "sub")
+	ask("of-no-call", "", "sub")
+	feed(c, obj{"type": "result", "subtype": "success"})
+	no := Decision{RequestID: "of-the-lead", Decision: proto.PermissionDecisionDeny}
+	if c.decide(no) != nil {
+		t.Fatal("the lead's turn is over: nothing waits for this answer")
+	}
+	for _, id := range []string{"of-the-subagent", "of-no-call"} {
+		no.RequestID = id
+		if c.decide(no) == nil {
+			t.Fatal("the subagent still waits for an answer to", id)
+		}
+	}
+}
+
+func TestAMessageEchoedTwiceIsReadOnce(t *testing.T) {
+	c := newClaude("/work", "claude-1")
+	read := func(id string) int {
+		echo := obj{"type": "user", "isReplay": true}
+		if id != "" {
+			echo["uuid"] = id
+		}
+		return len(feed(c, echo))
+	}
+	got := []int{read("a"), read("a"), read("b"), read("a"), read(""), read("")}
+	if want := []int{1, 0, 1, 0, 1, 1}; !slices.Equal(got, want) {
+		t.Fatal(got, want)
+	}
+}
+
 func toolResult(id string, content any) obj {
 	return obj{"type": "user", "message": obj{"content": []obj{{"type": "tool_result", "tool_use_id": id, "content": content}}}}
 }
@@ -35,7 +78,7 @@ func TestClaudeControls(t *testing.T) {
 	}
 	writes := c.open("hello")
 	equalJSON(t, writes[0], string(raw(control("calin-context-1", "get_context_usage"))))
-	equalJSON(t, writes[1], string(raw(claudeUser("hello"))))
+	equalUserMessage(t, "hello", string(raw(writes[1])))
 	init := obj{"type": "system", "subtype": "init", "session_id": "x", "slash_commands": []string{"compact"}}
 	if len(feed(c, init)) != 1 || len(feed(c, init)) != 0 {
 		t.Fatal("duplicate announcement")

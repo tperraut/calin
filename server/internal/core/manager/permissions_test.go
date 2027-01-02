@@ -285,6 +285,34 @@ func TestARequestBetweenTurnsThatNeedsTheUserIsRefusedAndTheAgentToldWhy(t *test
 	equal(t, f.openPermissions(), []string{})
 }
 
+func TestARequestABackgroundSubagentStillWaitsOnWhenTheTurnEndsIsRefusedToIt(t *testing.T) {
+	f := newFixture(t)
+	id := f.create(requestIn(proto.PermissionModeAsk, "work in the background", "puppet")).Session.ID
+	agent := f.agent()
+	agent.emit(t, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"}, subagentAsks("p1"))
+	waiting, _, _ := f.waitingRequest(id, 0)
+	agent.emit(t, agents.TurnEnded{})
+	ended := f.until(id, uint64(len(waiting)), proto.SessionStatusReview)
+	wantLabels(t, ended, "permission_resolved:deny:expired", "agent_status:idle", "session_status:review")
+	agent.wantInput(t, decided("p1", proto.PermissionDecisionDeny, new(toldNoTurn)))
+	equal(t, f.openPermissions(), []string{})
+}
+
+func TestAnAnswerThatWaitsForASlotReachesTheBackgroundSubagentWhenTheTurnEnds(t *testing.T) {
+	f := queueOf(t, 1)
+	id, agent := f.createRunning("first")
+	agent.emit(t, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"}, subagentAsks("p1"))
+	f.until(id, 0, nowWaiting)
+	// Another session has taken the slot: the answer waits for one.
+	f.createRunning("second")
+	f.allow(id, "p1")
+	f.wantStatuses([]string{id}, nowQueued)
+	agent.wantNoInput(t)
+	agent.emit(t, agents.TurnEnded{})
+	agent.wantInput(t, decided("p1", proto.PermissionDecisionAllow, nil))
+	f.until(id, 0, nowReview)
+}
+
 func TestInterruptingAWaitingSessionExpiresItsRequestAndEndsTheTurn(t *testing.T) {
 	f := newFixture(t)
 	id := f.create(requestIn(proto.PermissionModeAsk, "interrupt me", "")).Session.ID

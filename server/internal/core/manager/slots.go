@@ -35,7 +35,7 @@ type resumption interface{ resumption() }
 
 // resumeLaunch is a turn on this input, after making the session's repos ready.
 type resumeLaunch struct {
-	input input
+	input *input
 	repos reservation
 	// was is the session's status before it joined the queue: what it goes back to when the user
 	// takes the input back.
@@ -64,6 +64,7 @@ func (d *driver) leaveQueue() {
 	if d.parked != nil {
 		if waiting, ok := d.parked.then.(resumeLaunch); ok {
 			waiting.repos.release()
+			d.inbox.remove(waiting.input)
 		}
 		d.parked = nil
 	}
@@ -83,12 +84,12 @@ func (d *driver) park(then resumption) error {
 
 // waitForSlot parks a turn on an input until a slot is free; the input waits for that. It takes
 // over the reservation.
-func (d *driver) waitForSlot(next input, repos reservation) error {
+func (d *driver) waitForSlot(next *input, repos reservation) error {
 	was := d.status
 	// Not for the prompt of a session that starts queued: that is the session's own state, not a
 	// message held back.
 	if d.lead != nil {
-		if err := d.noteWait(next.eventID, proto.InputWaitSlot); err != nil {
+		if err := d.noteWait(next, proto.InputWaitSlot); err != nil {
 			repos.release()
 			return err
 		}
@@ -112,20 +113,15 @@ func (d *driver) onGranted() error {
 		if err := d.resumeStatus(); err != nil {
 			return err
 		}
-		d.forwardHeld()
 		return d.handWaiting()
-	case len(d.inbox.pending) == 0 || d.workflow.holdsLead():
+	case d.inbox.first(inputWaiting) == nil || d.workflow.holdsLead():
 		return d.rest()
 	default:
 		return d.runPending()
 	}
 }
 
-// forwardHeld hands the agent the decisions that waited for a slot with the session.
-func (d *driver) forwardHeld() {
-	held := d.held
-	d.held = nil
-	for _, one := range held {
-		d.forwardDecision(one.request, one.decision, one.message)
-	}
+// waitsToBegin is true while a turn waits to begin that needs no agent before it does: it starts one.
+func (d *driver) waitsToBegin() bool {
+	return !d.turn.running && (d.parked != nil || d.holdsTurn())
 }

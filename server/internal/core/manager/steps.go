@@ -173,11 +173,11 @@ func (d *driver) setTodo(todo proto.SetTodoRequest) error {
 	if err != nil || change != todoResumes {
 		return err
 	}
-	return d.handOn(input{
-		"[Calin] The user checked the last blocking manual item for step " + text.Quote(todo.Step) +
+	return d.handOn(newInput(
+		"[Calin] The user checked the last blocking manual item for step "+text.Quote(todo.Step)+
 			". Continue this step. This does not grant permission or answer a question.",
 		event.ID,
-	})
+	))
 }
 
 type todoEffect int

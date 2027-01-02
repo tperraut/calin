@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"calin/internal/agents"
@@ -454,13 +455,76 @@ func TestShutdownWithHangingPushService(t *testing.T) {
 	n.stop()
 }
 
+func TestNotifiesOnceForATaskThatFallsSilent(t *testing.T) {
+	t.Parallel()
+	l := newDiary(t)
+	l.known = map[string]standing{}
+	l.queue = make(chan notification, maxPending)
+	seen := func(id string, parent *string, attention proto.Attention) {
+		l.seen(t.Context(), &proto.Session{
+			ID: id, Title: "Fix the login bug", RootSessionID: "task", ParentSessionID: parent,
+			Status: proto.SessionStatusRunning, Attention: &attention,
+		})
+	}
+	for _, attention := range []proto.Attention{proto.AttentionWorking, proto.AttentionSilent, proto.AttentionSilent} {
+		seen("child", new("task"), attention)
+		seen("task", nil, attention)
+	}
+	equal(t, len(l.queue), 1)
+	same(t, (<-l.queue).payload, proto.PushPayload{
+		Kind: proto.PushKindWaiting, Title: "Fix the login bug", Body: "An agent runs but has produced nothing for 15 minutes.",
+		Path: "/tasks/task", SessionID: new("task"),
+	})
+	seen("task", nil, proto.AttentionWorking)
+	equal(t, len(l.queue), 0)
+	seen("task", nil, proto.AttentionSilent)
+	equal(t, len(l.queue), 1)
+}
+
+func TestNotifiesForASilentChildOfATaskAtRestSinceBeforeTheStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newDiary(t)
+		l.append(turned(proto.SessionStatusReview, nil))
+		child, err := l.store.CreateSession(t.Context(), &store.NewSession{Title: "Child", Prompt: "go", Runner: "mock", PermissionMode: proto.PermissionModeAsk, Dispatch: &store.Dispatch{
+			ParentSessionID: l.session.ID, RootSessionID: l.session.ID, AgentID: "a1", LeadAgentID: "a2", MessageID: "m1",
+		}})
+		check(t, err)
+		time.Sleep(time.Second)
+		l.started = time.Now().UnixMilli()
+		l.known = map[string]standing{}
+		l.queue = make(chan notification, maxPending)
+		sessions, live, err := l.store.SubscribeSessions(t.Context())
+		check(t, err)
+		for i := range sessions {
+			l.known[sessions[i].ID] = standingOf(&sessions[i])
+		}
+		for _, body := range []proto.EventBody{
+			turned(proto.SessionStatusRunning, nil),
+			&proto.EventAgentSpawned{Agent: proto.Agent{ID: "a2", Role: "lead", SessionID: child.ID, Kind: proto.AgentKindProcess, Runner: "mock", Status: proto.AgentStatusRunning}},
+		} {
+			_, err := l.store.Append(t.Context(), child.ID, store.EventDraft{Body: body})
+			check(t, err)
+		}
+		time.Sleep(store.SilentAfter)
+		check(t, l.store.AnnounceSilent(t.Context()))
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); l.watch(ctx, live) }()
+		synctest.Wait()
+		cancel()
+		<-done
+		equal(t, len(l.queue), 1)
+		equal(t, *(<-l.queue).payload.SessionID, l.session.ID)
+	})
+}
+
 func TestNotifiesAfterLag(t *testing.T) {
 	t.Parallel()
 	l := newDiary(t)
 	l.append(turned(proto.SessionStatusRunning, nil))
 	_, live, err := l.store.SubscribeSessions(t.Context())
 	check(t, err)
-	l.known = map[string]proto.SessionStatus{l.session.ID: proto.SessionStatusRunning}
+	l.known = map[string]standing{l.session.ID: {status: proto.SessionStatusRunning}}
 	l.queue = make(chan notification, maxPending)
 	for i := range 300 {
 		status := proto.SessionStatusRunning
@@ -488,7 +552,7 @@ func TestFullQueueDrops(t *testing.T) {
 	t.Parallel()
 	l := newDiary(t)
 	l.queue = make(chan notification, 1)
-	l.known = map[string]proto.SessionStatus{}
+	l.known = map[string]standing{}
 	for _, status := range []proto.SessionStatus{proto.SessionStatusRunning, proto.SessionStatusReview, proto.SessionStatusRunning, proto.SessionStatusReview} {
 		l.session.Status = status
 		l.seen(t.Context(), l.session)

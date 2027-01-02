@@ -3,12 +3,20 @@ package testkit
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestMain(m *testing.M) { Main(m) }
+
+func TestTheTemporaryFolderHasNoLinkInItsPath(t *testing.T) {
+	dir := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dir); err != nil || real != dir {
+		t.Errorf("%s is %s: %v", dir, real, err)
+	}
+}
 
 func start(t *testing.T, name string, args ...string) *exec.Cmd {
 	t.Helper()

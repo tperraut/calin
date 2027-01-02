@@ -289,6 +289,7 @@ describe("the collapsed line", () => {
         s2: { parent: "s1" },
         s3: { parent: "s1", state: "permission" },
         s4: { parent: "s1", state: "error", status: "failed" },
+        s5: { parent: "s1", state: "silent" },
       },
       {
         cmd: { session: "s1", role: "shell" },
@@ -298,9 +299,9 @@ describe("the collapsed line", () => {
     );
     // What runs inside another agent is that agent's work: it is not counted again.
     expect(stripSummary(rows)).toEqual({
-      needsYou: "1 needs you",
+      needsYou: "2 need you",
       errors: "1 error",
-      work: ["2 agents", "1 command in background"],
+      work: ["3 agents", "1 command in background"],
     });
   });
 

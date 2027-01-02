@@ -218,5 +218,5 @@ func (d *driver) receive(one *delivery) error {
 		d.childEnded(one.message.FromSessionID, one.message.Body, *one.ended)
 		return nil
 	}
-	return d.handOn(input{one.text, received.ID})
+	return d.handOn(newInput(one.text, received.ID))
 }
