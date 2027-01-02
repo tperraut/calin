@@ -40,8 +40,8 @@ const (
 )
 
 // AgentReport keeps summary as what the agent's child session reports when it next reaches `review`
-// or `failed`. Conflict when the session was not dispatched by another, Invalid for a blank
-// summary.
+// or `failed`, and sends it at once when the session is in `review` already. Conflict when the session
+// was not dispatched by another or is archived, Invalid for a blank summary.
 func (m *Manager) AgentReport(ctx context.Context, agent core.AgentRef, summary string) error {
 	summary = strings.TrimSpace(summary)
 	if summary == "" {
@@ -54,7 +54,14 @@ func (d *driver) keepReport(summary string) error {
 	if d.setup.Dispatch == nil {
 		return conflict("this session was not dispatched by another session, so there is nobody to report to. Say what you did in your answer to the user instead.")
 	}
+	if d.archived {
+		return conflict("this session is archived, so nobody waits for its report.")
+	}
 	d.child.report = &summary
+	if d.status == proto.SessionStatusReview {
+		defer d.m.messages.begin(d.rootSessionID)()
+		return d.sendReport(ending{how: endedRested})
+	}
 	return nil
 }
 
@@ -71,8 +78,8 @@ func (d *driver) settle(status proto.SessionStatus, reason *string, owesReport b
 }
 
 // sendReport is for a child session that came to rest, failed or was stopped for the first time
-// since it was dispatched or last reported: its report goes to the agent that dispatched it (the
-// "Child sessions" semantics in `internal/proto/api.go`). There is exactly one per such ending.
+// since it was dispatched or last reported, or whose agent reported from its rest: the report goes
+// to the agent that dispatched it (the "Child sessions" semantics in `internal/proto/api.go`).
 func (d *driver) sendReport(end ending) error {
 	dispatch := d.setup.Dispatch
 	if dispatch == nil {

@@ -46,10 +46,10 @@ it publishes nothing.
 
 ## Merging pull requests
 
-A pull request of this repository is merged with rebase only: `gh pr merge --rebase`, or Rebase
-in Calin's merge dialog. Never squash it and never make a merge commit, so each commit of the
-branch lands on `main` as it is. Since every commit reaches `main`, each one carries a message in
-the style of `git log`.
+Merge a pull request with a merge commit: `gh pr merge --merge`, or Merge commit in Calin's merge
+dialog. It keeps each commit's ID, so merging one long-lived branch into another again brings no
+false conflict. Do not squash: the release reads its version and notes from the commits, so each one
+carries a message in the style of `git log`.
 
 ## Layout
 

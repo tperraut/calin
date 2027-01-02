@@ -86,6 +86,67 @@ func TestAChildReportsEachTimeItComesToRestAndTheParentTakesATurnOnIt(t *testing
 	f.wantReportsDrawn(child)
 }
 
+func TestAReportFromAChildAtRestReachesItsParentOnce(t *testing.T) {
+	f := newTree(t)
+	root := f.root
+	child := f.dispatch("Fix the findings")
+	root.endLastTurn()
+	dir := f.repoNamed(child.id, "api").Path
+	branch := branchOf(t, dir)
+
+	child.say("t1", "The checks run in the background.")
+	child.endLastTurn()
+	contains(t, root.message(), "The checks run in the background.")
+	root.endLastTurn()
+
+	// Its background command ends: the agent goes on by itself, with no turn Calin began.
+	commitFile(t, dir, "fix.md", "fixed")
+	rootBefore, childBefore := f.head(root.id), f.head(child.id)
+	f.report(child, "All findings are fixed.")
+	wantLabels(t, f.untilLabel(child.id, childBefore, "message_sent:report"), "message_sent:report")
+	handed := root.message()
+	startsWith(t, handed, "[Calin] Report from child session \"Fix the findings\" (review)\n\nAll findings are fixed.\n")
+	contains(t, handed, "- api: branch `"+branch+"`, 1 commit ahead of its base.")
+	equal(t, len(receivedIn(f.untilLabel(root.id, rootBefore, "agent_status:running"))), 1)
+	root.endLastTurn()
+
+	child.say("t2", "Nothing else to do.")
+	child.emit(t, agents.TurnEnded{})
+	f.stepOver(child.id)
+	f.stepOver(root.id)
+	root.wantNoInput(t)
+	equal(t, len(receivedIn(f.log(root.id))), 2)
+
+	f.send(child.id, "one more thing")
+	child.message()
+	child.say("t3", "Done with that too.")
+	child.endLastTurn()
+	contains(t, root.message(), "Done with that too.")
+}
+
+func TestWhatAnArchivedChildReportsWakesNobody(t *testing.T) {
+	f := newTree(t)
+	child := f.dispatch("Leave a command behind")
+	child.emit(t, agents.SubagentStart{Key: "s1", Role: agents.CommandRole, Description: "sleep 600"})
+	child.endLastTurn()
+	f.root.hearsReport()
+	check(t, f.m.SetArchived(f.ctx, child.id, true))
+	f.stepOver(child.id)
+	before := f.head(f.root.id)
+
+	refused(t, f.m.AgentReport(f.ctx, child.ref, "The command ended."), core.Conflict, "")
+	f.stepOver(f.root.id)
+	f.root.wantNoInput(t)
+	equal(t, f.head(f.root.id), before)
+
+	check(t, f.m.SetArchived(f.ctx, child.id, false))
+	f.send(child.id, "go on")
+	child.message()
+	child.say("t1", "A new result.")
+	child.endLastTurn()
+	contains(t, f.root.message(), "A new result.")
+}
+
 // wantReportsDrawn checks that the graph and the timeline tell of a child that was dispatched and
 // reported twice.
 func (f *tree) wantReportsDrawn(child *played) {

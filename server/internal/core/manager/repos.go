@@ -2,8 +2,10 @@ package manager
 
 import (
 	"context"
+	"log/slog"
 
 	"calin/internal/core"
+	"calin/internal/core/briefing"
 	"calin/internal/proto"
 )
 
@@ -45,7 +47,17 @@ func (m *Manager) RegisterRepo(ctx context.Context, request proto.RegisterRepoRe
 	if request.Name != nil {
 		name = *request.Name
 	}
-	return m.repos.Register(ctx, request.Path, name)
+	repo, err := m.repos.Register(ctx, request.Path, name)
+	if err != nil || repo.DeclaredDefaultBranch == nil {
+		return repo, err
+	}
+	if _, err := m.RefreshRepos(context.WithoutCancel(ctx)); err != nil {
+		slog.Warn("could not apply a repo's declared branches", "repo", repo.Name, "err", err)
+	}
+	if now := m.repos.Get(repo.ID); now != nil {
+		repo = *now
+	}
+	return repo, nil
 }
 
 // RemoveRepo forgets a repo; nothing on disk is touched. Conflict while it is attached to a session
@@ -67,6 +79,15 @@ func (m *Manager) AgentRepos(ctx context.Context, agent core.AgentRef) ([]AgentR
 	return found, nil
 }
 
+// known is a repo of a session with what Calin knows of it now.
+func (m *Manager) known(attached proto.SessionRepo) briefing.AttachedRepo {
+	repo := briefing.AttachedRepo{SessionRepo: attached}
+	if now := m.repos.Get(attached.RepoID); now != nil {
+		repo.Known = *now
+	}
+	return repo
+}
+
 func attachedAs(attached []proto.SessionRepo, repoID string) *proto.SessionRepo {
 	for i := range attached {
 		if attached[i].RepoID == repoID {
@@ -79,15 +100,16 @@ func attachedAs(attached []proto.SessionRepo, repoID string) *proto.SessionRepo 
 // AgentAttachRepo attaches the repo called name to the agent's session, for the agent. Missing when
 // no repo has that name; otherwise as AttachRepo. An agent cannot ask for `live`: editing the
 // user's own checkout is for the user to decide.
-func (m *Manager) AgentAttachRepo(ctx context.Context, agent core.AgentRef, name string, mode *proto.RepoMode) (proto.SessionRepo, error) {
+func (m *Manager) AgentAttachRepo(ctx context.Context, agent core.AgentRef, name string, mode *proto.RepoMode) (AgentRepo, error) {
 	if mode != nil && *mode == proto.RepoModeLive {
-		return proto.SessionRepo{}, core.Errorf(core.Invalid, "the mode must be write or read")
+		return AgentRepo{}, core.Errorf(core.Invalid, "the mode must be write or read")
 	}
 	repo, err := m.repoNamed(name)
 	if err != nil {
-		return proto.SessionRepo{}, err
+		return AgentRepo{}, err
 	}
-	return m.attach(ctx, agent.SessionID, proto.AttachRepoRequest{RepoID: repo.ID, Mode: mode}, &agent.AgentID)
+	attached, err := m.attach(ctx, agent.SessionID, proto.AttachRepoRequest{RepoID: repo.ID, Mode: mode}, &agent.AgentID)
+	return AgentRepo{Repo: repo, Attached: &attached}, err
 }
 
 func (m *Manager) repoNamed(name string) (proto.Repo, error) {

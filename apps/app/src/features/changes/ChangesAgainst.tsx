@@ -1,3 +1,4 @@
+import { Select } from "../../ui/Select";
 import { createEffect, createMemo, createSignal, For, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { messageOf } from "../../app/errors";
@@ -38,11 +39,11 @@ export function BranchPicker(props: { task: string; repo: Comparison }) {
     <div class="px-3 py-1 text-small text-muted">
       <label class="flex items-center gap-2">
         Compare with
-        <select
-          aria-label={`Compare ${props.repo.name} against`}
+        <Select
+          label={`Compare ${props.repo.name} against`}
           onFocus={() => setRefresh((n) => n + 1)}
-          class="min-h-11 min-w-0 flex-1 cursor-pointer truncate rounded-box border border-line bg-panel px-2 text-text desk:min-h-7"
-          onChange={(event) => changes.choose(id(), event.currentTarget.value)}
+          class="flex-1 desk:min-h-7"
+          onChange={(branch) => changes.choose(id(), branch)}
         >
           <option value="" selected={!selected()}>
             Automatic
@@ -54,7 +55,7 @@ export function BranchPicker(props: { task: string; repo: Comparison }) {
               </option>
             )}
           </For>
-        </select>
+        </Select>
       </label>
       <Show when={problem()}>
         {(text) => (

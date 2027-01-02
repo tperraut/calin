@@ -42,13 +42,13 @@ package proto
 // | POST | `/home/commit` | | [`HomeCommit`]: commits `.calin/repos.yaml` alone |
 // | GET | `/home/pull` | | [`HomePull`] |
 // | POST | `/home/pull` | | [`HomePull`] after pulling the home repo now (a pull already running is waited for); 409 without a home repo; in dry run a made-up `up_to_date`, no git |
-// | PUT | `/repos/{id}/commands` | [`RepoCommands`] | [`RepoCommandsSaved`]; writes the repo's `setup`, `checks` and `clean` to `repos.yaml`, keeping its comments; never commits; 409 for a repo it does not declare or an entry not written one key per line, 400 for a command that is not one line |
+// | PUT | `/repos/{id}/settings` | [`RepoSettings`] | [`RepoSettingsSaved`]; writes those of the repo's three branches, `setup`, `checks` and `clean` that the body holds to `repos.yaml` in one write, keeping its comments and the keys the body leaves out; never commits; 409 for a repo it does not declare or an entry not written one key per line, 400 for a command that is not one line or a name no branch can have, 404 for a new branch the clone, when there is one, does not have on `origin` |
 // | GET | `/repos/{id}/branches` | | `Vec<String>`, by name: the branches of `origin` the clone has fetched; 409 without a clone or an `origin` |
-// | PUT | `/repos/{id}/default-branch` | [`DefaultBranchRequest`] | `Vec<Repo>`; the clone's own record of the default branch (`origin/HEAD`), never GitHub's; 404 for a branch `GET /repos/{id}/branches` does not list |
-// | POST | `/repos/{id}/default-branch/refresh` | | `Vec<Repo>` after asking `origin` for its default branch and fetching it, which replaces one set by hand; in dry run nothing is asked |
+// | PUT | `/repos/{id}/default-branch` | [`DefaultBranchRequest`] | `Vec<Repo>`; the clone's own record of the default branch (`origin/HEAD`), never GitHub's; 404 for a branch `GET /repos/{id}/branches` does not list, 409 when `repos.yaml` declares the repo's `default_branch` |
+// | POST | `/repos/{id}/default-branch/refresh` | | `Vec<Repo>` after asking `origin` for its default branch and fetching it, which replaces one set by hand; in dry run nothing is asked; 409 when `repos.yaml` declares the repo's `default_branch` |
 // | GET | `/repo-sets` | | `Vec<RepoSet>`, in the home repo's order |
 // | GET | `/repo-proposals` | | `Vec<RepoProposal>`: commands agents proposed, oldest first |
-// | POST | `/repo-proposals/{id}/accept` | | [`RepoCommandsSaved`]; writes the proposal as `PUT /repos/{id}/commands` does, then forgets it; 404 once decided or replaced |
+// | POST | `/repo-proposals/{id}/accept` | | [`RepoSettingsSaved`]; writes the proposal as `PUT /repos/{id}/settings` writes a command, then forgets it; 404 once decided or replaced |
 // | DELETE | `/repo-proposals/{id}` | | `204`; forgets it, writes nothing |
 // | GET | `/repos/{id}/issues?state=&q=` | | `Vec<Issue>`, newest first, at most 50 |
 // | GET | `/repos/{id}/issues/{number}` | | [`IssueDetail`] |
@@ -268,7 +268,9 @@ package proto
 //     `report` tool, else its last text, with a line saying so when it was
 //     stopped or failed without reporting) goes back the same way as a
 //     `report` message and is delivered to the dispatching agent as its next
-//     input, with the child's branch names. A child stopped because its parent
+//     input, with the child's branch names. An agent in `review` can go on
+//     by itself, when a command it left in the background ends: what it then
+//     passes to `report` is delivered at once, or refused once it is archived. A child stopped because its parent
 //     was stopped sends nothing.
 //     At most `Settings::max_children` children of one session run at a time
 //     (4 by default; a tool error beyond that). A child can dispatch only when

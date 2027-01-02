@@ -63,7 +63,8 @@ func RefreshDefaultBranch(ctx context.Context, clone, remote string, limit time.
 }
 
 // SetDefaultBranch records branch as the default branch, until the next [RefreshDefaultBranch].
-// Only the clone changes. A [NotFoundError] for anything [RemoteBranches] does not list.
+// Only the clone changes, and nothing is written when it has this record already. Fails as
+// [RequireRemoteBranch] does.
 func SetDefaultBranch(ctx context.Context, clone, remote, branch string) error {
 	op, err := begin(ctx)
 	if err != nil {
@@ -73,14 +74,24 @@ func SetDefaultBranch(ctx context.Context, clone, remote, branch string) error {
 	if err != nil {
 		return err
 	}
-	offered, err := RemoteBranches(op, dir, remote)
-	if err != nil {
+	if err := RequireRemoteBranch(op, dir, remote, branch); err != nil {
 		return err
 	}
-	if !slices.Contains(offered, branch) {
-		return &NotFoundError{"branch " + text.Quote(branch) + " on " + remote + ", as this clone last fetched it"}
+	recorded, err := remoteHeadBranch(op, dir, remote)
+	if err != nil || recorded == branch {
+		return err
 	}
 	_, err = setHead(op, dir, remote, branch).run()
+	return err
+}
+
+// RequireRemoteBranch is a [NotFoundError] for anything [RemoteBranches] does not list, and a
+// [ConflictError] when there is no such remote. It asks no network.
+func RequireRemoteBranch(ctx context.Context, clone, remote, branch string) error {
+	offered, err := RemoteBranches(ctx, clone, remote)
+	if err == nil && !slices.Contains(offered, branch) {
+		err = &NotFoundError{"branch " + text.Quote(branch) + " on " + remote + ", as this clone last fetched it"}
+	}
 	return err
 }
 

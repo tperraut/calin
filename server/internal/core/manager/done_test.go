@@ -304,6 +304,32 @@ func TestAReportOnItsWayUpTheTeamHoldsTheTaskBack(t *testing.T) {
 	d.done()
 }
 
+func TestAReportFromAChildAtRestHoldsTheTaskBack(t *testing.T) {
+	f := newTree(t)
+	d := &deliverer{merged: map[uint32]*int64{}, fixture: f.fixture, repo: f.register(t.TempDir(), "other"), id: f.root.id, lead: f.root.puppetAgent}
+	child := f.dispatch("Code")
+	child.endLastTurn()
+	f.root.hearsReport()
+	d.link(d.id, 1, proto.LinkOriginOpened)
+
+	// Git is slow to say where the child's branch stands.
+	gate := t.TempDir()
+	slow := deliveryScript(t, gate, "monitor", "touch "+gate+"/asked; while [ ! -e "+gate+"/go ]; do sleep 0.01; done; exit 1")
+	runGit(t, f.repoNamed(child.id, "api").Path, "config", "core.fsmonitor", slow)
+	told := make(chan error, 1)
+	go func() { told <- f.m.AgentReport(f.ctx, child.ref, "One more thing was left.") }()
+	eventually(t, "git is asked", func() bool { return exists(gate + "/asked") })
+	d.github(1, pullMerged)
+	status := d.settled(d.id)
+	writeFile(t, gate, "go", "")
+	check(t, <-told)
+	equal(t, status, proto.SessionStatusReview)
+
+	wantParts(t, f.root.message(), "One more thing was left.")
+	d.lead.emit(t, agents.TurnEnded{})
+	d.done()
+}
+
 func TestAFollowUpOnADoneTaskEndsInReviewUntilItMergesANewPullRequest(t *testing.T) {
 	d := newDeliverer(t)
 	d.link(d.id, 1, proto.LinkOriginOpened)

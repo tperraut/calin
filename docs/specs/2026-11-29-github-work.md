@@ -295,7 +295,8 @@ the page shows what the click did.
   does not have it; never forced), so pushing it updates that pull request. `review` asks the
   agent to read and report without changing files; `fix` names the failing checks and asks it
   to make them pass. The session is linked to the pull request. A pull request from a fork, one
-  merged or closed, or one whose head is its base or the repo's default branch, is a 409.
+  merged or closed, or one whose head is its base or the repo's default, test or
+  production branch, is a 409.
 
 ## 4. Live state
 
@@ -588,7 +589,7 @@ answer a question or start a session.
 | `GET /ws` | the event socket: every session's transcript, as it happens |
 | `GET /sessions/{id}/terminals/ws` | a shell, as the user |
 | `PUT /repos/{id}/default-branch`, `POST /repos/{id}/default-branch/refresh` | decides the branch new tasks start from and pull requests target (workspace spec, section 6, "A repo's default branch") |
-| `PUT /repos/{id}/commands`, `POST /repo-proposals/{id}/accept`, `DELETE /repo-proposals/{id}` | sets the commands Calin runs in worktrees; no agent or local process may accept a proposal an agent made (workspace spec, section 6, "Repo commands") |
+| `PUT /repos/{id}/settings`, `POST /repo-proposals/{id}/accept`, `DELETE /repo-proposals/{id}` | sets a repo's branches and the commands Calin runs in worktrees; no agent or local process may accept a proposal an agent made (workspace spec, section 6, "Repo commands") |
 
 Routes that change state without making an agent act stay `SignedIn`: stopping or interrupting
 an agent (it stops, it does not act), settings, the repo catalog, links, uploads, attaching a

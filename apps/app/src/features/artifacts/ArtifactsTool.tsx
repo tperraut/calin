@@ -20,6 +20,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { Section } from "../../ui/Section";
+import { Select } from "../../ui/Select";
 import { ArtifactDialog, ArtifactPath, OpenInNewTab } from "./ArtifactDialog";
 import { useArtifactText } from "./ArtifactView";
 import {
@@ -245,11 +246,11 @@ export function ArtifactsTool(props: { task: string }) {
         />
         <label class="flex items-center gap-2 text-small text-muted">
           Sort by
-          <select
-            aria-label="Sort by"
-            class="min-h-11 cursor-pointer self-stretch rounded-box border border-line bg-panel px-2 text-body text-text desk:min-h-0"
-            onChange={(event) => {
-              setOrder(ARTIFACT_ORDERS[event.currentTarget.selectedIndex]);
+          <Select
+            label="Sort by"
+            class="self-stretch text-body desk:min-h-0"
+            onChange={(value) => {
+              setOrder((now) => ARTIFACT_ORDERS.find((order) => order === value) ?? now);
             }}
           >
             <For each={ARTIFACT_ORDERS}>
@@ -257,7 +258,7 @@ export function ArtifactsTool(props: { task: string }) {
                 <option value={choice}>{choice[0].toUpperCase() + choice.slice(1)}</option>
               )}
             </For>
-          </select>
+          </Select>
         </label>
         <Button onClick={artifacts.refresh}>Refresh</Button>
       </div>

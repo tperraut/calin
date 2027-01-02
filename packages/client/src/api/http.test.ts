@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { Health } from "../gen/Health";
+import type { RepoSettings } from "../gen/RepoSettings";
 import type { RepoSet } from "../gen/RepoSet";
 import type { Settings } from "../gen/Settings";
 import {
@@ -247,7 +248,15 @@ describe("http api", () => {
     const repos = [makeRepo("home", { home: true }), makeMissingRepo("web")];
     const sets: RepoSet[] = [{ name: "storefront", repo_ids: ["api", "web"] }];
     const attached = makeSessionRepo("web", { session_id: "s 1" });
+    const saved = { repos, status: { home_repo: "/code/home", repos_file_uncommitted: true } };
+    const wanted: RepoSettings = {
+      default_branch: "dev",
+      dev_branch: "",
+      prod_branch: "main",
+      checks: ["make"],
+    };
     const { api, fetchFn } = setup((input) => {
+      if (input.endsWith("/repos/r%2F1/settings")) return Promise.resolve(json(saved));
       if (input.endsWith("/settings")) return Promise.resolve(json(settings));
       if (input.endsWith("/repos/refresh")) return Promise.resolve(json(repos));
       if (input.endsWith("/clone")) return Promise.resolve(new Response(null, { status: 202 }));
@@ -262,6 +271,7 @@ describe("http api", () => {
     await expect(api.refreshRepos()).resolves.toEqual(repos);
     await expect(api.cloneRepo("r/1")).resolves.toBeUndefined();
     await expect(api.listRepoSets()).resolves.toEqual(sets);
+    await expect(api.setRepoSettings("r/1", wanted)).resolves.toEqual(saved);
     await expect(api.listRepoBranches("r/1")).resolves.toEqual(["dev", "main"]);
     await expect(api.setDefaultBranch("r/1", "dev")).resolves.toEqual(repos);
     await expect(api.refreshDefaultBranch("r/1")).resolves.toEqual(repos);
@@ -280,6 +290,7 @@ describe("http api", () => {
       ["POST", "/api/v1/repos/refresh", undefined],
       ["POST", "/api/v1/repos/r%2F1/clone", undefined],
       ["GET", "/api/v1/repo-sets", undefined],
+      ["PUT", "/api/v1/repos/r%2F1/settings", JSON.stringify(wanted)],
       ["GET", "/api/v1/repos/r%2F1/branches", undefined],
       ["PUT", "/api/v1/repos/r%2F1/default-branch", JSON.stringify({ branch: "dev" })],
       ["POST", "/api/v1/repos/r%2F1/default-branch/refresh", undefined],

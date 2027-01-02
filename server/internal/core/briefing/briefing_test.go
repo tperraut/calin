@@ -35,8 +35,40 @@ func TestIssue(t *testing.T) {
 		t.Fatal()
 	}
 }
+func attached(repos ...proto.SessionRepo) []AttachedRepo {
+	var out []AttachedRepo
+	for _, r := range repos {
+		out = append(out, AttachedRepo{SessionRepo: r})
+	}
+	return out
+}
+func TestBranches(t *testing.T) {
+	url := new("git@github.com:you/api.git")
+	for _, row := range []struct {
+		repo proto.Repo
+		want string
+	}{
+		{proto.Repo{}, ""},
+		{proto.Repo{Available: true, RemoteURL: url, DefaultBranch: new("dev"), DevBranch: new("dev"), ProdBranch: new("main")}, " (pull requests target `dev`; test environment `dev`; production `main`)"},
+		{proto.Repo{Available: true, RemoteURL: url, DefaultBranch: new("main")}, " (pull requests target `main`)"},
+		{proto.Repo{DefaultBranch: new("dev")}, " (pull requests target `dev`)"},
+		// Without a remote, the clone's default is only the branch it has checked out.
+		{proto.Repo{Available: true, DefaultBranch: new("feature"), ProdBranch: new("live")}, " (production `live`)"},
+	} {
+		if got := Branches(row.repo); got != row.want {
+			t.Errorf("got %q, want %q", got, row.want)
+		}
+	}
+	api := AttachedRepo{proto.SessionRepo{Name: "api", Mode: proto.RepoModeWrite, Path: "/work/api"}, proto.Repo{ProdBranch: new("main")}}
+	s := SystemPrompt([]AttachedRepo{api}, "/w", true, nil)
+	contains(t, s, "- api (write) at /work/api (production `main`)\n")
+	if strings.Count(s, "only when the user asks for it") != 1 {
+		t.Error(s)
+	}
+	contains(t, AttachNote(api), "It is at /work/api (production `main`)")
+}
 func TestRepos(t *testing.T) {
-	repos := []proto.SessionRepo{{Name: "home", Path: "/work/home", Mode: proto.RepoModeLive, Primary: true}, {Name: "api", Path: "/work/api", Mode: proto.RepoModeWrite}, {Name: "docs", Path: "/work/docs", Mode: proto.RepoModeRead}}
+	repos := attached(proto.SessionRepo{Name: "home", Path: "/work/home", Mode: proto.RepoModeLive, Primary: true}, proto.SessionRepo{Name: "api", Path: "/work/api", Mode: proto.RepoModeWrite}, proto.SessionRepo{Name: "docs", Path: "/work/docs", Mode: proto.RepoModeRead})
 	s := SystemPrompt(repos, "/work/home", true, nil)
 	contains(t, s, "running inside Calin", "Your working directory is /work/home.", "- home (live, primary) at /work/home\n- api (write) at /work/api\n- docs (read) at /work/docs\n", "`attach_repo`", "`list_repos`", "`propose_repo_commands`", "file tools rather than with shell commands")
 	if strings.Contains(s, "mcp__") {
@@ -49,7 +81,7 @@ func TestNoTools(t *testing.T) {
 	if strings.Contains(s, "Modes:") {
 		t.Error(s)
 	}
-	s = SystemPrompt([]proto.SessionRepo{{Name: "api", Mode: proto.RepoModeWrite, Primary: true}}, "/w", false, nil)
+	s = SystemPrompt(attached(proto.SessionRepo{Name: "api", Mode: proto.RepoModeWrite, Primary: true}), "/w", false, nil)
 	if !strings.Contains(s, "- api (write, primary)") || strings.Contains(s, "attach_repo") || strings.Contains(s, "dispatch") {
 		t.Error(s)
 	}
@@ -83,7 +115,7 @@ func TestContainers(t *testing.T) {
 	contains(t, Containers("01ABC"), "## Containers", "`--label calin.session=01ABC`", "Compose services included", "Never commit the label", "subagent")
 }
 func TestChild(t *testing.T) {
-	repos := []proto.SessionRepo{{Name: "api", Mode: proto.RepoModeWrite, Primary: true}}
+	repos := attached(proto.SessionRepo{Name: "api", Mode: proto.RepoModeWrite, Primary: true})
 	c := ChildOf{"Ship the release", false}
 	s := SystemPrompt(repos, "/w", true, &c)
 	contains(t, s, "You are a child session", "\"Ship the release\"", "call the `report` tool", "`to` set to `parent`", "cannot dispatch")
@@ -144,8 +176,8 @@ func TestWorkflowChildren(t *testing.T) {
 	}
 }
 func TestNotes(t *testing.T) {
-	api := AttachNote(proto.SessionRepo{Name: "api", Mode: proto.RepoModeWrite, Path: "/work/api"})
-	docs := AttachNote(proto.SessionRepo{Name: "docs", Mode: proto.RepoModeRead, Path: "/work/docs"})
+	api := AttachNote(AttachedRepo{SessionRepo: proto.SessionRepo{Name: "api", Mode: proto.RepoModeWrite, Path: "/work/api"}})
+	docs := AttachNote(AttachedRepo{SessionRepo: proto.SessionRepo{Name: "docs", Mode: proto.RepoModeRead, Path: "/work/docs"}})
 	if api != "[Calin] The user attached the repository `api` to this session in write mode. It is at /work/api" || WithNotes(nil, "hello") != "hello" || WithNotes([]string{api, docs}, "now fix\nit") != api+"\n"+docs+"\n\nnow fix\nit" {
 		t.Fatal()
 	}
@@ -156,11 +188,11 @@ func TestPrompts(t *testing.T) {
 		child *ChildOf
 		sha   string
 	}{
-		{true, nil, "82c5a33a15cc2a3ea17f53a248e2a2e8b4896de04d43df21f37177d92e895971"},
-		{true, &ChildOf{"Parent", false}, "6b3eb545eeb01cf6b00ffb5c24c5137bc6c06a75284566cbb131494806462a05"},
-		{true, &ChildOf{"Parent", true}, "8c506ea976fc4e6c07181146f86c45cad598596799d1607c6e4182ee559911c8"},
-		{false, &ChildOf{"Parent", false}, "9cb8d946b2c8c57bf2a0df67bbf0d1716c8430e4f26bd3f66b66735c5b00f88d"},
-		{false, nil, "63025be2b6ca3e7a589a0844a3435a6b9ecf2db35443dcbc48cfd7a0a2934ce1"},
+		{true, nil, "9aaf53b802756276a4876507995dca859a2a532fc3c705aa03f8313230a1b1d4"},
+		{true, &ChildOf{"Parent", false}, "4f01148550e24d07eab0d555bcbcf2253c8e73cebe87bfa8c8b376d8d70e9152"},
+		{true, &ChildOf{"Parent", true}, "1c313d5a127be8bd6a48e891fa1bb0d01987da6c4a124365076e5cdcacd30374"},
+		{false, &ChildOf{"Parent", false}, "6df6d0456cf18c4631bc7f116b3e38b80786d9ade6a30d1d13e892abca900c40"},
+		{false, nil, "5c96843fa75b875126148aaf41368dce26804cd8d82a6531016c50638af47513"},
 	} {
 		s := SystemPrompt(nil, "/work", row.tools, row.child) + Artifacts("/artifacts") + Role("coder", "Code.")
 		if got := fmt.Sprintf("%x", sha256.Sum256([]byte(s))); got != row.sha {

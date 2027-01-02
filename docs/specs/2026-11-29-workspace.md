@@ -666,9 +666,10 @@ and the scan live in `calin-core` (`home_init`), `git init` in `calin-git`.
 ### A repo's default branch (2026-12-28)
 
 New tasks start from a repo's default branch, pull requests target it, and comparisons and clean-up
-measure against it. The clone's `refs/remotes/origin/HEAD` is the only record of it. Git writes that
+measure against it. The clone's `refs/remotes/origin/HEAD` is what all code reads. Git writes that
 at the clone and does not follow a later change on GitHub, so Settings → Projects can correct it, for
-every repo that has a clone, declared in `repos.yaml` or not.
+every repo that has a clone. A repo whose `repos.yaml` entry has a `default_branch` takes it from
+there ("A repo's branches" below); what follows is for the others, declared or not.
 
 - **Refresh.** `POST /repos/{id}/default-branch/refresh` asks `origin` for its default branch,
   fetches that branch into its remote-tracking ref (the clone may never have seen it) and records
@@ -680,24 +681,70 @@ every repo that has a clone, declared in `repos.yaml` or not.
   the branches of `origin` the clone has fetched. Any other name is a 404. It asks no network and
   changes the clone, never GitHub.
 - A clone with no `origin` remote answers 409 to all three.
-- **Only by hand.** No rescan, home pull or agent tool refreshes or sets it.
+- A repo whose entry declares `default_branch` answers 409 to both writes, naming `repos.yaml`.
+- **Only by hand.** No agent tool refreshes or sets it, and a rescan or a home pull sets it only to
+  a declared `default_branch`.
 - **What the list shows.** Both writes answer with the repo list. A repo registered by hand shows
   what its clone says at the start, at each rescan and after each write; `repos.json` no longer
   keeps a copy, and the one in an older file is ignored.
 - **Access.** Both writes are `Paired`, as they decide where agents start. Listing is `SignedIn`.
+
+### A repo's branches (2027-01-02)
+
+An entry of `repos.yaml` may name three branches, each optional:
+
+```yaml
+repos:
+  calin:
+    default_branch: dev   # pull requests target it, new tasks start from it
+    dev_branch: dev       # test environment (may be named qa or anything else)
+    prod_branch: main     # production environment
+```
+
+- **Names only.** Calin does not know what deploys from a branch and never says that one does.
+- **The declared default** is written to the clone's `origin/HEAD` each time the repo list is read
+  from `repos.yaml`: at the start, at a rescan, after a home pull that moved, after a save and when a
+  clone is registered under a declared name. It asks no network. When the clone does not have that branch of `origin`, or has no `origin`, the
+  clone is left alone and the repo's `problem` says so; the rest of the list loads. When two
+  entries share a clone and declare different defaults, the first one holds and the other has a
+  `problem`. Removing the key
+  leaves the clone as it is, until a refresh or a choice by hand.
+- **A name no branch can have** (`git check-ref-format`, or one with hidden characters) is dropped
+  when the list is read, and the repo's `problem` says so.
+- **Editing.** `PUT /repos/{id}/settings` carries the three branches with the commands ("Repo
+  commands" below): one save is one request and one write. The request holds only what was
+  edited, and a key it leaves out stays as the file has it: a change made since the editor opened
+  (an accepted proposal, a home pull) is kept. A blank branch removes its key. A name no
+  branch can have is a 400. When the repo has a clone, a branch that changes must be one of `GET
+  /repos/{id}/branches` (404 otherwise); one that stays as the file has it is not checked again.
+- **What the list shows.** `default_branch` is the one in effect: the clone's, or the declared one
+  while there is no clone. `declared_default_branch`, `dev_branch` and `prod_branch` are what the
+  file says.
+- **The editor** is one per repo, with one Save: the branches, then the commands. A repo that is not
+  declared has only its default branch there, saved with `PUT /repos/{id}/default-branch`. The
+  editor stays open when something was typed while it saved. **Refresh from GitHub** shows only while `default_branch` is not declared.
+- **Shared branches.** A session never works on a pull request whose branch is the repo's default,
+  test or production branch.
+- **Agents are told** the branches Calin knows beside each repo, in the session briefing, the attach
+  note and the answers of `list_repos` and `attach_repo`: "pull requests target `dev`; test
+  environment `dev`; production `main`", without what is not set. The briefing also says to open
+  pull requests against the default branch, and to target the production branch or merge into it
+  only when the user asks. No agent tool writes a branch: `propose_repo_commands` is limited to the
+  three commands.
 
 ### Repo commands (2026-12-10)
 
 A repo's `setup`, `checks` and `clean` (design spec, section 3) are edited from Settings →
 Projects, and an agent can propose them; only the user writes them.
 
-- **Editing.** `PUT /repos/{id}/commands {setup, checks, clean}` sets the three commands of a repo
+- **Editing.** `PUT /repos/{id}/settings {default_branch, dev_branch, prod_branch, setup, checks,
+  clean}` sets the branches ("A repo's branches" above) and the three commands of a repo
   `repos.yaml` declares (409 otherwise: a repo registered by hand has no entry to edit). Blank
   commands and check lines are dropped; a blank `setup` or `clean` or an empty `checks` removes
   its key. It goes through the writer of "What the file keeps": the entry must be written one key
   per line (`api:` followed by indented keys) or be empty (`api:`, `api: {}`); a one-line entry
   (`api: { url: … }`) or a `repos:` block on one line is refused, with nothing written. Only the
-  line of each key changes (with what it holds: a list or a block scalar under it); a key the
+  line of each key whose value changes is written (with what it holds: a list or a block scalar under it); a key the
   entry lacks is added after its last line; comments and every other line stay. Each command is
   written as a YAML scalar (double-quoted, JSON escapes, unless it is a plain word), must be one
   line of printable text (no control character, tab, `U+2028`, `U+2029`, `U+FEFF`, nor a zero-width or bidirectional formatting character, so the command reviewed is the one that runs: 400) and at

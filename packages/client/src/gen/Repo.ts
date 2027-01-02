@@ -11,7 +11,22 @@ name: string,
 /**
  * Absolute path of the clone on this machine.
  */
-path: string, default_branch: string | null, remote_url: string | null, 
+path: string, 
+/**
+ * The default branch in effect: the one the clone records, or, without a
+ * clone, the declared one.
+ */
+default_branch: string | null, 
+/**
+ * The default branch `repos.yaml` declares. Calin records it in the clone,
+ * and nothing else changes it there.
+ */
+declared_default_branch: string | null, 
+/**
+ * The branches of the test and production environments `repos.yaml` names.
+ * They are names only: Calin does not know what deploys from them.
+ */
+dev_branch: string | null, prod_branch: string | null, remote_url: string | null, 
 /**
  * False when the home repo declares this repo but no clone of it was found
  * on this machine. `path` is empty then, and the repo cannot be attached
@@ -48,6 +63,7 @@ clean: string | null,
  */
 cloning: boolean, 
 /**
- * Why the last clone or resolution attempt failed, when it did.
+ * Why the last clone or resolution attempt failed, or a declared branch
+ * could not be applied, when that happened.
  */
 problem: string | null, };

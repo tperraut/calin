@@ -61,12 +61,12 @@ func (r *request) pullHome() response {
 	pull, err := r.app.manager.PullHomeNow(r.change())
 	return ok(&pull, err)
 }
-func (r *request) setRepoCommands() response {
-	body, bad := readJSON[proto.RepoCommands](r.Request)
+func (r *request) setRepoSettings() response {
+	body, bad := readJSON[proto.RepoSettings](r.Request)
 	if bad.code != 0 {
 		return bad
 	}
-	saved, err := r.app.manager.SetRepoCommands(r.change(), r.id(), body)
+	saved, err := r.app.manager.SetRepoSettings(r.change(), r.id(), body)
 	return ok(&saved, err)
 }
 func (r *request) repoProposals() response { return listResult(r.app.manager.RepoProposals()) }
