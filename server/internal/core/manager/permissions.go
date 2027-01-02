@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"calin/internal/agents"
@@ -239,6 +240,21 @@ func (d *driver) newGrants(repos []int) []agents.DirGrant {
 func (d *driver) expirePermissions() error {
 	for _, open := range d.takeRequests(func(*openRequest) bool { return true }) {
 		if err := d.expire(open); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refuseSubagents answers the subagents that go on after the turn and wait for the user, as if they
+// asked now: between turns.
+func (d *driver) refuseSubagents() error {
+	open := slices.Collect(maps.Values(d.agent.subagents))
+	waiting := d.takeRequests(func(request *openRequest) bool {
+		return request.agentID != nil && slices.Contains(open, *request.agentID)
+	})
+	for _, request := range waiting {
+		if err := d.decided(request, proto.PermissionDecisionDeny, proto.DecisionSourceExpired, new(noTurnToAsk)); err != nil {
 			return err
 		}
 	}

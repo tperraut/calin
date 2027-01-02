@@ -245,6 +245,11 @@ one turn, and it echoes each of them only when they have one (`fixtures/claude/2
 and `merged-messages-without-ids`). Counting one echo for several messages would leave Calin waiting
 for a turn that never comes.
 
+A permission request is always answered, so that the CLI never waits on one. Asked while no turn of
+Calin's runs (by a turn the CLI began by itself, or by a subagent in the background), it gets the
+policy's answer, and a no with the reason when it would need the user. A background subagent whose
+request still waits for the user when the lead's turn ends gets that no too.
+
 Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool
 call of the lead's own runs, and writes it then (`input_queued` again, `written`): the CLI reads it
 when that call returns, the same step it would have read it at had it been written on arrival. It

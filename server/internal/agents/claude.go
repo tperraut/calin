@@ -254,7 +254,9 @@ func (c *claude) closeAll(all bool) {
 	}
 	c.cutCalls("")
 	clear(c.denied)
-	clear(c.pending)
+	maps.DeleteFunc(c.pending, func(_ string, request obj) bool {
+		return !slices.ContainsFunc(c.running, func(call toolCall) bool { return request["tool_use_id"] == call.id })
+	})
 }
 
 func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }

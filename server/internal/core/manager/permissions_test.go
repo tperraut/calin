@@ -285,6 +285,19 @@ func TestARequestBetweenTurnsThatNeedsTheUserIsRefusedAndTheAgentToldWhy(t *test
 	equal(t, f.openPermissions(), []string{})
 }
 
+func TestARequestABackgroundSubagentStillWaitsOnWhenTheTurnEndsIsRefusedToIt(t *testing.T) {
+	f := newFixture(t)
+	id := f.create(requestIn(proto.PermissionModeAsk, "work in the background", "puppet")).Session.ID
+	agent := f.agent()
+	agent.emit(t, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"}, subagentAsks("p1"))
+	waiting, _, _ := f.waitingRequest(id, 0)
+	agent.emit(t, agents.TurnEnded{})
+	ended := f.until(id, uint64(len(waiting)), proto.SessionStatusReview)
+	wantLabels(t, ended, "permission_resolved:deny:expired", "agent_status:idle", "session_status:review")
+	agent.wantInput(t, decided("p1", proto.PermissionDecisionDeny, new(toldNoTurn)))
+	equal(t, f.openPermissions(), []string{})
+}
+
 func TestInterruptingAWaitingSessionExpiresItsRequestAndEndsTheTurn(t *testing.T) {
 	f := newFixture(t)
 	id := f.create(requestIn(proto.PermissionModeAsk, "interrupt me", "")).Session.ID

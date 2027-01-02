@@ -16,6 +16,27 @@ func useTool(id, name string, input obj) obj {
 	return obj{"type": "assistant", "message": obj{"content": []obj{{"type": "tool_use", "id": id, "name": name, "input": input}}}}
 }
 
+func TestABackgroundSubagentsRequestCanBeAnsweredAfterTheTurn(t *testing.T) {
+	c := newClaude("/work", "claude-1")
+	feed(c, useTool("lead", "Bash", obj{}))
+	feed(c, useTool("sub", "Agent", obj{"prompt": "work", "run_in_background": true}))
+	feed(c, toolResult("sub", "started"))
+	ask := func(id, call, parent string) {
+		feed(c, obj{"type": "control_request", "request_id": id, "parent_tool_use_id": parent, "request": obj{"subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": call, "input": obj{}}})
+	}
+	ask("of-the-lead", "lead", "")
+	ask("of-the-subagent", "call", "sub")
+	feed(c, obj{"type": "result", "subtype": "success"})
+	no := Decision{RequestID: "of-the-lead", Decision: proto.PermissionDecisionDeny}
+	if c.decide(no) != nil {
+		t.Fatal("the lead's turn is over: nothing waits for this answer")
+	}
+	no.RequestID = "of-the-subagent"
+	if c.decide(no) == nil {
+		t.Fatal("the subagent still waits for an answer")
+	}
+}
+
 func toolResult(id string, content any) obj {
 	return obj{"type": "user", "message": obj{"content": []obj{{"type": "tool_result", "tool_use_id": id, "content": content}}}}
 }

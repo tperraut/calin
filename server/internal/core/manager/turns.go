@@ -93,6 +93,9 @@ func (d *driver) turnEnded() error {
 	if !d.turn.running {
 		return nil
 	}
+	if err := d.refuseSubagents(); err != nil {
+		return err
+	}
 	// The runner voided what was still unanswered; say so in the log.
 	if err := d.expirePermissions(); err != nil {
 		return err
