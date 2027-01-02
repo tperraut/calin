@@ -509,3 +509,25 @@ func TestAMessageThatLetsOthersGoFirstIsOnRecordAsWaiting(t *testing.T) {
 	f.settleTurn(again)
 	again.wantNoInput(t)
 }
+
+func TestAMessageReadDuringTheWaitStaysWithTheCutTurnWhenANewOneGoesFirst(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := newFixture(t)
+		id, agent := f.callingTurn()
+		f.send(id, "second")
+		agent.wantInput(t, agents.UserMessage("second"))
+		f.runsOut(agent, 0, new(farReset))
+		agent.emit(t, agents.InputTaken{})
+		synctest.Wait()
+		for _, text := range []string{"third", "first\n\nsecond"} {
+			if text == "third" {
+				f.send(id, text)
+			}
+			agent.wantInput(t, agents.UserMessage(text))
+			agent.emit(t, agents.InputTaken{}, agents.TurnEnded{})
+		}
+		synctest.Wait()
+		f.wantStatuses([]string{id}, nowReview)
+		agent.wantNoInput(t)
+	})
+}

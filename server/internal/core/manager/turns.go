@@ -63,9 +63,10 @@ func (d *driver) beginTurn(next *input) error {
 	return d.turnHanded(next)
 }
 
-// releaseHeld is for a turn that starts while another is held: the held one runs next.
+// releaseHeld is for a turn that starts while another is held: the held one runs next, with all the
+// agent read since it was cut short.
 func (d *driver) releaseHeld() error {
-	held := d.inbox.first(inputHeld)
+	held := d.inbox.holdRead()
 	if held == nil {
 		return nil
 	}
