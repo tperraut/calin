@@ -243,7 +243,7 @@ knows a message was handed over (`input_handed`) and whether another turn follow
 written with a `uuid` of its own: when several wait at the end of a turn the CLI reads them all in
 one turn, and it echoes each of them only when they have one (`fixtures/claude/2.1.352/merged-messages`
 and `merged-messages-without-ids`). Counting one echo for several messages would leave Calin waiting
-for a turn that never comes.
+for a turn that never comes. An id echoed twice counts once.
 
 A permission request is always answered, so that the CLI never waits on one. Asked while no turn of
 Calin's runs (by a turn the CLI began by itself, or by a subagent in the background), it gets the

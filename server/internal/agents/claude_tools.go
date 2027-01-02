@@ -132,15 +132,16 @@ func (c *claude) permission(m obj) {
 		c.startTool(*item, *name, input, owner)
 	}
 	tool, access := describe(*name, input, c.cwd)
-	c.pending[*id] = req
+	c.pending[*id] = claudeAsk{owner, req}
 	c.emit(PermissionAsk{Request: proto.PermissionRequest{ID: *id, ToolName: *name, ToolKind: tool.ToolKind, Title: tool.Title, Input: tool.Input, ItemID: item}, Access: access, Subagent: optional(owner)})
 }
 
 func (c *claude) decide(d Decision) obj {
-	req := c.pending[d.RequestID]
-	if req == nil {
+	ask, waits := c.pending[d.RequestID]
+	if !waits {
 		return nil
 	}
+	req := ask.request
 	delete(c.pending, d.RequestID)
 	var answer obj
 	if d.Decision.Allows() {
@@ -171,7 +172,7 @@ func (c *claude) decide(d Decision) obj {
 
 func (c *claude) user(m obj) {
 	if m["isReplay"] == true {
-		if m["parent_tool_use_id"] == nil {
+		if m["parent_tool_use_id"] == nil && !c.repeats(m.str("uuid")) {
 			c.emit(InputTaken{})
 		}
 		return
@@ -189,6 +190,17 @@ func (c *claude) user(m obj) {
 		c.running = slices.Delete(c.running, i, i+1)
 		c.toolResult(call, m, b)
 	}
+}
+
+// repeats is true for the echo of a message that was echoed already. One with no id, or with one Calin
+// does not know, still counts: a message that is never said to be read is waited for without end.
+func (c *claude) repeats(id string) bool {
+	if id == "" {
+		return false
+	}
+	before := c.echoed[id]
+	c.echoed[id] = true
+	return before
 }
 
 func (c *claude) toolResult(call toolCall, m, b obj) {

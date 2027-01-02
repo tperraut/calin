@@ -22,18 +22,40 @@ func TestABackgroundSubagentsRequestCanBeAnsweredAfterTheTurn(t *testing.T) {
 	feed(c, useTool("sub", "Agent", obj{"prompt": "work", "run_in_background": true}))
 	feed(c, toolResult("sub", "started"))
 	ask := func(id, call, parent string) {
-		feed(c, obj{"type": "control_request", "request_id": id, "parent_tool_use_id": parent, "request": obj{"subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": call, "input": obj{}}})
+		request := obj{"subtype": "can_use_tool", "tool_name": "Bash", "input": obj{}}
+		if call != "" {
+			request["tool_use_id"] = call
+		}
+		feed(c, obj{"type": "control_request", "request_id": id, "parent_tool_use_id": parent, "request": request})
 	}
 	ask("of-the-lead", "lead", "")
 	ask("of-the-subagent", "call", "sub")
+	ask("of-no-call", "", "sub")
 	feed(c, obj{"type": "result", "subtype": "success"})
 	no := Decision{RequestID: "of-the-lead", Decision: proto.PermissionDecisionDeny}
 	if c.decide(no) != nil {
 		t.Fatal("the lead's turn is over: nothing waits for this answer")
 	}
-	no.RequestID = "of-the-subagent"
-	if c.decide(no) == nil {
-		t.Fatal("the subagent still waits for an answer")
+	for _, id := range []string{"of-the-subagent", "of-no-call"} {
+		no.RequestID = id
+		if c.decide(no) == nil {
+			t.Fatal("the subagent still waits for an answer to", id)
+		}
+	}
+}
+
+func TestAMessageEchoedTwiceIsReadOnce(t *testing.T) {
+	c := newClaude("/work", "claude-1")
+	read := func(id string) int {
+		echo := obj{"type": "user", "isReplay": true}
+		if id != "" {
+			echo["uuid"] = id
+		}
+		return len(feed(c, echo))
+	}
+	got := []int{read("a"), read("a"), read("b"), read("a"), read(""), read("")}
+	if want := []int{1, 0, 1, 0, 1, 1}; !slices.Equal(got, want) {
+		t.Fatal(got, want)
 	}
 }
 

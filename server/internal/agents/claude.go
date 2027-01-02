@@ -21,7 +21,8 @@ type claude struct {
 	commands                     []string
 	running                      []toolCall
 	started, denied              map[string]bool
-	pending                      map[string]obj
+	pending                      map[string]claudeAsk
+	echoed                       map[string]bool
 	totals                       proto.EventUsage
 	turnError                    string
 	refused                      *proto.LimitWindow
@@ -41,8 +42,14 @@ type toolCall struct {
 	input     obj
 }
 
+// claudeAsk is a permission request with no answer yet, and the subagent that asks, if one does.
+type claudeAsk struct {
+	owner   string
+	request obj
+}
+
 func newClaude(cwd, prefix string) *claude {
-	return &claude{cwd: cwd, prefix: prefix, scopes: make(map[string]*scope), started: make(map[string]bool), denied: make(map[string]bool), pending: make(map[string]obj)}
+	return &claude{cwd: cwd, prefix: prefix, scopes: make(map[string]*scope), started: make(map[string]bool), denied: make(map[string]bool), pending: make(map[string]claudeAsk), echoed: make(map[string]bool)}
 }
 
 func (c *claude) emit(o Output) { c.out = append(c.out, o) }
@@ -218,14 +225,10 @@ func (c *claude) endSub(key string, ok bool) {
 }
 
 func (c *claude) cutCalls(owner string) {
+	maps.DeleteFunc(c.pending, func(_ string, ask claudeAsk) bool { return ask.owner == owner })
 	c.running = slices.DeleteFunc(c.running, func(call toolCall) bool {
 		if call.owner != owner {
 			return false
-		}
-		for id, p := range c.pending {
-			if p["tool_use_id"] == call.id {
-				delete(c.pending, id)
-			}
 		}
 		status := proto.ItemStatusFailed
 		if c.denied[call.id] {
@@ -254,9 +257,6 @@ func (c *claude) closeAll(all bool) {
 	}
 	c.cutCalls("")
 	clear(c.denied)
-	maps.DeleteFunc(c.pending, func(_ string, request obj) bool {
-		return !slices.ContainsFunc(c.running, func(call toolCall) bool { return request["tool_use_id"] == call.id })
-	})
 }
 
 func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
