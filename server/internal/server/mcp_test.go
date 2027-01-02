@@ -435,7 +435,7 @@ func TestProposedCommands(t *testing.T) {
 		}
 	}
 	equal(t, fileText(t, filepath.Join(home, ".calin/repos.yaml")), yaml)
-	saved := read[proto.RepoCommandsSaved](t, a.call("POST", "/repo-proposals/"+proposals[1].ID+"/accept", ""), 200)
+	saved := read[proto.RepoSettingsSaved](t, a.call("POST", "/repo-proposals/"+proposals[1].ID+"/accept", ""), 200)
 	at := slices.IndexFunc(saved.Repos, func(repo proto.Repo) bool { return repo.Name == "api" })
 	equal(t, *saved.Repos[at].Clean, "rm -rf target")
 	equal(t, saved.Status.ReposFileUncommitted, true)

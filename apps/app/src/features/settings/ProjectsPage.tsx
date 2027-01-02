@@ -1,13 +1,12 @@
 // Settings, Projects and repos: the home repo and the repos Calin knows, and where a repo is
 // added (the Set up screen's step, reused here).
+import type { HomeStatus } from "@calin/client/gen/HomeStatus";
 import type { Repo } from "@calin/client/gen/Repo";
-import type { RepoCommandsSaved } from "@calin/client/gen/RepoCommandsSaved";
 import type { RepoProposal } from "@calin/client/gen/RepoProposal";
 import { createProjection, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { AppDataContext } from "../../app/data";
 import { href } from "../../app/address";
 import { Button } from "../../ui/Button";
-import { IconButton } from "../../ui/IconButton";
 import { Card, Field, Page } from "../../ui/Form";
 import { AddReposStep } from "../setup/AddReposStep";
 import { useHomeStatus } from "../setup/homeStatus";
@@ -16,11 +15,35 @@ import { REPO_SORT_KEYS } from "../setup/RepoList";
 import { Check } from "../../ui/Check";
 import { Note, SaveBar, Table } from "./controls";
 import { HomePullStatus } from "./HomePullStatus";
-import { RepoBaseEditor } from "./RepoBaseEditor";
-import { RepoCommandsEditor, RepoProposals } from "./RepoCommandsEditor";
+import { RepoEditor, RepoProposals } from "./RepoEditor";
 import { useSettingsStore } from "./store";
 
 const mono = "font-code text-mono";
+
+/** A repo's branches, one per line: the default, then those of its environments. */
+function RepoBranches(props: { repo: Repo }) {
+  return (
+    <span class={[mono, "wrap-anywhere"]}>
+      {props.repo.default_branch ?? "unknown"}
+      <Show when={props.repo.dev_branch}>
+        {(branch) => (
+          <span class="block">
+            <span class="font-ui text-small text-muted">test </span>
+            {branch()}
+          </span>
+        )}
+      </Show>
+      <Show when={props.repo.prod_branch}>
+        {(branch) => (
+          <span class="block">
+            <span class="font-ui text-small text-muted">prod </span>
+            {branch()}
+          </span>
+        )}
+      </Show>
+    </span>
+  );
+}
 
 /** `/settings/projects`. */
 export function ProjectsPage() {
@@ -30,18 +53,17 @@ export function ProjectsPage() {
   const store = useSettingsStore();
   const { api } = useContext(AppDataContext);
   const home = useHomeStatus();
-  const [editing, setEditing] = createSignal<{ id: string; what: "base" | "commands" }>();
-  const isEditing = (repo: Repo, what: "base" | "commands") =>
-    editing()?.id === repo.id && editing()?.what === what;
+  const [editing, setEditing] = createSignal<string>();
   const rowsById = createProjection<Repo[]>(() => [...(machine.repos() ?? [])], [], { key: "id" });
-  const [rebased, setRebased] = createSignal<string>();
+  const [defaultMoved, setDefaultMoved] = createSignal<string>();
   const [proposals, setProposals] = createSignal<readonly RepoProposal[]>([]);
   onSettled(() => {
     api.listRepoProposals().then(setProposals, () => undefined);
   });
-  const saved = (id: string, result: RepoCommandsSaved) => {
-    machine.updateRepo(id, result.repos);
-    home.set(result.status);
+  const saved = (id: string, repos: Repo[], status?: HomeStatus) => {
+    machine.updateRepo(id, repos);
+    if (status === undefined) setDefaultMoved(id);
+    else home.set(status);
   };
   const forget = (id: string) => setProposals((now) => now.filter((one) => one.id !== id));
   return (
@@ -115,19 +137,19 @@ export function ProjectsPage() {
           <>
             <Table
               label="Repos"
-              // Seven columns fit the card at 1280 px without a scroll: 944 of its 950 px.
+              // Seven columns fit the card at 1280 px without a scroll, beside the page's own scroll bar.
               fluidMin={160}
               columns={[
                 { head: "Repo", width: 112, sortable: true },
                 { head: "Folder", width: "fluid", sortable: true },
-                { head: "Base", width: 104, sortable: true },
+                { head: "Branches", width: 104, sortable: true },
                 { head: "Set-up", width: 104, sortable: true },
                 { head: "Checks", width: 104, sortable: true },
                 { head: "Clean", width: 104, sortable: true },
-                { head: "Commands", width: 88 },
+                { head: "Edit", width: 64 },
               ]}
               rows={rowsById}
-              keys={REPO_SORT_KEYS}
+              keys={{ ...REPO_SORT_KEYS, Branches: REPO_SORT_KEYS.Base }}
               cells={(repo) => ({
                 Repo: <span class={mono}>{repo.name}</span>,
                 Folder: (
@@ -138,23 +160,7 @@ export function ProjectsPage() {
                     </Show>
                   </span>
                 ),
-                Base: (
-                  <span class="flex flex-wrap items-center gap-1">
-                    <span class={[mono, "min-w-0 wrap-anywhere"]}>
-                      {repo.default_branch ?? "unknown"}
-                    </span>
-                    <Show when={repo.available}>
-                      <IconButton
-                        icon="edit"
-                        label={`Change the base of ${repo.name}`}
-                        onClick={() => {
-                          setRebased(undefined);
-                          setEditing({ id: repo.id, what: "base" });
-                        }}
-                      />
-                    </Show>
-                  </span>
-                ),
+                Branches: <RepoBranches repo={repo} />,
                 "Set-up": <span class={mono}>{repo.setup ?? "none"}</span>,
                 Checks: (
                   <span class={mono}>
@@ -162,14 +168,18 @@ export function ProjectsPage() {
                   </span>
                 ),
                 Clean: <span class={mono}>{repo.clean ?? "none"}</span>,
-                Commands: (
+                Edit: (
                   <Show
-                    when={repo.declared}
+                    when={repo.declared || repo.available}
                     fallback={<span class="text-small text-muted">not in repos.yaml</span>}
                   >
                     <Button
                       size="small"
-                      onClick={() => setEditing({ id: repo.id, what: "commands" })}
+                      label={`Edit ${repo.name}`}
+                      onClick={() => {
+                        setDefaultMoved(undefined);
+                        setEditing(repo.id);
+                      }}
                     >
                       Edit
                     </Button>
@@ -178,33 +188,23 @@ export function ProjectsPage() {
               })}
               below={(repo) => (
                 <>
-                  <Show when={isEditing(repo, "base")}>
-                    <RepoBaseEditor
+                  <Show when={editing() === repo.id}>
+                    <RepoEditor
                       repo={repo}
-                      onSaved={(repos) => {
-                        machine.updateRepo(repo.id, repos);
-                        setRebased(repo.id);
-                      }}
+                      onSaved={(repos, status) => saved(repo.id, repos, status)}
                       onClose={() => setEditing(undefined)}
                     />
                   </Show>
-                  <Show when={rebased() === repo.id}>
+                  <Show when={defaultMoved() === repo.id}>
                     <p role="status" class="m-0 px-4 pb-3 text-small text-done wrap-anywhere">
-                      The base of {repo.name} is {repo.default_branch ?? "unknown"}.
+                      The default branch of {repo.name} is {repo.default_branch ?? "unknown"}.
                     </p>
-                  </Show>
-                  <Show when={isEditing(repo, "commands")}>
-                    <RepoCommandsEditor
-                      repo={repo}
-                      onSaved={(result) => saved(repo.id, result)}
-                      onClose={() => setEditing(undefined)}
-                    />
                   </Show>
                   <RepoProposals
                     repo={repo}
                     proposals={proposals().filter((one) => one.repo_id === repo.id)}
                     onAccepted={(result, id) => {
-                      saved(repo.id, result);
+                      saved(repo.id, result.repos, result.status);
                       forget(id);
                     }}
                     onRejected={forget}

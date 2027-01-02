@@ -165,25 +165,36 @@ to **Settings → Home repo catalog**:
 3. **Commit.** Nothing above commits. While `.calin/repos.yaml` has uncommitted changes, Settings
    says so beside **Commit**, which commits that file alone as `chore(home): add repos`.
 
-**A repo's base.** The base is the repo's default branch: new tasks start from it, and pull requests
-and comparisons target it. Calin reads it from your clone, which does not notice when the default
-branch changes on GitHub. In **Settings → Projects and repos**, the pencil in the **Base** column
-opens two ways to correct it, for any repo with a clone. **Refresh from GitHub** takes the default
-branch GitHub has now, and replaces a branch you chose by hand. Or pick a branch and **Save base**:
-the list holds the branches of `origin` your clone has already fetched. Both change Calin's clone,
-never GitHub, and nothing refreshes the base by itself. A clone with no `origin` remote uses the
-branch it has checked out.
+**A repo's branches.** In **Settings → Projects and repos**, **Edit** beside a repo opens its
+branches and its commands, with one **Save repo**. Three branches can be set for a repo the home repo
+declares, each optional:
 
-**A repo's commands.** In **Settings → Projects and repos**, **Edit** beside a repo the home repo
-declares opens its **Set-up** (run in each new worktree), **Checks** (one per line) and **Clean**
-(run in a worktree when its task is archived, before its build folders are freed). **Save
-commands** writes them to `.calin/repos.yaml`, changing only those lines; they apply at once, and
-**Commit** commits them. A command is one line. A clean command must delete only what a build or
+| Branch | Key in `.calin/repos.yaml` | What it does |
+| --- | --- | --- |
+| Default | `default_branch` | New tasks start from it, and pull requests and comparisons target it |
+| Test environment | `dev_branch` | Agents are told its name (`dev`, `qa`, anything) |
+| Production | `prod_branch` | Agents are told to target it or merge into it only when you ask |
+
+The names say nothing about what gets deployed. The lists hold the branches of `origin` your clone
+has already fetched; a repo that is not cloned yet shows its branches but they cannot be changed
+there. A `default_branch` in the file applies to your clone at each start, rescan, home pull and
+save; when the clone does not have that branch, the repo's row says so and the clone stays as it was.
+
+Without a `default_branch`, Calin reads the default branch from your clone, which does not notice
+when it changes on GitHub. **Refresh from GitHub** takes the one GitHub has now. For a repo that is
+not in `repos.yaml`, **Edit** has the default branch only: pick one and **Save repo**, or refresh,
+which replaces a branch you chose by hand. Both change Calin's clone, never GitHub. A clone with no
+`origin` remote uses the branch it has checked out.
+
+**A repo's commands.** For a repo the home repo declares, **Edit** also has its **Set-up** (run in
+each new worktree), **Checks** (one per line) and **Clean** (run in a worktree when its task is
+archived, before its build folders are freed). **Save repo** writes them with the branches to
+`.calin/repos.yaml`, changing only those lines; they apply at once, and **Commit** commits them. A command is one line. A clean command must delete only what a build or
 an install makes again, never a tracked file: `rm -rf node_modules .next` is fine, `rm yarn.lock`
 or `flutter clean` is not. Calin never guesses it. An agent that changes how a repo installs,
 builds or cleans proposes new commands instead of editing the file: the proposal shows under the
 repo with today's value, the proposed one and the agent's reason, and only **Accept** (which
-writes it like **Save commands**) or **Reject** from your paired browser decides it. A newer
+writes it like **Save repo**) or **Reject** from your paired browser decides it. A newer
 proposal for the same command replaces the older one.
 
 **Browse…** also sits beside the Home repo, Scan roots and Clone root fields. Only a paired

@@ -107,14 +107,17 @@ func newWorktreeRequest(ctx context.Context, clone, path, branch string, start *
 		return nil, err
 	}
 	ref := "refs/heads/" + branch
-	if err := checkBranchName(ctx, clone, branch, ref); err != nil {
+	if err := CheckBranchName(ctx, clone, branch); err != nil {
 		return nil, err
 	}
 	return &worktreeRequest{clone, target, branch, ref, commit}, nil
 }
 
-func checkBranchName(ctx context.Context, clone, branch, ref string) error {
-	check, err := readGit(ctx, clone, "check-ref-format", ref).exec()
+// CheckBranchName is a [CommandError] for a name no branch can have. It is asked in dir, and no
+// branch has to exist.
+func CheckBranchName(ctx context.Context, dir, branch string) error {
+	ref := "refs/heads/" + branch
+	check, err := readGit(ctx, dir, "check-ref-format", ref).exec()
 	if err != nil {
 		return err
 	}

@@ -26,7 +26,7 @@ POST /api/v1/repos signed-in
 POST /api/v1/repos/refresh signed-in
 POST /api/v1/repos/{id}/clone signed-in
 DELETE /api/v1/repos/{id} signed-in
-PUT /api/v1/repos/{id}/commands paired
+PUT /api/v1/repos/{id}/settings paired
 GET /api/v1/repos/{id}/branches signed-in
 PUT /api/v1/repos/{id}/default-branch paired
 POST /api/v1/repos/{id}/default-branch/refresh paired
