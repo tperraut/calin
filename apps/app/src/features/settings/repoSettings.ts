@@ -17,20 +17,12 @@ export const draftOf = (repo: Repo): RepoDraft => ({
   clean: repo.clean ?? "",
 });
 
-const filled = (text: string): string | null => (text.trim() === "" ? null : text.trim());
-
-/** What the server is sent: blank values and blank check lines are left out. */
-export const settingsOf = (draft: RepoDraft): RepoSettings => ({
-  default_branch: filled(draft.default_branch),
-  dev_branch: filled(draft.dev_branch),
-  prod_branch: filled(draft.prod_branch),
-  setup: filled(draft.setup),
-  checks: draft.checks
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== ""),
-  clean: filled(draft.clean),
-});
+/** What the server is sent: only what was edited, as the rest may have changed since. */
+export function settingsOf({ checks, ...texts }: Partial<RepoDraft>): RepoSettings {
+  if (checks === undefined) return texts;
+  const lines = checks.split("\n").map((line) => line.trim());
+  return { ...texts, checks: lines.filter((line) => line !== "") };
+}
 
 /** The repo's value for `key` today, as a proposal's value is: a list. */
 export function currentOf(repo: Repo, key: RepoCommandKey): string[] {

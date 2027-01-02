@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { commandsText, currentOf, draftOf, settingsOf } from "./repoSettings";
 
 describe("a repo's settings in the editor", () => {
-  it("edits one check per line and sends blank values as none", () => {
+  it("edits one check per line and sends only what was edited", () => {
     const repo = makeRepo("api", {
       declared: true,
       prod_branch: "main",
@@ -22,19 +22,10 @@ describe("a repo's settings in the editor", () => {
       settingsOf({
         default_branch: "dev",
         dev_branch: "",
-        prod_branch: "main",
-        setup: "  ",
         checks: " make test \n\n make lint",
-        clean: " rm -rf target ",
       }),
-    ).toEqual({
-      default_branch: "dev",
-      dev_branch: null,
-      prod_branch: "main",
-      setup: null,
-      checks: ["make test", "make lint"],
-      clean: "rm -rf target",
-    });
+    ).toEqual({ default_branch: "dev", dev_branch: "", checks: ["make test", "make lint"] });
+    expect(settingsOf({ clean: "rm -rf target" })).toEqual({ clean: "rm -rf target" });
   });
 
   it("starts on the declared default branch, or on the clone's for a repo not declared", () => {

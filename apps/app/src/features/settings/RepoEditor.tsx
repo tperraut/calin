@@ -38,7 +38,7 @@ function BranchSelect(props: {
   return (
     <select
       aria-label={props.label}
-      disabled={props.disabled || !props.branches?.length}
+      disabled={props.disabled || props.branches === undefined || choices().length === 0}
       class="min-h-11 w-full min-w-0 cursor-pointer truncate rounded-box border border-line bg-panel px-3 text-body text-text disabled:cursor-default disabled:text-disabled desk:min-h-8"
       onChange={(event) => props.onChange(event.currentTarget.value)}
     >
@@ -67,15 +67,16 @@ export function RepoEditor(props: {
   onClose: () => void;
 }) {
   const { api } = useContext(AppDataContext);
-  // Read once: the editor edits the values the repo had when it opened.
-  const [draft, setDraft] = createSignal(untrack(() => draftOf(props.repo)));
+  const [edits, setEdits] = createSignal<Partial<RepoDraft>>({});
+  const draft = (): RepoDraft => ({ ...draftOf(props.repo), ...edits() });
   const [branches, setBranches] = createSignal<readonly string[]>();
   const [busy, setBusy] = createSignal<"save" | "refresh">();
   const [problem, setProblem] = createSignal<string>();
   const closeIfShown = whileShown(() => props.onClose());
-  const edit = (patch: Partial<RepoDraft>) => setDraft((now) => ({ ...now, ...patch }));
+  const edit = (patch: Partial<RepoDraft>) => setEdits((now) => ({ ...now, ...patch }));
   const readBranches = () =>
     api.listRepoBranches(props.repo.id).then(setBranches, (error: unknown) => {
+      setBranches([]);
       setProblem(messageOf(error));
     });
   onSettled(() => {
@@ -94,13 +95,15 @@ export function RepoEditor(props: {
   };
   const save = () =>
     run("save", async () => {
+      const sent = edits();
       if (props.repo.declared) {
-        const saved = await api.setRepoSettings(props.repo.id, settingsOf(draft()));
+        const saved = await api.setRepoSettings(props.repo.id, settingsOf(sent));
         props.onSaved(saved.repos, saved.status);
       } else {
         props.onSaved(await api.setDefaultBranch(props.repo.id, draft().default_branch));
       }
-      closeIfShown();
+      // What was typed while it saved is still to be saved.
+      if (edits() === sent) closeIfShown();
     });
   const refresh = () =>
     run("refresh", async () => {

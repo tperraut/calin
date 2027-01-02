@@ -712,16 +712,17 @@ repos:
 - **A name no branch can have** (`git check-ref-format`, or one with hidden characters) is dropped
   when the list is read, and the repo's `problem` says so.
 - **Editing.** `PUT /repos/{id}/settings` carries the three branches with the commands ("Repo
-  commands" below): one save is one request and one write. A blank branch removes its key. A name no
+  commands" below): one save is one request and one write. The request holds only what was
+  edited, and a key it leaves out stays as the file has it: a change made since the editor opened
+  (an accepted proposal, a home pull) is kept. A blank branch removes its key. A name no
   branch can have is a 400. When the repo has a clone, a branch that changes must be one of `GET
-  /repos/{id}/branches` (404 otherwise); one that stays as the file has it is not checked again, so
-  a branch deleted on GitHub does not block an edit of the commands.
+  /repos/{id}/branches` (404 otherwise); one that stays as the file has it is not checked again.
 - **What the list shows.** `default_branch` is the one in effect: the clone's, or the declared one
   while there is no clone. `declared_default_branch`, `dev_branch` and `prod_branch` are what the
   file says.
 - **The editor** is one per repo, with one Save: the branches, then the commands. A repo that is not
-  declared has only its default branch there, saved with `PUT /repos/{id}/default-branch`. **Refresh
-  from GitHub** shows only while `default_branch` is not declared.
+  declared has only its default branch there, saved with `PUT /repos/{id}/default-branch`. The
+  editor stays open when something was typed while it saved. **Refresh from GitHub** shows only while `default_branch` is not declared.
 - **Shared branches.** A session never works on a pull request whose branch is the repo's default,
   test or production branch.
 - **Agents are told** the branches Calin knows beside each repo, in the session briefing, the attach

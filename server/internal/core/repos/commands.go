@@ -2,6 +2,7 @@ package repos
 
 import (
 	"calin/internal/core"
+	"calin/internal/core/settings"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"fmt"
@@ -17,8 +18,9 @@ type Edit struct {
 	Values []string
 }
 
-// SetEntry writes the commands and, when given, the three branches of one entry of repos.yaml.
-func SetEntry(home, name string, edits []Edit, branches *Branches) error {
+// SetEntry writes the edited commands and branches of one entry of repos.yaml. An absent branch stays
+// as it is, a blank one is removed.
+func SetEntry(home, name string, edits []Edit, branches Branches) error {
 	src, hash, e := editable(home)
 	if e != nil {
 		return e
@@ -60,7 +62,7 @@ func CheckCommands(key proto.RepoCommandKey, values []string) ([]string, error) 
 	}
 	return kept, nil
 }
-func WithEntry(src, name string, edits []Edit, branches *Branches) (string, error) {
+func WithEntry(src, name string, edits []Edit, branches Branches) (string, error) {
 	edits = slices.Clone(edits)
 	for i, e := range edits {
 		values, err := CheckCommands(e.Key, e.Values)
@@ -84,19 +86,18 @@ func WithEntry(src, name string, edits []Edit, branches *Branches) (string, erro
 		return "", err
 	}
 	d := &expected.Repos[i]
-	if branches != nil {
-		declared := d.Branches.keys()
-		for i, k := range branches.keys() {
-			if reflect.DeepEqual(*k.branch, *declared[i].branch) {
-				continue
-			}
-			value := ""
-			if *k.branch != nil {
-				value = Scalar(**k.branch)
-			}
-			lines = setKey(lines, entry, len(b.indent), k.key, value)
+	declared := d.Branches.keys()
+	for i, k := range branches.keys() {
+		wanted := settings.Filled(*k.branch)
+		if *k.branch == nil || reflect.DeepEqual(wanted, *declared[i].branch) {
+			continue
 		}
-		d.Branches = *branches
+		value := ""
+		if wanted != nil {
+			value = Scalar(*wanted)
+		}
+		lines = setKey(lines, entry, len(b.indent), k.key, value)
+		*declared[i].branch = wanted
 	}
 	for _, e := range edits {
 		if slices.Equal(d.command(e.Key), e.Values) {

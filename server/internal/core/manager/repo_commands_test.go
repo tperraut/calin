@@ -45,7 +45,7 @@ func apiFrom(t *testing.T, list []proto.Repo) proto.Repo {
 func TestEditCommandsPreservesCommentsAndAppliesAtOnce(t *testing.T) {
 	f := newTree(t)
 	path, id := f.commandRepo()
-	saved, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Setup: new("bun install"), Checks: []string{"bun test", " "}, Clean: new("rm -rf node_modules")})
+	saved, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Setup: new("bun install"), Checks: &[]string{"bun test", " "}, Clean: new("rm -rf node_modules")})
 	check(t, err)
 	api := apiFrom(t, saved.Repos)
 	equal(t, *api.Setup, "bun install")
@@ -53,8 +53,10 @@ func TestEditCommandsPreservesCommentsAndAppliesAtOnce(t *testing.T) {
 	equal(t, *api.Clean, "rm -rf node_modules")
 	equal(t, saved.Status.ReposFileUncommitted, true)
 	contains(t, deliveryText(t, path), "  # The API.\n  api:\n")
-	cleared, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Setup: new("bun install")})
+	cleared, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Clean: new(" "), Checks: &[]string{}})
 	check(t, err)
+	equal(t, *apiFrom(t, cleared.Repos).Setup, "bun install")
+	equal(t, len(apiFrom(t, cleared.Repos).Checks), 0)
 	equal(t, apiFrom(t, cleared.Repos).Clean, (*string)(nil))
 	equal(t, strings.Contains(deliveryText(t, path), "clean"), false)
 }
@@ -189,7 +191,7 @@ func TestADeclaredDefaultIsChangedInReposYAMLOnly(t *testing.T) {
 	refusedSaying(t, err, core.Conflict, "repos.yaml")
 	_, err = f.m.RefreshDefaultBranch(f.ctx, api.ID)
 	refusedSaying(t, err, core.Conflict, "repos.yaml")
-	saved, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{ProdBranch: new("main")})
+	saved, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{DefaultBranch: new(""), ProdBranch: new("main")})
 	check(t, err)
 	equal(t, *apiFrom(t, saved.Repos).DefaultBranch, "dev")
 	_, err = f.m.RefreshDefaultBranch(f.ctx, api.ID)
@@ -199,7 +201,7 @@ func TestADeclaredDefaultIsChangedInReposYAMLOnly(t *testing.T) {
 
 func TestAcceptingAProposalKeepsTheBranches(t *testing.T) {
 	f, home, api := declaredClone(t, "    prod_branch: main\n")
-	_, err := f.m.writeEntry(f.ctx, api.ID, []repos.Edit{{Key: proto.RepoCommandKeySetup, Values: []string{"make"}}}, nil)
+	_, err := f.m.writeEntry(f.ctx, api.ID, []repos.Edit{{Key: proto.RepoCommandKeySetup, Values: []string{"make"}}}, repos.Branches{})
 	check(t, err)
 	equal(t, deliveryText(t, filepath.Join(home, repos.HomeFilePath)), "repos:\n  api:\n    prod_branch: main\n    setup: make\n")
 }
@@ -224,4 +226,13 @@ func TestRegisteringACloneAppliesItsDeclaredDefault(t *testing.T) {
 	check(t, err)
 	equal(t, *web.DefaultBranch, "dev")
 	equal(t, runGit(t, clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/dev")
+}
+
+func TestASaveKeepsWhatChangedInTheFileMeanwhile(t *testing.T) {
+	f, home, api := declaredClone(t, "    setup: make\n")
+	pulled := "repos:\n  api:\n    setup: make\n    prod_branch: main\n    checks: [make test]\n"
+	writeFile(t, home, repos.HomeFilePath, pulled)
+	_, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{Setup: new("make all")})
+	check(t, err)
+	equal(t, deliveryText(t, filepath.Join(home, repos.HomeFilePath)), strings.Replace(pulled, "setup: make\n", "setup: \"make all\"\n", 1))
 }

@@ -11125,7 +11125,7 @@ func (v *RepoSettings) encode(e *encoder) {
 	e.raw(`,"setup":`)
 	writeOption(&v.Setup, e, writeString)
 	e.raw(`,"checks":`)
-	writeList(&v.Checks, e, writeString)
+	writeOption(&v.Checks, e, func(v *[]string, e *encoder) { writeList(v, e, writeString) })
 	e.raw(`,"clean":`)
 	writeOption(&v.Clean, e, writeString)
 	e.raw(`}`)
@@ -11156,7 +11156,7 @@ func (v *RepoSettings) decode(d *decoder) {
 			}
 		case "checks":
 			if d.markSeen(&seen, 1<<4, "checks") {
-				readList(&v.Checks, d, readString)
+				readOption(&v.Checks, d, func(v *[]string, d *decoder) { readList(v, d, readString) })
 			}
 		case "clean":
 			if d.markSeen(&seen, 1<<5, "clean") {

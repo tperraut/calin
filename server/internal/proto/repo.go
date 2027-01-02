@@ -254,15 +254,16 @@ const (
 	RepoCommandKeyClean  RepoCommandKey = "clean"
 )
 
-// `PUT /repos/{id}/settings`: a declared repo's branches and commands as they
-// should be. An absent or blank value, and an empty `checks`, remove the key.
+// `PUT /repos/{id}/settings`: the branches and commands of a declared repo that
+// change. An absent one stays as `repos.yaml` has it; a blank one, and an empty
+// `checks`, remove the key.
 type RepoSettings struct {
-	DefaultBranch *string  `json:"default_branch"`
-	DevBranch     *string  `json:"dev_branch"`
-	ProdBranch    *string  `json:"prod_branch"`
-	Setup         *string  `json:"setup"`
-	Checks        []string `json:"checks" wire:"default"`
-	Clean         *string  `json:"clean"`
+	DefaultBranch *string   `json:"default_branch" ts:"optional"`
+	DevBranch     *string   `json:"dev_branch" ts:"optional"`
+	ProdBranch    *string   `json:"prod_branch" ts:"optional"`
+	Setup         *string   `json:"setup" ts:"optional"`
+	Checks        *[]string `json:"checks" ts:"optional"`
+	Clean         *string   `json:"clean" ts:"optional"`
 }
 
 // `PUT /repos/{id}/default-branch`: one of `GET /repos/{id}/branches`.

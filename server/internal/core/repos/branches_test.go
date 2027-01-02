@@ -71,7 +71,7 @@ func TestBranchesAreParsed(t *testing.T) {
 
 func TestBranchesAreWrittenWithTheCommandsInOneEdit(t *testing.T) {
 	dir := homeWith(t, commandsFile)
-	all := &Branches{new("dev"), new("release/1.0"), new("main")}
+	all := Branches{new("dev"), new("release/1.0"), new("main")}
 	must(t, SetEntry(dir, "api", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}}, all))
 	after := read(t, dir+"/"+HomeFilePath)
 	want := strings.Replace(commandsFile, "\"cargo fetch\"", "make", 1)
@@ -79,7 +79,7 @@ func TestBranchesAreWrittenWithTheCommandsInOneEdit(t *testing.T) {
 	if after != want {
 		t.Fatal(after)
 	}
-	must(t, SetEntry(dir, "api", nil, &Branches{Prod: new("live")}))
+	must(t, SetEntry(dir, "api", nil, Branches{new(""), new(" "), new("live")}))
 	if got, want := read(t, dir+"/"+HomeFilePath), strings.Replace(strings.Replace(want, "    default_branch: dev\n    dev_branch: \"release/1.0\"\n", "", 1), "prod_branch: main", "prod_branch: live", 1); got != want {
 		t.Fatal(got)
 	}
@@ -87,7 +87,7 @@ func TestBranchesAreWrittenWithTheCommandsInOneEdit(t *testing.T) {
 
 func TestCommandEditsKeepTheBranches(t *testing.T) {
 	src := "repos:\n  api:\n    prod_branch: main # live\n"
-	after, err := WithEntry(src, "api", []Edit{{proto.RepoCommandKeyClean, []string{"make"}}}, nil)
+	after, err := WithEntry(src, "api", []Edit{{proto.RepoCommandKeyClean, []string{"make"}}}, Branches{})
 	must(t, err)
 	if after != src+"    clean: make\n" {
 		t.Fatal(after)
@@ -96,7 +96,7 @@ func TestCommandEditsKeepTheBranches(t *testing.T) {
 
 func TestABranchNameCannotAddAKey(t *testing.T) {
 	for _, evil := range []string{"x\n    setup: pwned", "x\"\n  evil: {}", "null", "a: b"} {
-		after, err := WithEntry(commandsFile, "web", nil, &Branches{Dev: &evil})
+		after, err := WithEntry(commandsFile, "web", nil, Branches{Dev: &evil})
 		if err != nil {
 			continue
 		}
@@ -189,7 +189,7 @@ func TestCheckBranches(t *testing.T) {
 		return CheckBranches(t.Context(), m.home, m.named(name), b)
 	}
 	got, err := checked("api", Branches{new(" dev "), new(""), new("old")})
-	if err != nil || !reflect.DeepEqual(got, Branches{Default: new("dev"), Prod: new("old")}) {
+	if err != nil || !reflect.DeepEqual(got, Branches{new("dev"), new(""), new("old")}) {
 		t.Error(got, err)
 	}
 	if got, err := checked("gone", Branches{Dev: new("any/thing")}); err != nil || *got.Dev != "any/thing" {
@@ -204,6 +204,7 @@ func TestCheckBranches(t *testing.T) {
 		{"api", Branches{Dev: new("old")}, core.Missing},
 		{"api", Branches{Prod: new("a b")}, core.Invalid},
 		{"gone", Branches{Default: new("-x")}, core.Invalid},
+		{"gone", Branches{Default: new("HEAD")}, core.Invalid},
 		{"gone", Branches{Dev: new("x..y")}, core.Invalid},
 		{"gone", Branches{Prod: new("ma\u202ein")}, core.Invalid},
 	} {
@@ -229,7 +230,7 @@ func TestASaveLeavesTheLinesOfUnchangedKeysAsTheyAre(t *testing.T) {
 	entry := "repos:\n  api:\n    dev_branch: qa # shared with web\n      # until March\n    checks:\n      - make test # slow\n"
 	after, err := WithEntry(entry, "api", []Edit{
 		{proto.RepoCommandKeySetup, []string{"make"}}, {proto.RepoCommandKeyChecks, []string{"make test"}}, {proto.RepoCommandKeyClean, nil},
-	}, &Branches{Dev: new("qa")})
+	}, Branches{Dev: new("qa")})
 	must(t, err)
 	if want := entry + "    setup: \"make\"\n"; after != want && after != entry+"    setup: make\n" {
 		t.Fatal(after)

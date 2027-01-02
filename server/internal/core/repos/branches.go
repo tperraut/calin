@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"calin/internal/core"
-	"calin/internal/core/settings"
 	"calin/internal/git"
 	"calin/internal/proto"
 	"calin/internal/text"
@@ -32,21 +31,24 @@ func (b *Branches) keys() []branchKey {
 func checkBranchName(ctx context.Context, home, name string) error {
 	err := git.CheckBranchName(ctx, home, name)
 	_, refused := errors.AsType[*git.CommandError](err)
-	if refused || err == nil && strings.ContainsFunc(name, hidden) {
+	if refused || err == nil && (name == "HEAD" || strings.ContainsFunc(name, hidden)) {
 		return core.Errorf(core.Invalid, "%s is not a valid branch name", text.Quote(name))
 	}
 	return core.GitFailure(err)
 }
 
-// CheckBranches gives the branches as they are written for repo: trimmed, a blank one absent. One
-// that changes must be a branch name (Invalid) and, when the repo has a clone, a branch of its
+// CheckBranches trims the branches wanted for repo: an absent one stays as it is, a blank one is
+// removed. Another that changes must be a branch name (Invalid) and, when the repo has a clone, a branch of its
 // origin (Missing).
 func CheckBranches(ctx context.Context, home string, repo proto.Repo, wanted Branches) (Branches, error) {
 	now := Branches{repo.DeclaredDefaultBranch, repo.DevBranch, repo.ProdBranch}
 	declared := now.keys()
 	for i, k := range wanted.keys() {
-		*k.branch = settings.Filled(*k.branch)
-		if *k.branch == nil || reflect.DeepEqual(*k.branch, *declared[i].branch) {
+		if *k.branch == nil {
+			continue
+		}
+		*k.branch = new(strings.TrimSpace(**k.branch))
+		if **k.branch == "" || reflect.DeepEqual(*k.branch, *declared[i].branch) {
 			continue
 		}
 		if err := checkBranchName(ctx, home, **k.branch); err != nil {

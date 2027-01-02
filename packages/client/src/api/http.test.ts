@@ -251,11 +251,9 @@ describe("http api", () => {
     const saved = { repos, status: { home_repo: "/code/home", repos_file_uncommitted: true } };
     const wanted: RepoSettings = {
       default_branch: "dev",
-      dev_branch: null,
+      dev_branch: "",
       prod_branch: "main",
-      setup: null,
       checks: ["make"],
-      clean: null,
     };
     const { api, fetchFn } = setup((input) => {
       if (input.endsWith("/repos/r%2F1/settings")) return Promise.resolve(json(saved));

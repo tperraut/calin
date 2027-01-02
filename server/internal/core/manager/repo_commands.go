@@ -14,16 +14,22 @@ import (
 	"calin/internal/proto"
 )
 
-// SetRepoSettings replaces a declared repo's branches and commands in repos.yaml, with one write,
-// then reads the repo list again, so they apply at once. Missing for an unknown repo or a new
+// SetRepoSettings changes the wanted branches and commands of a declared repo in repos.yaml, with
+// one write, then reads the repo list again, so they apply at once. Missing for an unknown repo or a new
 // branch its clone does not have on origin, Conflict for a repo the home repo does not declare,
 // Invalid for a value that is not one command or no branch name.
 func (m *Manager) SetRepoSettings(ctx context.Context, id string, wanted proto.RepoSettings) (proto.RepoSettingsSaved, error) {
-	return m.writeEntry(context.WithoutCancel(ctx), id, []repos.Edit{
-		{Key: proto.RepoCommandKeySetup, Values: []string{orEmpty(wanted.Setup)}},
-		{Key: proto.RepoCommandKeyChecks, Values: wanted.Checks},
-		{Key: proto.RepoCommandKeyClean, Values: []string{orEmpty(wanted.Clean)}},
-	}, &repos.Branches{Default: wanted.DefaultBranch, Dev: wanted.DevBranch, Prod: wanted.ProdBranch})
+	var edits []repos.Edit
+	if wanted.Setup != nil {
+		edits = append(edits, repos.Edit{Key: proto.RepoCommandKeySetup, Values: []string{*wanted.Setup}})
+	}
+	if wanted.Checks != nil {
+		edits = append(edits, repos.Edit{Key: proto.RepoCommandKeyChecks, Values: *wanted.Checks})
+	}
+	if wanted.Clean != nil {
+		edits = append(edits, repos.Edit{Key: proto.RepoCommandKeyClean, Values: []string{*wanted.Clean}})
+	}
+	return m.writeEntry(context.WithoutCancel(ctx), id, edits, repos.Branches{Default: wanted.DefaultBranch, Dev: wanted.DevBranch, Prod: wanted.ProdBranch})
 }
 
 func declaredRepo(repo *proto.Repo) error {
@@ -33,7 +39,7 @@ func declaredRepo(repo *proto.Repo) error {
 	return nil
 }
 
-func (m *Manager) writeEntry(ctx context.Context, id string, edits []repos.Edit, branches *repos.Branches) (proto.RepoSettingsSaved, error) {
+func (m *Manager) writeEntry(ctx context.Context, id string, edits []repos.Edit, branches repos.Branches) (proto.RepoSettingsSaved, error) {
 	var saved proto.RepoSettingsSaved
 	repo := m.repos.Get(id)
 	if repo == nil {
@@ -46,12 +52,9 @@ func (m *Manager) writeEntry(ctx context.Context, id string, edits []repos.Edit,
 	if err != nil {
 		return saved, err
 	}
-	if branches != nil {
-		checked, err := repos.CheckBranches(ctx, home, *repo, *branches)
-		if err != nil {
-			return saved, err
-		}
-		branches = &checked
+	branches, err = repos.CheckBranches(ctx, home, *repo, branches)
+	if err != nil {
+		return saved, err
 	}
 	if err := repos.SetEntry(home, repo.Name, edits, branches); err != nil {
 		return saved, err
@@ -165,7 +168,7 @@ func (m *Manager) decideProposal(ctx context.Context, id string, accept bool) (p
 	}
 	if accept {
 		p := file.Proposals[at]
-		saved, err = m.writeEntry(ctx, p.RepoID, []repos.Edit{{Key: p.Key, Values: p.Value}}, nil)
+		saved, err = m.writeEntry(ctx, p.RepoID, []repos.Edit{{Key: p.Key, Values: p.Value}}, repos.Branches{})
 		if err != nil {
 			return saved, err
 		}
