@@ -5,10 +5,12 @@ import (
 	"calin/internal/proto"
 	"calin/internal/testkit"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -52,6 +54,46 @@ func TestFailedRenameCleansUpTemporaryFile(t *testing.T) {
 	}
 }
 
+// refuseSync makes path a file that takes writes and fails to sync. written is what it took.
+func refuseSync(t *testing.T, path string) (written func() string) {
+	t.Helper()
+	var reader *os.File
+	closeWriter := func() error { return nil }
+	if runtime.GOOS == "darwin" {
+		// macOS syncs a pipe without an error, and a socket not at all.
+		ends, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writer := os.NewFile(uintptr(ends[0]), "writer")
+		t.Cleanup(func() { writer.Close() })
+		closeWriter, reader = writer.Close, os.NewFile(uintptr(ends[1]), "reader")
+		if err := os.Symlink(fmt.Sprintf("/dev/fd/%d", ends[0]), path); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := syscall.Mkfifo(path, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if reader, err = os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { reader.Close() })
+	return func() string {
+		t.Helper()
+		if err := closeWriter(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got)
+	}
+}
+
 func TestWriteJSONReplacesAfterSync(t *testing.T) {
 	path := t.TempDir() + "/settings"
 	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
@@ -61,19 +103,12 @@ func TestWriteJSONReplacesAfterSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := path + ".tmp"
-	if err := syscall.Mkfifo(tmp, 0600); err != nil {
-		t.Fatal(err)
-	}
-	pipe, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pipe.Close()
+	written := refuseSync(t, tmp)
 	if err := WriteJSON(path, 42); !IsKind(err, IO) {
 		t.Fatal(err)
 	}
-	if got, err := io.ReadAll(pipe); err != nil || string(got) != "42\n" {
-		t.Fatal(string(got), err)
+	if got := written(); got != "42\n" {
+		t.Fatal(got)
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != "old" {
 		t.Fatal(string(got), err)

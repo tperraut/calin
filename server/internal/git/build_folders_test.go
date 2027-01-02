@@ -229,11 +229,13 @@ func TestIgnoredFileIsMentionedOnlyUnderTheNameOfABuildFolder(t *testing.T) {
 	repo := newSandbox(t).repo("app")
 	write(t, repo, ".gitignore", "target\nother\n")
 	commitAll(t, repo, "ignore")
-	write(t, repo, ".GIT/target", "x")
-	write(t, repo, ".GIT/other", "x")
-	write(t, repo, ".GIT/plain", "x")
+	// On a disk that ignores case, git would not list `.GIT`, and `.GIT` at the root is the repo's own `.git`.
+	git(t, repo, "config", "core.ignorecase", "false")
+	write(t, repo, "web/.GIT/target", "x")
+	write(t, repo, "web/.GIT/other", "x")
+	write(t, repo, "web/.GIT/plain", "x")
 	equal(t, must(FreeBuildFolders(t.Context(), repo))(t), BuildFolders{Kept: []KeptFolder{
-		{".GIT/target", "invalid path \".GIT/target\": `.git` is off limits"},
+		{"web/.GIT/target", "invalid path \"web/.GIT/target\": `.git` is off limits"},
 	}})
 }
 
