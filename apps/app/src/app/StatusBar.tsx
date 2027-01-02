@@ -30,9 +30,9 @@ export function StatusBar() {
       ? "Doctor"
       : `Doctor: ${warnings()} ${warnings() === 1 ? "warning" : "warnings"}`;
   return (
-    <footer class="flex flex-none items-center gap-4 border-t border-line bg-panel px-4 py-1 text-small text-muted">
+    <footer class="flex flex-none items-center gap-4 border-t border-line bg-panel px-4 py-1 max-[1112px]:gap-2 text-small text-muted">
       {/* Both sides take the same share of the bar, so the plan's use stays in its middle. */}
-      <div class="flex flex-1 items-center gap-4">
+      <div class="flex flex-1 items-center gap-4 max-[1112px]:gap-2">
         <IconButton
           icon="leftPanel"
           label="Show or hide the left panel"
@@ -47,7 +47,7 @@ export function StatusBar() {
       </div>
       {/* The plan's use sits in the middle, each window with its time left beside it. */}
       <UsageArea cost={false} times class="flex-none" />
-      <div class="@container flex min-w-0 flex-1 items-center justify-end gap-4">
+      <div class="@container flex min-w-0 flex-1 items-center justify-end gap-4 max-[1112px]:gap-2">
         <MemoryUse />
         <a
           href={href({ view: "settings", page: "usage" })}
