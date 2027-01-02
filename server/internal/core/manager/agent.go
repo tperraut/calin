@@ -257,6 +257,7 @@ func (d *driver) closeAgent() {
 		d.agent.handle.Close()
 		d.agent.handle = nil
 	}
+	d.held = nil
 	d.revokeToken()
 	d.disarmUnheeded()
 	clear(d.agent.taskCalls)
@@ -288,6 +289,10 @@ func (d *driver) agentExited() error {
 	// Whatever it left running inside its process went with it.
 	if err := d.closeAgents(&followed, proto.AgentStatusStopped, proto.AgentStatusDone); err != nil {
 		return err
+	}
+	// The held turn starts the agent again, and what else waits follows it.
+	if d.holdsTurn() {
+		return nil
 	}
 	// A workflow node that is not the lead's holds what waits for it.
 	if d.workflow.holdsLead() {

@@ -248,7 +248,8 @@ for a turn that never comes. An id echoed twice counts once.
 A permission request is always answered, so that the CLI never waits on one. Asked while no turn of
 Calin's runs (by a turn the CLI began by itself, or by a subagent in the background), it gets the
 policy's answer, and a no with the reason when it would need the user. A background subagent whose
-request still waits for the user when the lead's turn ends gets that no too.
+request still waits for the user when the lead's turn ends gets that no too. One the user has
+answered, while the session waits for a slot, gets that answer when the turn ends.
 
 Calin also shows an agent that runs and produces nothing, whatever the cause. A lead whose turn
 runs with no tool call open and no output for 15 minutes (`SilentAfter`) gives its session, and the

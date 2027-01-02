@@ -5,6 +5,7 @@ import (
 	"calin/internal/core/store"
 	"calin/internal/proto"
 	"fmt"
+	"slices"
 )
 
 const (
@@ -35,7 +36,7 @@ func (d *driver) beginTurn(next input) error {
 	}
 	// What the agent is handed, which may say more than the user wrote.
 	text = d.withNotes(text)
-	d.turn.text = &text
+	d.turn.startText(text, next.eventID)
 	if d.restartNeeded() {
 		if err := d.stopAgent(); err != nil {
 			return err
@@ -130,7 +131,7 @@ func (d *driver) afterTurn() error {
 	// starts by itself (`Runner`, "Input during a turn"). Nothing is sent again.
 	if len(d.inbox.sent) > 0 {
 		unread := d.inbox.sent[0]
-		d.turn.text = &unread.text
+		d.turn.startText(unread.text, unread.eventID)
 		return d.turnBoundary(unread.eventID)
 	}
 	if len(d.inbox.pending) == 0 {
@@ -197,7 +198,7 @@ func (d *driver) nextTurn(next input) error {
 		return err
 	}
 	next.text = d.withNotes(next.text)
-	d.turn.text = &next.text
+	d.turn.startText(next.text, next.eventID)
 	if err := d.sendToAgent(next); err != nil {
 		return err
 	}
@@ -301,7 +302,7 @@ func (d *driver) forgetTurn() {
 func (d *driver) clearTurnActivity() {
 	d.disarmUnheeded()
 	clear(d.turn.items)
-	d.held = nil
+	d.held = slices.DeleteFunc(d.held, func(one heldDecision) bool { return !d.isSubagents(&one.request) })
 }
 
 func tooManyChanges(more int, repo string) *proto.EventError {

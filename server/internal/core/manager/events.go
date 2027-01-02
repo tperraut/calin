@@ -214,7 +214,12 @@ func (d *driver) onOutput(output agents.Output) error {
 		return d.turnEnded()
 	case agents.Exited:
 		if output.Error != nil {
-			return d.fail(*output.Error)
+			if !d.holdsTurn() {
+				return d.fail(*output.Error)
+			}
+			if err := d.recordError(*output.Error); err != nil {
+				return err
+			}
 		}
 		return d.agentExited()
 	}

@@ -197,6 +197,83 @@ func TestALimitHitInATurnTheAgentBeganByItselfIsWaitedForAndTheLeadGoesOn(t *tes
 	})
 }
 
+func TestAnAgentThatExitsDuringTheWaitLeavesItArmedAndTheHeldTurnStartsItAgain(t *testing.T) {
+	hit := agents.LimitReached{Window: new("five_hour"), ResetsAt: new(limitsT0 + 3*limitsHour)}
+	for name, test := range map[string]struct {
+		outputs []agents.Output
+		asked   string
+	}{
+		"in a turn of Calin's":            {[]agents.Output{hit, agents.TurnEnded{}}, "go"},
+		"in a turn it began by itself":    {[]agents.Output{agents.TurnEnded{}, hit}, "Continue where you stopped."},
+		"with an error, and none running": {[]agents.Output{agents.TurnEnded{}, hit}, "Continue where you stopped."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onFakeTime(t, func(t *testing.T) {
+				f := start(t, t.TempDir(), timed(resumeMinDelay))
+				id, agent := f.puppet("go")
+				agent.emit(t, test.outputs...)
+				f.until(id, 0, proto.SessionStatusWaiting)
+				exit := agents.Exited{}
+				if strings.HasPrefix(name, "with an error") {
+					exit.Error = new("killed")
+				}
+				agent.emit(t, exit)
+				synctest.Wait()
+				equal(t, *f.get(id).Session.Attention, proto.AttentionLimit)
+				f.wantDue(id, limitsT0+3*limitsHour+resumeMargin)
+				f.wantNoStart()
+				check(t, f.m.Resume(f.ctx, id))
+				again := f.agentOf(id)
+				equal(t, again.params.Prompt, test.asked)
+				again.emit(t, agents.TurnEnded{})
+				f.until(id, again.params.StartSeq, proto.SessionStatusReview)
+			})
+		})
+	}
+}
+
+func TestAnExitDuringTheWaitKeepsWhatTheAgentDidNotReadForAfterTheHeldTurn(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := newFixture(t)
+		id, agent := f.callingTurn()
+		f.send(id, "second")
+		agent.wantInput(t, agents.UserMessage("second"))
+		f.runsOut(agent, 0, new(farReset))
+		agent.emit(t, agents.Exited{})
+		synctest.Wait()
+		f.wantNoStart()
+		equal(t, *f.get(id).Session.Attention, proto.AttentionLimit)
+		check(t, f.m.Resume(f.ctx, id))
+		again := f.agentOf(id)
+		equal(t, again.params.Prompt, "first")
+		again.emit(t, agents.InputTaken{}, agents.TurnEnded{})
+		again.wantInput(t, agents.UserMessage("second"))
+	})
+}
+
+func TestTheHeldTurnIsAllTheAgentReadInIt(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := newFixture(t)
+		id, agent := f.callingTurn()
+		for _, text := range []string{"red", "green", "blue"} {
+			f.send(id, text)
+			agent.wantInput(t, agents.UserMessage(text))
+		}
+		// One turn ends, and the agent reads two of the three in the next; the last, while the session waits.
+		agent.emit(t, agents.TurnEnded{}, agents.InputTaken{}, agents.InputTaken{})
+		f.runsOut(agent, 0, new(farReset))
+		agent.emit(t, agents.InputTaken{})
+		synctest.Wait()
+		check(t, f.m.Resume(f.ctx, id))
+		agent.wantInput(t, agents.UserMessage("red\n\ngreen\n\nblue"))
+		// It runs out again: the same turn, each message once.
+		agent.emit(t, agents.InputTaken{})
+		f.runsOut(agent, f.headOf(id), new(farReset))
+		check(t, f.m.Resume(f.ctx, id))
+		agent.wantInput(t, agents.UserMessage("red\n\ngreen\n\nblue"))
+	})
+}
+
 func TestASessionWithTheSettingOffIsNeverArmed(t *testing.T) {
 	onFakeTime(t, func(t *testing.T) {
 		f := start(t, t.TempDir(), timed(resumeMinDelay))

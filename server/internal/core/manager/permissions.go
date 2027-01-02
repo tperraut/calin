@@ -249,16 +249,17 @@ func (d *driver) expirePermissions() error {
 // refuseSubagents answers the subagents that go on after the turn and wait for the user, as if they
 // asked now: between turns.
 func (d *driver) refuseSubagents() error {
-	open := slices.Collect(maps.Values(d.agent.subagents))
-	waiting := d.takeRequests(func(request *openRequest) bool {
-		return request.agentID != nil && slices.Contains(open, *request.agentID)
-	})
-	for _, request := range waiting {
+	for _, request := range d.takeRequests(d.isSubagents) {
 		if err := d.decided(request, proto.PermissionDecisionDeny, proto.DecisionSourceExpired, new(noTurnToAsk)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// isSubagents is true for a request of a subagent that is open.
+func (d *driver) isSubagents(request *openRequest) bool {
+	return request.agentID != nil && slices.Contains(slices.Collect(maps.Values(d.agent.subagents)), *request.agentID)
 }
 
 // permissionVoid closes a request that nobody waits for any more.

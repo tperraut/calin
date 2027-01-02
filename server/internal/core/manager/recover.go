@@ -37,6 +37,10 @@ func (m *Manager) recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	background, err := m.store.SessionsWithSubagents(ctx)
+	if err != nil {
+		return err
+	}
 	sessions, err := m.store.Sessions(ctx)
 	if err != nil {
 		return err
@@ -56,7 +60,7 @@ func (m *Manager) recover(ctx context.Context) error {
 		if left.lost {
 			left.questions = questions[session.ID]
 		}
-		left.background = leavesBackgroundWork(&session)
+		left.background = !left.lost && background[session.ID]
 		if compaction, found := compactions[session.ID]; found {
 			left.compaction = &compaction
 		}
@@ -77,13 +81,6 @@ func (m *Manager) recover(ctx context.Context) error {
 // the session goes on by itself or by the user's word.
 func lostByRestart(session *proto.Session) bool {
 	return atWork(session.Status) && !waitsOnLimit(session)
-}
-
-// leavesBackgroundWork is true for a session at rest that the index shows working: it has a
-// subagent or a command left running, whose process dies with the server.
-func leavesBackgroundWork(session *proto.Session) bool {
-	return !lostByRestart(session) && session.Attention != nil &&
-		(*session.Attention == proto.AttentionWorking || *session.Attention == proto.AttentionSilent)
 }
 
 func bySession[T any](items []T, sessionID func(T) string) map[string][]T {

@@ -134,8 +134,10 @@ type turnState struct {
 	unheeded *time.Timer
 	// cause is the input the turn answers: the parent of its events.
 	cause *string
-	// text is what the turn was started with, before any handoff.
+	// text is what the turn was started with, before any handoff, then what the agent read during it.
 	text *string
+	// opening is the input text starts with.
+	opening string
 	// open are the permission requests that wait for the user.
 	open []openRequest
 	// items are the running ones, by item id.
@@ -145,6 +147,8 @@ type turnState struct {
 	// limitHit is set once the runner said the turn ran out of the plan's allowance.
 	limitHit *agents.LimitReached
 }
+
+func (t *turnState) startText(text, inputID string) { t.text, t.opening = &text, inputID }
 
 // turnItem is an item of the current turn that is still running.
 type turnItem struct {
@@ -265,7 +269,7 @@ func (d *driver) drive() {
 // exist in this goroutine.
 func (d *driver) idle() bool {
 	return d.agent.handle == nil && d.preparation == nil && d.attach.current == nil &&
-		d.parked == nil && d.workflow.idle()
+		d.parked == nil && !d.holdsTurn() && d.workflow.idle()
 }
 
 // step waits for whatever comes first and handles it. A source that is not there never yields.

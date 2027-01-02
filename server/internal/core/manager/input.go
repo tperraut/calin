@@ -140,10 +140,6 @@ func (d *driver) handMidTurn(next input) error {
 		return err
 	}
 	next.text = d.withNotes(next.text)
-	// A turn that runs out of the allowance is handed over with all it read.
-	if d.turn.text != nil {
-		d.turn.text = new(*d.turn.text + "\n\n" + next.text)
-	}
 	return d.sendToAgent(next)
 }
 
@@ -204,7 +200,22 @@ func (d *driver) inputTaken() error {
 	taken := d.inbox.sent[0]
 	d.inbox.sent = d.inbox.sent[1:]
 	d.turn.cause = &taken.eventID
+	d.noteRead(taken)
 	return d.inputHanded(taken.eventID)
+}
+
+// noteRead adds an input to the turn that runs or is held: one that runs out of the allowance is handed
+// over with all the agent read.
+func (d *driver) noteRead(taken input) {
+	if taken.eventID == d.turn.opening {
+		return
+	}
+	switch {
+	case d.paused != nil:
+		d.paused.text += "\n\n" + taken.text
+	case d.turn.text != nil:
+		d.turn.text = new(*d.turn.text + "\n\n" + taken.text)
+	}
 }
 
 // inputHanded ends the wait of an input, when one is on record.

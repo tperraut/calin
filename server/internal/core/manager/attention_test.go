@@ -79,8 +79,3 @@ func TestALeadThatRunsAndSaysNothingIsShownSilentAndLeftAlone(t *testing.T) {
 		f.wantAttention(id, proto.AttentionReview)
 	})
 }
-
-func TestARestartEndsTheBackgroundWorkOfATaskWhoseChildWentSilent(t *testing.T) {
-	task := &proto.Session{Status: proto.SessionStatusReview, Attention: new(proto.AttentionSilent)}
-	equal(t, leavesBackgroundWork(task), true)
-}

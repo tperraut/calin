@@ -130,7 +130,10 @@ and:
 - **Waiting**, when fallback is off, empty, or no pair is left: the session becomes `waiting`
   with the reason `limit`, the transcript says why, and the app shows the reset time from the
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
-  the session waits on a limit). A message sent meanwhile starts a turn as usual.
+  the session waits on a limit). A message sent meanwhile starts a turn as usual. The cut turn is
+  its own text and every message the agent read during it. An agent that exits meanwhile, with an
+  error or not, changes nothing but that it is started again for the cut turn: no agent is needed
+  to wait. What it was written and did not read follows that turn.
 
 The limit can also stop a turn the CLI began by itself while the lead rested (a background command
 ended, a wakeup fell due). A session in `review` then goes on or waits the same way, and what it

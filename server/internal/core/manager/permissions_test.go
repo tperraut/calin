@@ -298,6 +298,21 @@ func TestARequestABackgroundSubagentStillWaitsOnWhenTheTurnEndsIsRefusedToIt(t *
 	equal(t, f.openPermissions(), []string{})
 }
 
+func TestAnAnswerThatWaitsForASlotReachesTheBackgroundSubagentWhenTheTurnEnds(t *testing.T) {
+	f := queueOf(t, 1)
+	id, agent := f.createRunning("first")
+	agent.emit(t, agents.SubagentStart{Key: "s1", Role: "general-purpose", Description: "look around"}, subagentAsks("p1"))
+	f.until(id, 0, nowWaiting)
+	// Another session has taken the slot: the answer waits for one.
+	f.createRunning("second")
+	f.allow(id, "p1")
+	f.wantStatuses([]string{id}, nowQueued)
+	agent.wantNoInput(t)
+	agent.emit(t, agents.TurnEnded{})
+	agent.wantInput(t, decided("p1", proto.PermissionDecisionAllow, nil))
+	f.until(id, 0, nowReview)
+}
+
 func TestInterruptingAWaitingSessionExpiresItsRequestAndEndsTheTurn(t *testing.T) {
 	f := newFixture(t)
 	id := f.create(requestIn(proto.PermissionModeAsk, "interrupt me", "")).Session.ID

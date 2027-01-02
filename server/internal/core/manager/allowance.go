@@ -24,6 +24,11 @@ type pausedTurn struct {
 
 func (p *pausedTurn) input() input { return input{p.text, orEmpty(p.cause)} }
 
+// holdsTurn is true while the session waits with a turn that needs no agent before it runs.
+func (d *driver) holdsTurn() bool {
+	return d.paused != nil && d.status == proto.SessionStatusWaiting
+}
+
 // reportLimits keeps the agent's report of the plan limits and logs it when the rule of the
 // integrations spec, section 1, says to.
 func (d *driver) reportLimits(windows []proto.LimitWindow) error {

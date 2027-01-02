@@ -230,9 +230,13 @@ func (m *Manager) TasksARestartStops(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	background, err := m.store.SessionsWithSubagents(ctx)
+	if err != nil {
+		return 0, err
+	}
 	stopped := map[string]bool{}
 	for _, session := range sessions {
-		if m.refuseImported(session.ID) != nil || !lostByRestart(&session) && !leavesBackgroundWork(&session) {
+		if m.refuseImported(session.ID) != nil || !lostByRestart(&session) && !background[session.ID] {
 			continue
 		}
 		root := &session

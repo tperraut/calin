@@ -327,6 +327,18 @@ func (s *Store) OpenCompactions(ctx context.Context) (map[string]OpenCompaction,
 	return call(ctx, s, func() (map[string]OpenCompaction, error) { return openCompactions(s.db) })
 }
 
+// SessionsWithSubagents are the sessions with a subagent, or a command left in the background, that runs.
+func (s *Store) SessionsWithSubagents(ctx context.Context) (map[string]bool, error) {
+	return call(ctx, s, func() (map[string]bool, error) {
+		running := map[string]bool{}
+		err := s.db.query("SELECT session_id FROM agents WHERE kind = 'subagent' AND status = 'running'", func(r *row) bool {
+			running[r.text(0)] = true
+			return true
+		})
+		return running, err
+	})
+}
+
 // AllowedTools lists the tools the user allowed for the whole session, by name.
 func (s *Store) AllowedTools(ctx context.Context, sessionID string) ([]string, error) {
 	return call(ctx, s, func() ([]string, error) { return allowedTools(s.db, sessionID) })
