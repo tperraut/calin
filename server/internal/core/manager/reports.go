@@ -40,8 +40,8 @@ const (
 )
 
 // AgentReport keeps summary as what the agent's child session reports when it next reaches `review`
-// or `failed`, and sends it at once when the session is at rest already. Conflict when the session was not dispatched by another, Invalid for a blank
-// summary.
+// or `failed`, and sends it at once when the session is at rest already. Conflict when the session
+// was not dispatched by another, Invalid for a blank summary.
 func (m *Manager) AgentReport(ctx context.Context, agent core.AgentRef, summary string) error {
 	summary = strings.TrimSpace(summary)
 	if summary == "" {
