@@ -255,6 +255,8 @@ Calin also shows an agent that runs and produces nothing, whatever the cause. A 
 runs with no tool call open and no output for 15 minutes (`SilentAfter`) gives its session, and the
 task above it, the attention `silent`. The index works it out from the agent's last output and the
 clock; no event records it, so once a minute the store announces the sessions that fell silent.
+The 15 minutes start again when the turn begins and when the session is `running` again, so a wait
+for a slot, a limit or the user is not silence.
 Nothing is interrupted or restarted.
 
 Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool

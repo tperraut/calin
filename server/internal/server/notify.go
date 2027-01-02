@@ -121,14 +121,15 @@ func (w *watcher) seen(ctx context.Context, session *proto.Session) {
 	previous, known := w.known[session.ID]
 	now := standingOf(session)
 	w.known[session.ID] = now
-	if !known || session.UpdatedAt < w.started {
+	if !known {
 		return
 	}
+	// A task that rests while its team works is not updated by what its team does.
 	if now.silent && !previous.silent {
 		w.notify(session, proto.PushKindWaiting, session.Title, silentAgent)
 		return
 	}
-	if previous.status == now.status {
+	if previous.status == now.status || session.UpdatedAt < w.started {
 		return
 	}
 	kind := pushKind(session)

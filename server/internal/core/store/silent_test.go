@@ -56,6 +56,48 @@ func TestATurnThatBeginsIsNotSilentForWhatTheLastOneLeft(t *testing.T) {
 	})
 }
 
+func TestTheTimeATurnOrItsSessionWaitedToRunIsNotSilence(t *testing.T) {
+	for name, runs := range map[string]func(s *Store, id, input string){
+		"a new session waited for a slot": func(s *Store, id, input string) {
+			time.Sleep(2 * SilentAfter)
+			add(s, id, "", status(proto.SessionStatusRunning))
+			must(s.Append(ctx, id, EventDraft{Body: spawned(agent("lead", id)), ParentID: &input}))
+		},
+		"a turn waited for a limit to reset": func(s *Store, id, input string) {
+			add(s, id, "", status(proto.SessionStatusRunning))
+			must(s.Append(ctx, id, EventDraft{Body: spawned(agent("lead", id)), ParentID: &input}))
+			add(s, id, "lead", agentStatus(proto.AgentStatusIdle))
+			add(s, id, "", waiting(WaitingForReset))
+			time.Sleep(2 * SilentAfter)
+			add(s, id, "", status(proto.SessionStatusRunning))
+			must(s.Append(ctx, id, EventDraft{AgentID: new("lead"), Body: agentStatus(proto.AgentStatusRunning), ParentID: &input}))
+		},
+		"a first turn in a session that ran": func(s *Store, id, input string) {
+			add(s, id, "", status(proto.SessionStatusRunning))
+			time.Sleep(2 * SilentAfter)
+			must(s.Append(ctx, id, EventDraft{Body: spawned(agent("lead", id)), ParentID: &input}))
+		},
+		"a turn waited for the user": func(s *Store, id, _ string) {
+			add(s, id, "", status(proto.SessionStatusRunning))
+			add(s, id, "", spawned(agent("lead", id)))
+			add(s, id, "", waiting(WaitingForAnswer))
+			time.Sleep(2 * SilentAfter)
+			add(s, id, "", status(proto.SessionStatusRunning))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := open(t, t.TempDir())
+				id := create(s, "work").ID
+				runs(s, id, add(s, id, "", message("go")).ID)
+				same(t, attentionOf(s, id), proto.AttentionWorking)
+				time.Sleep(SilentAfter)
+				same(t, attentionOf(s, id), proto.AttentionSilent)
+			})
+		})
+	}
+}
+
 func TestALeadThatWaitsOnSomethingIsNotSilent(t *testing.T) {
 	for name, waits := range map[string]func(s *Store, id string){
 		"a tool call": func(s *Store, id string) {

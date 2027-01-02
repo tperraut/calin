@@ -10,11 +10,15 @@ import (
 // for the user.
 const SilentAfter = 15 * time.Minute
 
-// isSilentLead holds for a row of agents that is a lead silent for SilentAfter.
+// isSilentLead holds for a row of agents that is a lead silent for SilentAfter. What its turn answers, or
+// the session, may have waited before it ran: that time is not the lead's.
 func isSilentLead() string {
 	return fmt.Sprintf(`(agents.kind = 'process' AND agents.status = 'running' AND COALESCE(last_output_ts, 0) <= %[1]d
          AND EXISTS (SELECT 1 FROM spans t WHERE t.session_id = agents.session_id AND t.kind = 'turn'
-             AND t.agent_id = agents.id AND t.end_ts IS NULL AND t.start_ts <= %[1]d)
+             AND t.agent_id = agents.id AND t.end_ts IS NULL
+             AND (SELECT ts FROM events b WHERE b.session_id = t.session_id AND b.seq = t.seq) <= %[1]d)
+         AND NOT EXISTS (SELECT 1 FROM session_states r WHERE r.session_id = agents.session_id
+             AND r.status = 'running' AND r.ts > %[1]d)
          AND NOT EXISTS (SELECT 1 FROM spans c WHERE c.session_id = agents.session_id AND c.kind = 'tool'
              AND c.agent_id = agents.id AND c.end_ts IS NULL))`, time.Now().Add(-SilentAfter).UnixMilli())
 }
