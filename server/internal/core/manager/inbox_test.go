@@ -265,6 +265,30 @@ func TestATurnTheAgentBeganByItselfIsAskedToGoOnAfterARestart(t *testing.T) {
 	equal(t, f.agentOf(id).params.Prompt, goOn)
 }
 
+func TestAMessageOfACutTurnThatHoldsOthersCannotBeTakenBack(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := newFixture(t)
+		f.limitTo(1)
+		id, agent := f.callingTurn()
+		f.send(id, "second")
+		agent.wantInput(t, agents.UserMessage("second"))
+		agent.emit(t, agents.InputTaken{})
+		f.runsOut(agent, 0, new(farReset))
+		_, other := f.createRunning("other")
+		check(t, f.m.Resume(f.ctx, id))
+		f.wantStatuses([]string{id}, nowQueued)
+		// The agent read both: taking one back is not to take the other with it.
+		for _, event := range f.log(id) {
+			if _, sent := event.Body.(*proto.EventUserMessage); sent {
+				_, err := f.m.WithdrawMessage(f.ctx, id, event.ID)
+				refused(t, err, core.Conflict, alreadyTaken().Error())
+			}
+		}
+		f.settleTurn(other)
+		agent.wantInput(t, agents.UserMessage("first\n\nsecond"))
+	})
+}
+
 func TestTakingBackTheHeldTurnWhileItWaitsForASlotLeavesTheSessionAtRest(t *testing.T) {
 	onFakeTime(t, func(t *testing.T) {
 		f := queueOf(t, 1)

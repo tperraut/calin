@@ -49,6 +49,9 @@ func (d *driver) withdraw(inputID string) (proto.WithdrawnMessage, error) {
 	// the session's own state.
 	case message.handed || !message.queued:
 		return proto.WithdrawnMessage{}, alreadyTaken()
+	case one != nil && len(one.ids) > 1:
+		// Joined with the others the agent read in a turn that was cut short.
+		return proto.WithdrawnMessage{}, alreadyTaken()
 	case isParked:
 		err = d.withdrawParked(inputID, launch.was)
 	case one != nil && (one.state != inputWaiting || d.preparation != nil && d.preparation.input == one):

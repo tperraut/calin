@@ -50,6 +50,7 @@ var stormFound = []uint64{
 	327, 1149, 2014, // a restart while the session waits on a limit
 	733,        // a cut turn of a message, after one the agent began by itself
 	1633, 2281, // the held turn taken back while it waits for a slot
+	15010, // a message taken back from a cut turn that holds another
 }
 
 type stormStep struct {

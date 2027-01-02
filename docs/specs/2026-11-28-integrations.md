@@ -137,6 +137,7 @@ and:
   needed to wait, nor to wait for a slot once the turn was resumed. What it was written and did not
   read follows that turn. A stop ends the cut turn with the session. Taking back a message that waited
   for a slot leaves the session waiting on the limit as before, its timer armed.
+  A message of a cut turn that holds others cannot be taken back: the agent read them all.
 
 The limit can also stop a turn the CLI began by itself while the lead rested (a background command
 ended, a wakeup fell due). A session in `review` then goes on or waits the same way, and what it
