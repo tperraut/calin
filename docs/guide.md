@@ -822,6 +822,8 @@ Agents talk to Calin through a tool endpoint it serves on loopback, scoped to th
   default only the lead role, the planner), so a planner can dispatch planners and make a tree. Stopping a session stops everything below it.
 - **Reports** (`report`): when a child reaches review or fails, its report (or its last text) and
   its branch names go back to the agent that dispatched it, one level up.
+  A child in review can go on by itself when a command it left in the background ends: what it then
+  reports goes back at once.
 - **Cancellation** (`cancel_child`) lets the lead stop a session it dispatched directly.
   Stopping an active child sends a report to its parent and stops any active descendants.
   A message asking an agent to stop can stay queued until its turn ends. Cancellation
