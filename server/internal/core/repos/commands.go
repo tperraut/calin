@@ -85,7 +85,11 @@ func WithEntry(src, name string, edits []Edit, branches *Branches) (string, erro
 	}
 	d := &expected.Repos[i]
 	if branches != nil {
-		for _, k := range branches.keys() {
+		declared := d.Branches.keys()
+		for i, k := range branches.keys() {
+			if reflect.DeepEqual(*k.branch, *declared[i].branch) {
+				continue
+			}
 			value := ""
 			if *k.branch != nil {
 				value = Scalar(**k.branch)
@@ -95,19 +99,11 @@ func WithEntry(src, name string, edits []Edit, branches *Branches) (string, erro
 		d.Branches = *branches
 	}
 	for _, e := range edits {
+		if slices.Equal(d.command(e.Key), e.Values) {
+			continue
+		}
 		lines = setKey(lines, entry, len(b.indent), string(e.Key), e.yaml())
-		var first *string
-		if len(e.Values) > 0 {
-			first = &e.Values[0]
-		}
-		switch e.Key {
-		case proto.RepoCommandKeySetup:
-			d.Setup = first
-		case proto.RepoCommandKeyClean:
-			d.Clean = first
-		case proto.RepoCommandKeyChecks:
-			d.Checks = e.Values
-		}
+		d.setCommand(e)
 	}
 	after := strings.Join(lines, "\n")
 	if strings.HasSuffix(src, "\n") || src == "" {
@@ -119,6 +115,40 @@ func WithEntry(src, name string, edits []Edit, branches *Branches) (string, erro
 	}
 	return after, nil
 }
+
+func (d *Declared) command(key proto.RepoCommandKey) []string {
+	one := func(command *string) []string {
+		if command == nil {
+			return nil
+		}
+		return []string{*command}
+	}
+	switch key {
+	case proto.RepoCommandKeySetup:
+		return one(d.Setup)
+	case proto.RepoCommandKeyClean:
+		return one(d.Clean)
+	case proto.RepoCommandKeyChecks:
+		return d.Checks
+	}
+	return nil
+}
+
+func (d *Declared) setCommand(e Edit) {
+	var first *string
+	if len(e.Values) > 0 {
+		first = &e.Values[0]
+	}
+	switch e.Key {
+	case proto.RepoCommandKeySetup:
+		d.Setup = first
+	case proto.RepoCommandKeyClean:
+		d.Clean = first
+	case proto.RepoCommandKeyChecks:
+		d.Checks = e.Values
+	}
+}
+
 func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
 func keyAt(line, head string, depth int) bool {
 	if indent(line) != depth {

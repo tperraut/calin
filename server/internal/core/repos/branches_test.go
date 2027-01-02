@@ -224,3 +224,32 @@ func TestTheHomeRepoMayDeclareItsOwnBranches(t *testing.T) {
 		t.Error(v)
 	}
 }
+
+func TestASaveLeavesTheLinesOfUnchangedKeysAsTheyAre(t *testing.T) {
+	entry := "repos:\n  api:\n    dev_branch: qa # shared with web\n      # until March\n    checks:\n      - make test # slow\n"
+	after, err := WithEntry(entry, "api", []Edit{
+		{proto.RepoCommandKeySetup, []string{"make"}}, {proto.RepoCommandKeyChecks, []string{"make test"}}, {proto.RepoCommandKeyClean, nil},
+	}, &Branches{Dev: new("qa")})
+	must(t, err)
+	if want := entry + "    setup: \"make\"\n"; after != want && after != entry+"    setup: make\n" {
+		t.Fatal(after)
+	}
+}
+
+func TestTwoEntriesOfOneCloneCannotDeclareTwoDefaults(t *testing.T) {
+	m := setup(t)
+	api := branched(t, m.code+"/api")
+	url := gitCmd(t, api, "remote", "get-url", "origin")
+	m.declare("repos:\n  api: {url: \"" + url + "\", default_branch: dev}\n  same: {url: \"" + url + "\", default_branch: dev}\n  alias: {url: \"" + url + "\", default_branch: qa}\n")
+	if got := originHead(t, api); got != "origin/dev" {
+		t.Error(got)
+	}
+	for _, name := range []string{"api", "same"} {
+		if v := m.wantBranches(name, new("dev"), new("dev"), nil, nil); v.Problem != nil {
+			t.Error(*v.Problem)
+		}
+	}
+	if v := m.wantBranches("alias", new("dev"), new("qa"), nil, nil); v.Problem == nil || !strings.Contains(*v.Problem, "api") {
+		t.Error(v)
+	}
+}

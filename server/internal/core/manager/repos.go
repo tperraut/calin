@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"log/slog"
 
 	"calin/internal/core"
 	"calin/internal/core/briefing"
@@ -46,7 +47,17 @@ func (m *Manager) RegisterRepo(ctx context.Context, request proto.RegisterRepoRe
 	if request.Name != nil {
 		name = *request.Name
 	}
-	return m.repos.Register(ctx, request.Path, name)
+	repo, err := m.repos.Register(ctx, request.Path, name)
+	if err != nil || repo.DeclaredDefaultBranch == nil {
+		return repo, err
+	}
+	if _, err := m.RefreshRepos(context.WithoutCancel(ctx)); err != nil {
+		slog.Warn("could not apply a repo's declared branches", "repo", repo.Name, "err", err)
+	}
+	if now := m.repos.Get(repo.ID); now != nil {
+		repo = *now
+	}
+	return repo, nil
 }
 
 // RemoveRepo forgets a repo; nothing on disk is touched. Conflict while it is attached to a session

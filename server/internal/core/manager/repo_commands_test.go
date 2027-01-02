@@ -212,3 +212,16 @@ func TestAnAgentIsToldTheBranchesOfItsRepos(t *testing.T) {
 	agent := f.agent()
 	wantIn(t, *agent.params.SystemPrompt, "- api (write, primary) at "+agent.params.Cwd+" (pull requests target `dev`; production `main`)\n")
 }
+
+func TestRegisteringACloneAppliesItsDeclaredDefault(t *testing.T) {
+	f, home, _ := declaredClone(t, "    default_branch: dev\n  web:\n    default_branch: dev\n")
+	parent := filepath.Dir(home)
+	origin := gitRepo(t, parent, "upstream")
+	runGit(t, origin, "branch", "dev")
+	runGit(t, parent, "clone", "-q", origin, "web")
+	clone := filepath.Join(parent, "web")
+	web, err := f.m.RegisterRepo(f.ctx, proto.RegisterRepoRequest{Path: clone})
+	check(t, err)
+	equal(t, *web.DefaultBranch, "dev")
+	equal(t, runGit(t, clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/dev")
+}

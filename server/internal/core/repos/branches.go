@@ -66,6 +66,7 @@ func CheckBranches(ctx context.Context, home string, repo proto.Repo, wanted Bra
 // in its clone, without any network.
 func (c *catalog) applyBranches(ctx context.Context, known []registered) {
 	c.branchProblems = map[string]string{}
+	applied := map[string]Declared{}
 	for i := range c.Repos {
 		d := &c.Repos[i]
 		var problems []string
@@ -82,10 +83,15 @@ func (c *catalog) applyBranches(ctx context.Context, known []registered) {
 			}
 		}
 		if path := c.pathOf(*d, known); d.Default != nil && path != "" {
-			if err := git.SetDefaultBranch(ctx, path, origin, *d.Default); err != nil {
+			if first, ok := applied[path]; ok {
+				if *first.Default != *d.Default {
+					failed("default_branch", core.Errorf(core.Conflict, "%s declares %s for the same clone", first.Name, text.Quote(*first.Default)))
+				}
+			} else if err := git.SetDefaultBranch(ctx, path, origin, *d.Default); err != nil {
 				failed("default_branch", err)
 			} else {
 				c.recordDefault(path, d.Default)
+				applied[path] = *d
 			}
 		}
 		if len(problems) > 0 {

@@ -703,9 +703,11 @@ repos:
 
 - **Names only.** Calin does not know what deploys from a branch and never says that one does.
 - **The declared default** is written to the clone's `origin/HEAD` each time the repo list is read
-  from `repos.yaml`: at the start, at a rescan, after a home pull that moved and after a save. It
-  asks no network. When the clone does not have that branch of `origin`, or has no `origin`, the
-  clone is left alone and the repo's `problem` says so; the rest of the list loads. Removing the key
+  from `repos.yaml`: at the start, at a rescan, after a home pull that moved, after a save and when a
+  clone is registered under a declared name. It asks no network. When the clone does not have that branch of `origin`, or has no `origin`, the
+  clone is left alone and the repo's `problem` says so; the rest of the list loads. When two
+  entries share a clone and declare different defaults, the first one holds and the other has a
+  `problem`. Removing the key
   leaves the clone as it is, until a refresh or a choice by hand.
 - **A name no branch can have** (`git check-ref-format`, or one with hidden characters) is dropped
   when the list is read, and the repo's `problem` says so.
@@ -741,7 +743,7 @@ Projects, and an agent can propose them; only the user writes them.
   its key. It goes through the writer of "What the file keeps": the entry must be written one key
   per line (`api:` followed by indented keys) or be empty (`api:`, `api: {}`); a one-line entry
   (`api: { url: … }`) or a `repos:` block on one line is refused, with nothing written. Only the
-  line of each key changes (with what it holds: a list or a block scalar under it); a key the
+  line of each key whose value changes is written (with what it holds: a list or a block scalar under it); a key the
   entry lacks is added after its last line; comments and every other line stay. Each command is
   written as a YAML scalar (double-quoted, JSON escapes, unless it is a plain word), must be one
   line of printable text (no control character, tab, `U+2028`, `U+2029`, `U+FEFF`, nor a zero-width or bidirectional formatting character, so the command reviewed is the one that runs: 400) and at
