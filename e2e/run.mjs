@@ -2004,13 +2004,15 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   const newTaskRow = shortcuts.getByRole("row", { name: /New task/ });
   const newTaskKeys = newTaskRow.getByRole("button", { name: /keys of New task/ });
   const newTaskLink = sorting.page.getByRole("link", { name: "New task", exact: true });
+  // The modifiers as the browser's platform prints them (apps/app/src/app/keys.ts).
+  const [CTRL, SHIFT, ariaCtrl] = (await sorting.page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? ["⌘", "⇧", "Meta"] : ["CTRL", "SHIFT", "Control"];
   await newTaskKeys.click();
   await sorting.page.keyboard.press("Control+KeyK");
   const refusedKeys = await newTaskRow.getByRole("alert").innerText();
   check("keys another shortcut has are refused by name, and do not run it", refusedKeys.includes("already used by Search") && sorting.page.url().endsWith("/settings/shortcuts"), refusedKeys);
   await sorting.page.keyboard.press("Control+Shift+KeyU");
   await newTaskRow.getByRole("button", { name: "Reset" }).waitFor({ timeout: 10000 });
-  check("a recorded shortcut shows on its row and on the New task button", (await newTaskKeys.innerText()) === "CTRL SHIFT U" && (await newTaskLink.getAttribute("aria-keyshortcuts")) === "Control+Shift+U");
+  check("a recorded shortcut shows on its row and on the New task button", (await newTaskKeys.innerText()) === `${CTRL} ${SHIFT} U` && (await newTaskLink.getAttribute("aria-keyshortcuts")) === `${ariaCtrl}+Shift+U`);
   await sorting.shot("shortcuts-changed");
   await newTaskKeys.click();
   await sorting.page.keyboard.down("Control");
@@ -2018,7 +2020,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   await sorting.page.keyboard.down("KeyP");
   await sorting.page.keyboard.up("KeyP");
   await sorting.page.keyboard.up("Control");
-  check("keys still held after they are recorded do not run the shortcut", (await newTaskKeys.innerText()) === "CTRL P" && sorting.page.url().endsWith("/settings/shortcuts"));
+  check("keys still held after they are recorded do not run the shortcut", (await newTaskKeys.innerText()) === `${CTRL} P` && sorting.page.url().endsWith("/settings/shortcuts"));
   await newTaskKeys.click();
   await sorting.page.keyboard.press("Control+Shift+KeyU");
   await sorting.page.keyboard.press("Control+KeyJ");
@@ -2028,7 +2030,7 @@ try { document.body.append(" cookie:[" + document.cookie + "]"); } catch (e) { d
   check("the new keys open New task and the old ones no longer do", oldKeysDead);
   await sorting.page.goto(`${base}/settings/shortcuts`);
   await newTaskRow.getByRole("button", { name: "Reset" }).waitFor({ timeout: 20000 });
-  check("a changed shortcut is still there after a reload", (await newTaskKeys.innerText()) === "CTRL SHIFT U");
+  check("a changed shortcut is still there after a reload", (await newTaskKeys.innerText()) === `${CTRL} ${SHIFT} U`);
   await newTaskRow.getByRole("button", { name: "Reset" }).click();
   await sorting.page.keyboard.press("Control+KeyJ");
   await sorting.page.waitForURL(`${base}/new`, { timeout: 10000 });
