@@ -988,10 +988,7 @@ describe("a repo's branches in Projects", () => {
     await until(() => shows(host, "Save repo"));
     expect(find<HTMLInputElement>(host, '[aria-label="Clean of api"]').value).toBe("make clean");
     await click(button(host, "Save repo"));
-    expect(setRepoSettings).toHaveBeenLastCalledWith("api", {
-      setup: "make install",
-      clean: "make clean",
-    });
+    expect(setRepoSettings).toHaveBeenLastCalledWith("api", { clean: "make clean" });
   });
 
   it("can remove a declared branch when the branches cannot be listed", async () => {

@@ -17,6 +17,12 @@ export const draftOf = (repo: Repo): RepoDraft => ({
   clean: repo.clean ?? "",
 });
 
+/** The edits made after `saved` was sent. */
+export const editedSince = (saved: Partial<RepoDraft>, now: Partial<RepoDraft>) =>
+  Object.fromEntries(
+    Object.entries(now).filter(([key, text]) => saved[key as keyof RepoDraft] !== text),
+  ) as Partial<RepoDraft>;
+
 /** What the server is sent: only what was edited, as the rest may have changed since. */
 export function settingsOf({ checks, ...texts }: Partial<RepoDraft>): RepoSettings {
   if (checks === undefined) return texts;

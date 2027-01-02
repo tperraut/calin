@@ -12,7 +12,14 @@ import { Button } from "../../ui/Button";
 import { Failure } from "../../ui/Failure";
 import { Field } from "../../ui/Form";
 import { TextArea, TextInput } from "./controls";
-import { commandsText, currentOf, draftOf, settingsOf, type RepoDraft } from "./repoSettings";
+import {
+  commandsText,
+  currentOf,
+  draftOf,
+  editedSince,
+  settingsOf,
+  type RepoDraft,
+} from "./repoSettings";
 import { SaveButton, SaveForm } from "./saveKey";
 import { whileShown } from "./whileShown";
 
@@ -102,8 +109,9 @@ export function RepoEditor(props: {
       } else {
         props.onSaved(await api.setDefaultBranch(props.repo.id, draft().default_branch));
       }
-      // What was typed while it saved is still to be saved.
+      // What was typed while it saved is still to be saved, and only that.
       if (edits() === sent) closeIfShown();
+      else setEdits((now) => editedSince(sent, now));
     });
   const refresh = () =>
     run("refresh", async () => {
