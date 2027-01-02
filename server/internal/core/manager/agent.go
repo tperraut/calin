@@ -160,13 +160,15 @@ func (d *driver) revokeToken() {
 func (d *driver) startPrompt(cwd, artifacts string, tools bool, runner agents.Runner) string {
 	prompt := promptParts{
 		sessionID: d.id,
-		repos:     d.repos,
 		cwd:       cwd,
 		artifacts: artifacts,
 		tools:     tools,
 		runner:    runner.ID(),
 		model:     d.startModel(),
 		effort:    d.setup.Effort,
+	}
+	for _, repo := range d.repos {
+		prompt.repos = append(prompt.repos, d.m.known(repo))
 	}
 	if prompt.model == nil {
 		prompt.model = runner.Model()
@@ -427,7 +429,7 @@ func (d *driver) armUnheeded() {
 // promptParts is what the system prompt of an agent is made of.
 type promptParts struct {
 	sessionID      string
-	repos          []proto.SessionRepo
+	repos          []briefing.AttachedRepo
 	cwd, artifacts string
 	tools          bool
 	child          *briefing.ChildOf

@@ -20,3 +20,7 @@
 #           an install makes again, never a tracked file: no `rm yarn.lock`,
 #           no `flutter clean`, nothing that drops a database. Calin never
 #           guesses it.
+#   default_branch: the branch new tasks start from and pull requests target,
+#           for example dev. Without it, the one the clone has from GitHub
+#   dev_branch, prod_branch: the branches of the test and production
+#           environments, for example dev and main. Agents are told them

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"calin/internal/core"
+	"calin/internal/core/briefing"
 	"calin/internal/proto"
 )
 
@@ -67,6 +68,15 @@ func (m *Manager) AgentRepos(ctx context.Context, agent core.AgentRef) ([]AgentR
 	return found, nil
 }
 
+// known is a repo of a session with what Calin knows of it now.
+func (m *Manager) known(attached proto.SessionRepo) briefing.AttachedRepo {
+	repo := briefing.AttachedRepo{SessionRepo: attached}
+	if now := m.repos.Get(attached.RepoID); now != nil {
+		repo.Known = *now
+	}
+	return repo
+}
+
 func attachedAs(attached []proto.SessionRepo, repoID string) *proto.SessionRepo {
 	for i := range attached {
 		if attached[i].RepoID == repoID {
@@ -79,15 +89,16 @@ func attachedAs(attached []proto.SessionRepo, repoID string) *proto.SessionRepo 
 // AgentAttachRepo attaches the repo called name to the agent's session, for the agent. Missing when
 // no repo has that name; otherwise as AttachRepo. An agent cannot ask for `live`: editing the
 // user's own checkout is for the user to decide.
-func (m *Manager) AgentAttachRepo(ctx context.Context, agent core.AgentRef, name string, mode *proto.RepoMode) (proto.SessionRepo, error) {
+func (m *Manager) AgentAttachRepo(ctx context.Context, agent core.AgentRef, name string, mode *proto.RepoMode) (AgentRepo, error) {
 	if mode != nil && *mode == proto.RepoModeLive {
-		return proto.SessionRepo{}, core.Errorf(core.Invalid, "the mode must be write or read")
+		return AgentRepo{}, core.Errorf(core.Invalid, "the mode must be write or read")
 	}
 	repo, err := m.repoNamed(name)
 	if err != nil {
-		return proto.SessionRepo{}, err
+		return AgentRepo{}, err
 	}
-	return m.attach(ctx, agent.SessionID, proto.AttachRepoRequest{RepoID: repo.ID, Mode: mode}, &agent.AgentID)
+	attached, err := m.attach(ctx, agent.SessionID, proto.AttachRepoRequest{RepoID: repo.ID, Mode: mode}, &agent.AgentID)
+	return AgentRepo{Repo: repo, Attached: &attached}, err
 }
 
 func (m *Manager) repoNamed(name string) (proto.Repo, error) {

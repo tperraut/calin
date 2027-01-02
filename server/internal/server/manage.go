@@ -25,7 +25,7 @@ var manageRoutes = []route{
 	{"PUT", apiRoot + "/repos/{id}/default-branch", paired, (*request).setDefaultBranch},
 	{"POST", apiRoot + "/repos/{id}/default-branch/refresh", paired, (*request).refreshDefaultBranch},
 	{"GET", apiRoot + "/repo-sets", signedIn, (*request).listRepoSets},
-	{"PUT", apiRoot + "/repos/{id}/commands", paired, (*request).setRepoCommands},
+	{"PUT", apiRoot + "/repos/{id}/settings", paired, (*request).setRepoSettings},
 	{"GET", apiRoot + "/repo-proposals", signedIn, (*request).repoProposals},
 	{"POST", apiRoot + "/repo-proposals/{id}/accept", paired, (*request).acceptRepoProposal},
 	{"DELETE", apiRoot + "/repo-proposals/{id}", paired, (*request).rejectRepoProposal},

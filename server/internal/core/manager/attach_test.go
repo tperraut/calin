@@ -77,7 +77,11 @@ func (s *onAPI) agentAdd(name string, mode *proto.RepoMode) (proto.SessionRepo, 
 	defer cancel()
 	ref, known := s.m.AgentForToken(tokenOf(s.t, s.agent))
 	equal(s.t, known, true)
-	return s.m.AgentAttachRepo(ctx, ref, name, mode)
+	attached, err := s.m.AgentAttachRepo(ctx, ref, name, mode)
+	if err != nil {
+		return proto.SessionRepo{}, err
+	}
+	return *attached.Attached, nil
 }
 
 func (s *onAPI) head() uint64 { return s.headOf(s.id) }

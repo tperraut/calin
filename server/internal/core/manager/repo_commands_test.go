@@ -45,7 +45,7 @@ func apiFrom(t *testing.T, list []proto.Repo) proto.Repo {
 func TestEditCommandsPreservesCommentsAndAppliesAtOnce(t *testing.T) {
 	f := newTree(t)
 	path, id := f.commandRepo()
-	saved, err := f.m.SetRepoCommands(f.ctx, id, proto.RepoCommands{Setup: new("bun install"), Checks: []string{"bun test", " "}, Clean: new("rm -rf node_modules")})
+	saved, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Setup: new("bun install"), Checks: []string{"bun test", " "}, Clean: new("rm -rf node_modules")})
 	check(t, err)
 	api := apiFrom(t, saved.Repos)
 	equal(t, *api.Setup, "bun install")
@@ -53,7 +53,7 @@ func TestEditCommandsPreservesCommentsAndAppliesAtOnce(t *testing.T) {
 	equal(t, *api.Clean, "rm -rf node_modules")
 	equal(t, saved.Status.ReposFileUncommitted, true)
 	contains(t, deliveryText(t, path), "  # The API.\n  api:\n")
-	cleared, err := f.m.SetRepoCommands(f.ctx, id, proto.RepoCommands{Setup: new("bun install")})
+	cleared, err := f.m.SetRepoSettings(f.ctx, id, proto.RepoSettings{Setup: new("bun install")})
 	check(t, err)
 	equal(t, apiFrom(t, cleared.Repos).Clean, (*string)(nil))
 	equal(t, strings.Contains(deliveryText(t, path), "clean"), false)
@@ -61,9 +61,9 @@ func TestEditCommandsPreservesCommentsAndAppliesAtOnce(t *testing.T) {
 
 func TestUndeclaredCommandsRefused(t *testing.T) {
 	f := newTree(t)
-	_, err := f.m.SetRepoCommands(f.ctx, apiFrom(t, f.m.ListRepos()).ID, proto.RepoCommands{})
-	refused(t, err, core.Conflict, "api is not declared in the home repo's .calin/repos.yaml, so it has no commands to set: add it there first")
-	_, err = f.m.SetRepoCommands(f.ctx, "nope", proto.RepoCommands{})
+	_, err := f.m.SetRepoSettings(f.ctx, apiFrom(t, f.m.ListRepos()).ID, proto.RepoSettings{})
+	refused(t, err, core.Conflict, "api is not declared in the home repo's .calin/repos.yaml, so Calin has no entry to edit: add it there first")
+	_, err = f.m.SetRepoSettings(f.ctx, "nope", proto.RepoSettings{})
 	refused(t, err, core.Missing, "no repo nope")
 }
 
@@ -137,4 +137,78 @@ func TestUnwritableProposalsRefused(t *testing.T) {
 	left, err := f.m.RepoProposals()
 	check(t, err)
 	equal(t, len(left), 0)
+}
+
+// declaredClone is a home repo that declares api, whose clone has the branches main and dev on
+// origin, main its default.
+func declaredClone(t *testing.T, entry string) (*fixture, string, proto.Repo) {
+	t.Helper()
+	f, repo, origin := onFeature(t)
+	runGit(t, origin, "branch", "dev")
+	runGit(t, repo.Path, "fetch", "-q", "origin")
+	home := gitRepo(t, t.TempDir(), "home")
+	writeFile(t, home, repos.HomeFilePath, "repos:\n  api:\n"+entry)
+	commitAll(t, home, "repos")
+	_, err := f.m.UpdateSettings(f.ctx, proto.Settings{HomeRepo: &home})
+	check(t, err)
+	return f, home, apiFrom(t, f.m.ListRepos())
+}
+
+func TestSavingBranchesWritesOnceAndMovesTheDefault(t *testing.T) {
+	f, home, api := declaredClone(t, "    setup: make\n")
+	equal(t, api.DeclaredDefaultBranch, (*string)(nil))
+	equal(t, *api.DefaultBranch, "main")
+	saved, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{DefaultBranch: new("dev"), DevBranch: new("dev"), ProdBranch: new("main"), Setup: new("make all")})
+	check(t, err)
+	api = apiFrom(t, saved.Repos)
+	equal(t, *api.DefaultBranch, "dev")
+	equal(t, *api.DeclaredDefaultBranch, "dev")
+	equal(t, *api.DevBranch, "dev")
+	equal(t, *api.ProdBranch, "main")
+	equal(t, *api.Setup, "make all")
+	equal(t, runGit(t, api.Path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"), "origin/dev")
+	equal(t, deliveryText(t, filepath.Join(home, repos.HomeFilePath)), "repos:\n  api:\n    setup: \"make all\"\n    default_branch: dev\n    dev_branch: dev\n    prod_branch: main\n")
+	f.wantBase(attach(api), runGit(t, api.Path, "rev-parse", "origin/dev"))
+}
+
+func TestABranchOriginLacksIsRefusedAndNothingIsWritten(t *testing.T) {
+	f, home, api := declaredClone(t, "    setup: make\n")
+	path := filepath.Join(home, repos.HomeFilePath)
+	before := deliveryText(t, path)
+	_, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{ProdBranch: new("live"), Setup: new("other")})
+	refusedSaying(t, err, core.Missing, `"live" on origin`)
+	_, err = f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{DevBranch: new("a b")})
+	refused(t, err, core.Invalid, `"a b" is not a valid branch name`)
+	equal(t, deliveryText(t, path), before)
+}
+
+func TestADeclaredDefaultIsChangedInReposYAMLOnly(t *testing.T) {
+	f, _, api := declaredClone(t, "    default_branch: dev\n")
+	equal(t, *api.DefaultBranch, "dev")
+	_, err := f.m.SetDefaultBranch(f.ctx, api.ID, "main")
+	refusedSaying(t, err, core.Conflict, "repos.yaml")
+	_, err = f.m.RefreshDefaultBranch(f.ctx, api.ID)
+	refusedSaying(t, err, core.Conflict, "repos.yaml")
+	saved, err := f.m.SetRepoSettings(f.ctx, api.ID, proto.RepoSettings{ProdBranch: new("main")})
+	check(t, err)
+	equal(t, *apiFrom(t, saved.Repos).DefaultBranch, "dev")
+	_, err = f.m.RefreshDefaultBranch(f.ctx, api.ID)
+	check(t, err)
+	equal(t, *apiFrom(t, f.m.ListRepos()).DefaultBranch, "main")
+}
+
+func TestAcceptingAProposalKeepsTheBranches(t *testing.T) {
+	f, home, api := declaredClone(t, "    prod_branch: main\n")
+	_, err := f.m.writeEntry(f.ctx, api.ID, []repos.Edit{{Key: proto.RepoCommandKeySetup, Values: []string{"make"}}}, nil)
+	check(t, err)
+	equal(t, deliveryText(t, filepath.Join(home, repos.HomeFilePath)), "repos:\n  api:\n    prod_branch: main\n    setup: make\n")
+}
+
+func TestAnAgentIsToldTheBranchesOfItsRepos(t *testing.T) {
+	f, _, api := declaredClone(t, "    default_branch: dev\n    prod_branch: main\n")
+	wanted := request("start", "puppet")
+	wanted.Repos = []proto.AttachRepoRequest{attach(api)}
+	f.create(wanted)
+	agent := f.agent()
+	wantIn(t, *agent.params.SystemPrompt, "- api (write, primary) at "+agent.params.Cwd+" (pull requests target `dev`; production `main`)\n")
 }

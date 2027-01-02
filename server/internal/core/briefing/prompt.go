@@ -12,7 +12,33 @@ type ChildOf struct {
 	CanDispatch bool
 }
 
-func SystemPrompt(repos []proto.SessionRepo, cwd string, tools bool, child *ChildOf) string {
+// AttachedRepo is a repo of a session with what Calin knows of it.
+type AttachedRepo struct {
+	proto.SessionRepo
+	Known proto.Repo
+}
+
+// Branches names the branches known of a repo, in brackets and after a space, or is "" when none
+// is: what an agent is told of them wherever the repo is named.
+func Branches(r proto.Repo) string {
+	var known []string
+	add := func(what string, branch *string) {
+		if branch != nil {
+			known = append(known, what+" `"+*branch+"`")
+		}
+	}
+	if r.RemoteURL != nil || !r.Available {
+		add("pull requests target", r.DefaultBranch)
+	}
+	add("test environment", r.DevBranch)
+	add("production", r.ProdBranch)
+	if len(known) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(known, "; ") + ")"
+}
+
+func SystemPrompt(repos []AttachedRepo, cwd string, tools bool, child *ChildOf) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Calin\n\n"+
 		"You are running inside Calin, an orchestrator that gives each session a set of git repositories to work in. Your working directory is %s.\n\n", cwd)
@@ -25,7 +51,7 @@ func SystemPrompt(repos []proto.SessionRepo, cwd string, tools bool, child *Chil
 			if r.Primary {
 				primary = ", primary"
 			}
-			fmt.Fprintf(&b, "- %s (%s%s) at %s\n", r.Name, r.Mode, primary, r.Path)
+			fmt.Fprintf(&b, "- %s (%s%s) at %s%s\n", r.Name, r.Mode, primary, r.Path, Branches(r.Known))
 		}
 		b.WriteString("\n" +
 			"Modes: `write` is a private git worktree on this session's branch, yours to edit. `live` is the user's own checkout, edited in place. `read` is for reading only; edits there are refused.\n")
@@ -35,6 +61,8 @@ func SystemPrompt(repos []proto.SessionRepo, cwd string, tools bool, child *Chil
 			"To work in a repository that is not in this list, call the `attach_repo` tool of the `calin` tool server with the repository's name. It returns the path to work in. The `list_repos` tool shows every repository Calin knows. Do not look for clones elsewhere on disk and do not clone a repository yourself: only changes made in the attached paths are part of this session. In a repository you have just attached, read and edit files with your file tools rather than with shell commands: the file tools work there at once, while a shell command may have to wait for the user's approval.\n" +
 			"When you change how a repository installs, builds or cleans (its Makefile, its package.json scripts, its build configuration), call `propose_repo_commands` so the user can update its setup, checks and clean commands in Calin.\n")
 	}
+	b.WriteString("\n" +
+		"Calin names a repository's branches beside it when it knows them. Open pull requests against the default branch, the one pull requests target. When the production branch is another one, target it or merge into it only when the user asks for it.\n")
 	b.WriteString("\n" +
 		"## Tool output\n\n" +
 		"Limit output at its source with filters, quiet flags and line ranges. Search before reading. If a tool says its output was saved to a file, use your file-reading tool to read the part you need instead of running it again. Mention any truncation that affects your conclusions. Partial output cannot show that something is absent.\n")

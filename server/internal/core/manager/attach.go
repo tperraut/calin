@@ -149,7 +149,7 @@ func (d *driver) attachEnded() {
 	// An agent that asked is told by its tool's result. One that did not is told with the next
 	// message, unless it is not running: its next start names every repo.
 	if ended.wanted.agentID == nil && d.agent.handle != nil {
-		d.inbox.notes = append(d.inbox.notes, briefing.AttachNote(*ended.attached))
+		d.inbox.notes = append(d.inbox.notes, briefing.AttachNote(d.m.known(*ended.attached)))
 	}
 	// Tracked from now on, before anyone is told it is there.
 	if tracker := d.m.trackers.find(d.id); tracker != nil {

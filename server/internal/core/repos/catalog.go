@@ -16,6 +16,8 @@ type catalog struct {
 	HomeFile
 	home  *proto.Repo
 	found []clone
+
+	branchProblems map[string]string
 }
 
 func readCatalog(ctx context.Context, s proto.Settings) catalog {
@@ -51,6 +53,7 @@ func (r *Registry) Refresh(ctx context.Context, s proto.Settings) error {
 	snapshot := slices.Clone(r.file.Repos)
 	r.mu.Unlock()
 	c := readCatalog(ctx, s)
+	c.applyBranches(ctx, snapshot)
 	branches := readDefaultBranches(ctx, snapshot)
 	if err := ctx.Err(); err != nil {
 		return err
@@ -143,13 +146,17 @@ func (r *Registry) entries() []proto.Repo {
 		v := &out[i]
 		v.Declared = true
 		v.URL, v.Setup, v.Checks, v.Clean = d.URL, d.Setup, slices.Clone(d.Checks), d.Clean
+		v.DeclaredDefaultBranch, v.DevBranch, v.ProdBranch = d.Default, d.Dev, d.Prod
+		if why, ok := r.catalog.branchProblems[d.Name]; ok && v.Problem == nil {
+			v.Problem = &why
+		}
 	}
 	if h := r.catalog.home; h != nil {
 		out = r.withHome(out, *h, byName)
 	}
 	for i := range out {
 		v := &out[i]
-		for _, p := range []**string{&v.DefaultBranch, &v.RemoteURL, &v.URL, &v.Setup, &v.Clean, &v.Problem} {
+		for _, p := range []**string{&v.DefaultBranch, &v.DeclaredDefaultBranch, &v.DevBranch, &v.ProdBranch, &v.RemoteURL, &v.URL, &v.Setup, &v.Clean, &v.Problem} {
 			if *p != nil {
 				*p = new(**p)
 			}
@@ -166,17 +173,24 @@ func (r *Registry) entries() []proto.Repo {
 	})
 	return out
 }
-func (r *Registry) resolve(id string, d Declared) proto.Repo {
-	v := proto.Repo{ID: id, Name: d.Name}
+func (c *catalog) cloneOf(d Declared) *clone {
 	var key string
 	if d.URL != nil {
 		key = URLKey(*d.URL)
 	}
-	for _, c := range r.catalog.found {
-		if d.URL != nil && key == c.key || d.URL == nil && c.direct && c.name == d.Name {
-			v.Path, v.DefaultBranch, v.RemoteURL, v.Available = c.Root, c.DefaultBranch, c.RemoteURL, true
-			return v
+	for i := range c.found {
+		f := &c.found[i]
+		if d.URL != nil && key == f.key || d.URL == nil && f.direct && f.name == d.Name {
+			return f
 		}
+	}
+	return nil
+}
+func (r *Registry) resolve(id string, d Declared) proto.Repo {
+	v := proto.Repo{ID: id, Name: d.Name, DefaultBranch: d.Default}
+	if c := r.catalog.cloneOf(d); c != nil {
+		v.Path, v.DefaultBranch, v.RemoteURL, v.Available = c.Root, c.DefaultBranch, c.RemoteURL, true
+		return v
 	}
 	v.Cloning = r.cloning[d.Name]
 	if s, ok := r.problems[d.Name]; ok {

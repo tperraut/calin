@@ -143,7 +143,8 @@ The home repo lists the repos you work with, by logical name:
 ```yaml
 # <home repo>/.calin/repos.yaml
 repos:
-  api:           { url: git@github.com:you/api.git,  checks: ["cargo test"], setup: "cargo fetch" }
+  api:           { url: git@github.com:you/api.git,  checks: ["cargo test"], setup: "cargo fetch",
+                   default_branch: dev, dev_branch: dev, prod_branch: main }
   web:           { url: git@github.com:you/web.git,  checks: ["bun run check"], setup: "bun install",
                    clean: "rm -rf node_modules .next" }
   design-system: { url: git@github.com:you/ds.git }
@@ -157,7 +158,10 @@ when its task is archived, before its build folders are freed (workspace spec, s
 "Freeing build folders"). `clean` must delete only what a build or an install makes again,
 never a tracked file, and Calin never guesses it. The three can be edited from Settings →
 Projects, and an agent can propose them; the user accepts or rejects a proposal there
-(workspace spec, section 6, "Repo commands").
+(workspace spec, section 6, "Repo commands"). `default_branch` is the branch new tasks start from
+and pull requests target; `dev_branch` and `prod_branch` name the branches of the test and
+production environments, which agents are told. They are edited in the same place, by the user only
+(same section, "A repo's branches").
 
 Each machine resolves a name to a local clone by matching the remote URL under its scan roots
 (for example `~/code`). The same file therefore works on the VPS and on each laptop, where paths

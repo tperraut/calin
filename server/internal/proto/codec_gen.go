@@ -10676,7 +10676,7 @@ func (v *RenameSessionRequest) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return unmarshalFrom(dec, v)
 }
 
-var fieldsOfRepo = []string{"id", "name", "path", "default_branch", "remote_url", "available", "declared", "home", "url", "setup", "checks", "clean", "cloning", "problem"}
+var fieldsOfRepo = []string{"id", "name", "path", "default_branch", "declared_default_branch", "dev_branch", "prod_branch", "remote_url", "available", "declared", "home", "url", "setup", "checks", "clean", "cloning", "problem"}
 
 func (v *Repo) encode(e *encoder) {
 	e.raw(`{"id":`)
@@ -10687,6 +10687,12 @@ func (v *Repo) encode(e *encoder) {
 	writeString(&v.Path, e)
 	e.raw(`,"default_branch":`)
 	writeOption(&v.DefaultBranch, e, writeString)
+	e.raw(`,"declared_default_branch":`)
+	writeOption(&v.DeclaredDefaultBranch, e, writeString)
+	e.raw(`,"dev_branch":`)
+	writeOption(&v.DevBranch, e, writeString)
+	e.raw(`,"prod_branch":`)
+	writeOption(&v.ProdBranch, e, writeString)
 	e.raw(`,"remote_url":`)
 	writeOption(&v.RemoteURL, e, writeString)
 	e.raw(`,"available":`)
@@ -10733,51 +10739,63 @@ func (v *Repo) decode(d *decoder) {
 			if d.markSeen(&seen, 1<<3, "default_branch") {
 				readOption(&v.DefaultBranch, d, readString)
 			}
+		case "declared_default_branch":
+			if d.markSeen(&seen, 1<<4, "declared_default_branch") {
+				readOption(&v.DeclaredDefaultBranch, d, readString)
+			}
+		case "dev_branch":
+			if d.markSeen(&seen, 1<<5, "dev_branch") {
+				readOption(&v.DevBranch, d, readString)
+			}
+		case "prod_branch":
+			if d.markSeen(&seen, 1<<6, "prod_branch") {
+				readOption(&v.ProdBranch, d, readString)
+			}
 		case "remote_url":
-			if d.markSeen(&seen, 1<<4, "remote_url") {
+			if d.markSeen(&seen, 1<<7, "remote_url") {
 				readOption(&v.RemoteURL, d, readString)
 			}
 		case "available":
-			if d.markSeen(&seen, 1<<5, "available") {
+			if d.markSeen(&seen, 1<<8, "available") {
 				readBool(&v.Available, d)
 			}
 		case "declared":
-			if d.markSeen(&seen, 1<<6, "declared") {
+			if d.markSeen(&seen, 1<<9, "declared") {
 				readBool(&v.Declared, d)
 			}
 		case "home":
-			if d.markSeen(&seen, 1<<7, "home") {
+			if d.markSeen(&seen, 1<<10, "home") {
 				readBool(&v.Home, d)
 			}
 		case "url":
-			if d.markSeen(&seen, 1<<8, "url") {
+			if d.markSeen(&seen, 1<<11, "url") {
 				readOption(&v.URL, d, readString)
 			}
 		case "setup":
-			if d.markSeen(&seen, 1<<9, "setup") {
+			if d.markSeen(&seen, 1<<12, "setup") {
 				readOption(&v.Setup, d, readString)
 			}
 		case "checks":
-			if d.markSeen(&seen, 1<<10, "checks") {
+			if d.markSeen(&seen, 1<<13, "checks") {
 				readList(&v.Checks, d, readString)
 			}
 		case "clean":
-			if d.markSeen(&seen, 1<<11, "clean") {
+			if d.markSeen(&seen, 1<<14, "clean") {
 				readOption(&v.Clean, d, readString)
 			}
 		case "cloning":
-			if d.markSeen(&seen, 1<<12, "cloning") {
+			if d.markSeen(&seen, 1<<15, "cloning") {
 				readBool(&v.Cloning, d)
 			}
 		case "problem":
-			if d.markSeen(&seen, 1<<13, "problem") {
+			if d.markSeen(&seen, 1<<16, "problem") {
 				readOption(&v.Problem, d, readString)
 			}
 		default:
 			d.tagOrUnknown(&seen, "")
 		}
 	}
-	if seen&(1<<5) == 0 {
+	if seen&(1<<8) == 0 {
 		v.Available = true
 	}
 	d.require(seen, 0x7, fieldsOfRepo)
@@ -10907,85 +10925,6 @@ func (v *RepoCommandKey) decode(d *decoder) {
 
 func (v RepoCommandKey) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *RepoCommandKey) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
-
-var fieldsOfRepoCommands = []string{"setup", "checks", "clean"}
-
-func (v *RepoCommands) encode(e *encoder) {
-	e.raw(`{"setup":`)
-	writeOption(&v.Setup, e, writeString)
-	e.raw(`,"checks":`)
-	writeList(&v.Checks, e, writeString)
-	e.raw(`,"clean":`)
-	writeOption(&v.Clean, e, writeString)
-	e.raw(`}`)
-}
-
-func (v *RepoCommands) decode(d *decoder) {
-	if !d.openObject("struct RepoCommands") {
-		return
-	}
-	var seen uint64
-	for d.nextKey() {
-		switch string(d.key) {
-		case "setup":
-			if d.markSeen(&seen, 1<<0, "setup") {
-				readOption(&v.Setup, d, readString)
-			}
-		case "checks":
-			if d.markSeen(&seen, 1<<1, "checks") {
-				readList(&v.Checks, d, readString)
-			}
-		case "clean":
-			if d.markSeen(&seen, 1<<2, "clean") {
-				readOption(&v.Clean, d, readString)
-			}
-		default:
-			d.tagOrUnknown(&seen, "")
-		}
-	}
-	d.closeObject()
-}
-
-func (v RepoCommands) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
-func (v *RepoCommands) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
-
-var fieldsOfRepoCommandsSaved = []string{"repos", "status"}
-
-func (v *RepoCommandsSaved) encode(e *encoder) {
-	e.raw(`{"repos":`)
-	writeList(&v.Repos, e, (*Repo).encode)
-	e.raw(`,"status":`)
-	v.Status.encode(e)
-	e.raw(`}`)
-}
-
-func (v *RepoCommandsSaved) decode(d *decoder) {
-	if !d.openObject("struct RepoCommandsSaved") {
-		return
-	}
-	var seen uint64
-	for d.nextKey() {
-		switch string(d.key) {
-		case "repos":
-			if d.markSeen(&seen, 1<<0, "repos") {
-				readList(&v.Repos, d, (*Repo).decode)
-			}
-		case "status":
-			if d.markSeen(&seen, 1<<1, "status") {
-				v.Status.decode(d)
-			}
-		default:
-			d.tagOrUnknown(&seen, "")
-		}
-	}
-	d.require(seen, 0x3, fieldsOfRepoCommandsSaved)
-	d.closeObject()
-}
-
-func (v RepoCommandsSaved) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
-func (v *RepoCommandsSaved) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	return unmarshalFrom(dec, v)
-}
 
 var variantsOfRepoMode = []string{"write", "read", "live"}
 
@@ -11173,6 +11112,103 @@ func (v *RepoSet) decode(d *decoder) {
 
 func (v RepoSet) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
 func (v *RepoSet) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
+var fieldsOfRepoSettings = []string{"default_branch", "dev_branch", "prod_branch", "setup", "checks", "clean"}
+
+func (v *RepoSettings) encode(e *encoder) {
+	e.raw(`{"default_branch":`)
+	writeOption(&v.DefaultBranch, e, writeString)
+	e.raw(`,"dev_branch":`)
+	writeOption(&v.DevBranch, e, writeString)
+	e.raw(`,"prod_branch":`)
+	writeOption(&v.ProdBranch, e, writeString)
+	e.raw(`,"setup":`)
+	writeOption(&v.Setup, e, writeString)
+	e.raw(`,"checks":`)
+	writeList(&v.Checks, e, writeString)
+	e.raw(`,"clean":`)
+	writeOption(&v.Clean, e, writeString)
+	e.raw(`}`)
+}
+
+func (v *RepoSettings) decode(d *decoder) {
+	if !d.openObject("struct RepoSettings") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "default_branch":
+			if d.markSeen(&seen, 1<<0, "default_branch") {
+				readOption(&v.DefaultBranch, d, readString)
+			}
+		case "dev_branch":
+			if d.markSeen(&seen, 1<<1, "dev_branch") {
+				readOption(&v.DevBranch, d, readString)
+			}
+		case "prod_branch":
+			if d.markSeen(&seen, 1<<2, "prod_branch") {
+				readOption(&v.ProdBranch, d, readString)
+			}
+		case "setup":
+			if d.markSeen(&seen, 1<<3, "setup") {
+				readOption(&v.Setup, d, readString)
+			}
+		case "checks":
+			if d.markSeen(&seen, 1<<4, "checks") {
+				readList(&v.Checks, d, readString)
+			}
+		case "clean":
+			if d.markSeen(&seen, 1<<5, "clean") {
+				readOption(&v.Clean, d, readString)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.closeObject()
+}
+
+func (v RepoSettings) MarshalJSONTo(enc *jsontext.Encoder) error      { return marshalTo(enc, &v) }
+func (v *RepoSettings) UnmarshalJSONFrom(dec *jsontext.Decoder) error { return unmarshalFrom(dec, v) }
+
+var fieldsOfRepoSettingsSaved = []string{"repos", "status"}
+
+func (v *RepoSettingsSaved) encode(e *encoder) {
+	e.raw(`{"repos":`)
+	writeList(&v.Repos, e, (*Repo).encode)
+	e.raw(`,"status":`)
+	v.Status.encode(e)
+	e.raw(`}`)
+}
+
+func (v *RepoSettingsSaved) decode(d *decoder) {
+	if !d.openObject("struct RepoSettingsSaved") {
+		return
+	}
+	var seen uint64
+	for d.nextKey() {
+		switch string(d.key) {
+		case "repos":
+			if d.markSeen(&seen, 1<<0, "repos") {
+				readList(&v.Repos, d, (*Repo).decode)
+			}
+		case "status":
+			if d.markSeen(&seen, 1<<1, "status") {
+				v.Status.decode(d)
+			}
+		default:
+			d.tagOrUnknown(&seen, "")
+		}
+	}
+	d.require(seen, 0x3, fieldsOfRepoSettingsSaved)
+	d.closeObject()
+}
+
+func (v RepoSettingsSaved) MarshalJSONTo(enc *jsontext.Encoder) error { return marshalTo(enc, &v) }
+func (v *RepoSettingsSaved) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return unmarshalFrom(dec, v)
+}
 
 var fieldsOfResolvePermissionRequest = []string{"decision", "message"}
 

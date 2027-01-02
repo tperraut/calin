@@ -25,6 +25,9 @@ repos:
     url: git@github.com:you/api.git   # how Calin finds or clones it
     setup: cargo fetch                # run in each new worktree before the agent starts
     checks: ["cargo test"]            # run by a workflow's check step
+    default_branch: dev               # new tasks start from it, pull requests target it
+    dev_branch: dev                   # the test environment's branch
+    prod_branch: main                 # the production environment's branch
   web: { url: git@github.com:you/web.git, checks: ["bun run check"] }
 sets:
   storefront: [api, web]              # attach several repos in one click

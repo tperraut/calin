@@ -20,6 +20,7 @@ type Declared struct {
 	URL, Setup *string
 	Checks     []string
 	Clean      *string
+	Branches
 }
 type Set struct {
 	Name    string
@@ -179,6 +180,9 @@ func sequence(path string, n *yaml.Node) ([]string, error) {
 func (d *Declared) read(n *yaml.Node) error {
 	seen := map[string]bool{}
 	fields := map[string]**string{"url": &d.URL, "setup": &d.Setup, "clean": &d.Clean}
+	for _, k := range d.Branches.keys() {
+		fields[k.key] = k.branch
+	}
 	path := "repos." + d.Name
 	return mapping(n, path, "struct RawRepo", func(key string, value *yaml.Node) error {
 		dest := fields[key]

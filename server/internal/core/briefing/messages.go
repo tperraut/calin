@@ -102,8 +102,8 @@ func WorkflowChildrenNote(node string, children []WorkflowChild) *string {
 	b.WriteString("Bring a branch in with `git merge <branch>` from your worktree of that repository.")
 	return new(b.String())
 }
-func AttachNote(r proto.SessionRepo) string {
-	return fmt.Sprintf("[Calin] The user attached the repository `%s` to this session in %s mode. It is at %s", r.Name, r.Mode, r.Path)
+func AttachNote(r AttachedRepo) string {
+	return fmt.Sprintf("[Calin] The user attached the repository `%s` to this session in %s mode. It is at %s%s", r.Name, r.Mode, r.Path, Branches(r.Known))
 }
 func WithNotes(notes []string, text string) string {
 	if len(notes) == 0 {

@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -243,4 +244,16 @@ func TestHookThatNeverEndsIsGivenUpAtTheLimitWhileTheChoiceIsRecorded(t *testing
 	equal(t, err.Stderr, "timed out after 3 seconds")
 	isTrue(t, strings.Contains(err.Command, "set-head"), err.Command)
 	isTrue(t, time.Since(started) < 8*time.Second, time.Since(started))
+}
+
+func TestSettingTheRecordedDefaultWritesNothing(t *testing.T) {
+	t.Parallel()
+	c := newCloned(t)
+	check(t, c.set("main"))
+	write(t, c.clone, ".git/refs/remotes/origin/HEAD.lock", "")
+	check(t, c.set("main"))
+	var missing *NotFoundError
+	if err := c.set("gone"); !errors.As(err, &missing) {
+		t.Errorf("got %v", err)
+	}
 }

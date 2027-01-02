@@ -8,9 +8,21 @@ type Repo struct {
 	Name string `json:"name"`
 
 	// Absolute path of the clone on this machine.
-	Path          string  `json:"path"`
+	Path string `json:"path"`
+
+	// The default branch in effect: the one the clone records, or, without a
+	// clone, the declared one.
 	DefaultBranch *string `json:"default_branch"`
-	RemoteURL     *string `json:"remote_url"`
+
+	// The default branch `repos.yaml` declares. Calin records it in the clone,
+	// and nothing else changes it there.
+	DeclaredDefaultBranch *string `json:"declared_default_branch"`
+
+	// The branches of the test and production environments `repos.yaml` names.
+	// They are names only: Calin does not know what deploys from them.
+	DevBranch  *string `json:"dev_branch"`
+	ProdBranch *string `json:"prod_branch"`
+	RemoteURL  *string `json:"remote_url"`
 
 	// False when the home repo declares this repo but no clone of it was found
 	// on this machine. `path` is empty then, and the repo cannot be attached
@@ -39,7 +51,8 @@ type Repo struct {
 	// True while a clone started with `POST /repos/{id}/clone` is running.
 	Cloning bool `json:"cloning" wire:"default"`
 
-	// Why the last clone or resolution attempt failed, when it did.
+	// Why the last clone or resolution attempt failed, or a declared branch
+	// could not be applied, when that happened.
 	Problem *string `json:"problem"`
 }
 
@@ -241,12 +254,15 @@ const (
 	RepoCommandKeyClean  RepoCommandKey = "clean"
 )
 
-// `PUT /repos/{id}/commands`: a declared repo's commands as they should be.
-// An absent or blank `setup` or `clean`, and an empty `checks`, remove the key.
-type RepoCommands struct {
-	Setup  *string  `json:"setup"`
-	Checks []string `json:"checks" wire:"default"`
-	Clean  *string  `json:"clean"`
+// `PUT /repos/{id}/settings`: a declared repo's branches and commands as they
+// should be. An absent or blank value, and an empty `checks`, remove the key.
+type RepoSettings struct {
+	DefaultBranch *string  `json:"default_branch"`
+	DevBranch     *string  `json:"dev_branch"`
+	ProdBranch    *string  `json:"prod_branch"`
+	Setup         *string  `json:"setup"`
+	Checks        []string `json:"checks" wire:"default"`
+	Clean         *string  `json:"clean"`
 }
 
 // `PUT /repos/{id}/default-branch`: one of `GET /repos/{id}/branches`.
@@ -254,9 +270,9 @@ type DefaultBranchRequest struct {
 	Branch string `json:"branch"`
 }
 
-// `PUT /repos/{id}/commands` and `POST /repo-proposals/{id}/accept`: the
+// `PUT /repos/{id}/settings` and `POST /repo-proposals/{id}/accept`: the
 // repo list after `repos.yaml` was written, and whether it is committed.
-type RepoCommandsSaved struct {
+type RepoSettingsSaved struct {
 	Repos  []Repo     `json:"repos"`
 	Status HomeStatus `json:"status"`
 }

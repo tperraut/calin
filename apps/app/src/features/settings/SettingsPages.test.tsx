@@ -1,6 +1,7 @@
 import type { Api } from "@calin/client/api/http";
 import type { CleanupRequest } from "@calin/client/gen/CleanupRequest";
-import type { RepoCommands } from "@calin/client/gen/RepoCommands";
+import type { RepoSettings } from "@calin/client/gen/RepoSettings";
+import type { Repo } from "@calin/client/gen/Repo";
 import type { RepoProposal } from "@calin/client/gen/RepoProposal";
 import { claude, claudeShown } from "../../test/runners";
 import type { Settings } from "@calin/client/gen/Settings";
@@ -780,12 +781,20 @@ describe("Projects and repos", () => {
   });
 });
 
-describe("a repo's commands in Projects", () => {
-  it("edits the commands, accepts a proposal, and offers to commit repos.yaml", async () => {
+const pickBranch = async (host: HTMLElement, label: string, branch: string) => {
+  const select = find<HTMLSelectElement>(host, `select[aria-label="${label}"]`);
+  select.value = branch;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+};
+
+describe("a declared repo in Projects", () => {
+  it("edits branches and commands in one save, accepts a proposal, and offers to commit repos.yaml", async () => {
     let repos = [makeRepo("api", { declared: true, setup: "cargo fetch" })];
     const uncommitted = { home_repo: "/home/me/home", repos_file_uncommitted: true };
-    const setRepoCommands = vi.fn((_id: string, body: RepoCommands) => {
-      repos = [makeRepo("api", { declared: true, ...body })];
+    const setRepoSettings = vi.fn((_id: string, body: RepoSettings) => {
+      const declared_default_branch = body.default_branch;
+      repos = [makeRepo("api", { declared: true, ...body, declared_default_branch })];
       return Promise.resolve({ repos, status: uncommitted });
     });
     const proposal: RepoProposal = {
@@ -808,26 +817,36 @@ describe("a repo's commands in Projects", () => {
         listRepos: () => Promise.resolve(repos),
         homeStatus: () => Promise.resolve({ ...uncommitted, repos_file_uncommitted: false }),
         listRepoProposals: () => Promise.resolve([proposal]),
-        setRepoCommands,
+        listRepoBranches: () => Promise.resolve(["dev", "main"]),
+        setRepoSettings,
         acceptRepoProposal,
       }),
     });
     await until(() => host.textContent?.includes("tests were added") === true);
     expect(host.textContent).not.toContain("uncommitted changes");
 
-    await click(button(host, "Edit"));
+    await click(button(host, "Edit api"));
+    await until(() => host.querySelectorAll("select option").length > 6);
+    await pickBranch(host, "Default branch of api", "dev");
+    await pickBranch(host, "Test environment of api", "dev");
+    await pickBranch(host, "Production of api", "main");
     const clean = find<HTMLInputElement>(host, '[aria-label="Clean of api"]');
     clean.value = "rm -rf target";
     clean.dispatchEvent(new InputEvent("input", { bubbles: true }));
     await settle();
-    await click(button(host, "Save commands"));
-    expect(setRepoCommands).toHaveBeenCalledWith("api", {
+    await click(button(host, "Save repo"));
+    expect(setRepoSettings).toHaveBeenCalledExactlyOnceWith("api", {
+      default_branch: "dev",
+      dev_branch: "dev",
+      prod_branch: "main",
       setup: "cargo fetch",
       checks: [],
       clean: "rm -rf target",
     });
     await until(() => host.textContent?.includes("uncommitted changes") === true);
     expect(host.querySelector('[aria-label="Clean of api"]')).toBeNull();
+    expect(host.textContent).toContain("test dev");
+    expect(host.textContent).toContain("prod main");
 
     await click(button(host, "Accept"));
     expect(acceptRepoProposal).toHaveBeenCalledWith("p1");
@@ -836,10 +855,12 @@ describe("a repo's commands in Projects", () => {
   });
 });
 
-describe("a repo's base in Projects", () => {
+describe("a repo's branches in Projects", () => {
+  const DEFAULT = 'select[aria-label="Default branch of api"]';
+  const picker = (host: HTMLElement) => find<HTMLSelectElement>(host, DEFAULT);
   const open = async (patch: Partial<Api>, width?: number) => {
     const { host } = await mountApp("/settings/projects", {
-      // Not declared in repos.yaml: its base can be changed all the same.
+      // Not declared in repos.yaml: its default branch can be changed all the same.
       api: server({
         listRepos: () => Promise.resolve([makeRepo("api", { default_branch: "main" })]),
         listRepoBranches: () => Promise.resolve(["dev", "main"]),
@@ -847,43 +868,41 @@ describe("a repo's base in Projects", () => {
       }),
       ...(width === undefined ? {} : { width }),
     });
-    await until(() => host.querySelector('[aria-label="Change the base of api"]') !== null);
-    await click(button(host, "Change the base of api"));
+    await until(() => host.querySelector('[aria-label="Edit api"]') !== null);
+    await click(button(host, "Edit api"));
     await until(() => !picker(host).disabled || host.querySelector('[role="alert"]') !== null);
     return host;
   };
-  const picker = (host: HTMLElement) =>
-    find<HTMLSelectElement>(host, 'select[aria-label="Base of api"]');
-  const rebased = (branch: string) => [makeRepo("api", { default_branch: branch })];
-  const pick = async (host: HTMLElement, branch: string) => {
-    picker(host).value = branch;
-    picker(host).dispatchEvent(new Event("change", { bubbles: true }));
-    await settle();
-  };
+  const moved = (branch: string) => [makeRepo("api", { default_branch: branch })];
+  const pick = (host: HTMLElement, branch: string) =>
+    pickBranch(host, "Default branch of api", branch);
+  const shows = (host: HTMLElement, name: string) =>
+    [...host.querySelectorAll("button")].some((one) => one.textContent?.trim() === name);
 
-  it("saves the branch that was picked and shows it", async () => {
-    const setDefaultBranch = vi.fn((_id: string, branch: string) =>
-      Promise.resolve(rebased(branch)),
-    );
+  it("saves the default branch of a repo not in repos.yaml, and offers nothing else", async () => {
+    const setDefaultBranch = vi.fn((_id: string, branch: string) => Promise.resolve(moved(branch)));
     const host = await open({ setDefaultBranch });
     expect(picker(host).value).toBe("main");
     expect(host.textContent).toContain("Calin's clone, not GitHub");
+    expect(host.querySelectorAll('select[aria-label$=" of api"]')).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Clean of api"]')).toBeNull();
     await pick(host, "dev");
-    await click(button(host, "Save base"));
+    await click(button(host, "Save repo"));
     expect(setDefaultBranch).toHaveBeenCalledWith("api", "dev");
-    await until(() => host.textContent?.includes("The base of api is dev.") === true);
-    expect(host.querySelector('[aria-label="Base of api"]')).toBeNull();
+    await until(() => host.textContent?.includes("The default branch of api is dev.") === true);
+    expect(host.querySelector(DEFAULT)).toBeNull();
   });
 
   it("is busy while GitHub is asked, on a phone too, then shows the branch it has", async () => {
-    const answer = deferred<ReturnType<typeof rebased>>();
+    const answer = deferred<ReturnType<typeof moved>>();
     const refreshDefaultBranch = vi.fn(() => answer.promise);
     const host = await open({ refreshDefaultBranch }, PHONE);
     await click(button(host, "Refresh from GitHub"));
     expect(button(host, "Asking GitHub…").disabled).toBe(true);
-    expect(button(host, "Save base").disabled).toBe(true);
-    answer.resolve(rebased("next"));
-    await until(() => host.textContent?.includes("The base of api is next.") === true);
+    expect(button(host, "Save repo").disabled).toBe(true);
+    answer.resolve(moved("next"));
+    await until(() => host.textContent?.includes("The default branch of api is next.") === true);
+    expect(host.querySelector(DEFAULT)).toBeNull();
     expect(refreshDefaultBranch).toHaveBeenCalledExactlyOnceWith("api");
   });
 
@@ -892,16 +911,85 @@ describe("a repo's base in Projects", () => {
       setDefaultBranch: () => Promise.reject(badRequest("dev is gone")),
     });
     await pick(host, "dev");
-    await click(button(host, "Save base"));
+    await click(button(host, "Save repo"));
     await until(() => host.querySelector('[role="alert"]') !== null);
     expect(find(host, '[role="alert"]').textContent).toContain("dev is gone");
     expect(picker(host).value).toBe("dev");
-    expect(button(host, "Save base").disabled).toBe(false);
+    expect(button(host, "Save repo").disabled).toBe(false);
+  });
+
+  it("offers the refresh only while repos.yaml does not declare the default branch", async () => {
+    const declared = { declared: true, default_branch: "dev" };
+    const host = await open({
+      listRepos: () =>
+        Promise.resolve([makeRepo("api", { ...declared, declared_default_branch: "dev" })]),
+    });
+    expect(picker(host).value).toBe("dev");
+    expect(shows(host, "Refresh from GitHub")).toBe(false);
+    const other = await open({ listRepos: () => Promise.resolve([makeRepo("api", declared)]) });
+    expect(picker(other).value).toBe("");
+    expect(picker(other).selectedOptions[0]?.textContent).toBe("Not set");
+    expect(shows(other, "Refresh from GitHub")).toBe(true);
+  });
+
+  it("keeps the commands typed in a declared repo when its default branch is refreshed", async () => {
+    const repo = (branch: string) => [makeRepo("api", { declared: true, default_branch: branch })];
+    const host = await open({
+      listRepos: () => Promise.resolve(repo("main")),
+      refreshDefaultBranch: () => Promise.resolve(repo("next")),
+    });
+    const clean = find<HTMLInputElement>(host, '[aria-label="Clean of api"]');
+    clean.value = "make clean";
+    clean.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await click(button(host, "Refresh from GitHub"));
+    await until(() => host.textContent?.includes("The default branch of api is next.") === true);
+    expect(find<HTMLInputElement>(host, '[aria-label="Clean of api"]').value).toBe("make clean");
+    expect(picker(host).value).toBe("");
+  });
+
+  it("shows the branches of a repo with no clone and still saves its commands", async () => {
+    const repo = makeRepo("api", {
+      declared: true,
+      available: false,
+      path: "",
+      default_branch: "dev",
+      declared_default_branch: "dev",
+      prod_branch: "main",
+    });
+    const listRepoBranches = vi.fn(() => Promise.reject(badRequest("no clone")));
+    const setRepoSettings = vi.fn(() => new Promise<never>(() => undefined));
+    const { host } = await mountApp("/settings/projects", {
+      api: server({ listRepos: () => Promise.resolve([repo]), listRepoBranches, setRepoSettings }),
+    });
+    await until(() => host.querySelector('[aria-label="Edit api"]') !== null);
+    await click(button(host, "Edit api"));
+    expect(listRepoBranches).not.toHaveBeenCalled();
+    expect(picker(host).disabled).toBe(true);
+    expect(picker(host).value).toBe("dev");
+    expect(shows(host, "Refresh from GitHub")).toBe(false);
+    await click(button(host, "Save repo"));
+    expect(setRepoSettings).toHaveBeenCalledWith("api", {
+      default_branch: "dev",
+      dev_branch: null,
+      prod_branch: "main",
+      setup: null,
+      checks: [],
+      clean: null,
+    });
+  });
+
+  it("marks a declared branch that origin does not have", async () => {
+    const host = await open({
+      listRepos: () =>
+        Promise.resolve([makeRepo("api", { declared: true, declared_default_branch: "trunk" })]),
+    });
+    expect(picker(host).value).toBe("trunk");
+    expect(picker(host).selectedOptions[0]?.textContent).toBe("trunk (not on origin)");
   });
 
   describe("a reply that comes after its editor was left", () => {
     const repos = (base: string) => [
-      makeRepo("api", { declared: true, default_branch: base }),
+      makeRepo("api", { declared: false, default_branch: base }),
       makeRepo("web", { declared: true, default_branch: "main" }),
     ];
     const type = async (host: HTMLElement, label: string, text: string) => {
@@ -909,12 +997,6 @@ describe("a repo's base in Projects", () => {
       input.value = text;
       input.dispatchEvent(new InputEvent("input", { bubbles: true }));
       await settle();
-    };
-    const editCommandsOf = async (host: HTMLElement, name: string) => {
-      const rows = [...host.querySelectorAll<HTMLElement>('[aria-label="Repos"] [role="row"]')];
-      const row = rows.find((one) => one.textContent?.includes(`/${name}`));
-      if (row === undefined) throw new Error(`no row ${name}`);
-      await click(button(row, "Edit"));
     };
     const pending = async () => {
       const answer = deferred<ReturnType<typeof repos>>();
@@ -926,26 +1008,17 @@ describe("a repo's base in Projects", () => {
       return { host, answer };
     };
     const shown = (host: HTMLElement) =>
-      until(() => host.textContent?.includes("The base of api is next.") === true);
+      until(() => host.textContent?.includes("The default branch of api is next.") === true);
 
-    it.each(["api", "web"])("keeps what is typed in the commands of %s", async (name) => {
+    it.each([
+      ["the repos it knew", (all: Repo[]) => all],
+      ["its own repo only", (all: Repo[]) => all.filter((repo) => repo.id === "api")],
+    ])("keeps what is typed in another repo, answered with %s", async (_what, answered) => {
       const { host, answer } = await pending();
       await click(button(host, "Refresh from GitHub"));
-      await editCommandsOf(host, name);
-      await type(host, `Clean of ${name}`, "rm -rf target");
-      answer.resolve(repos("next"));
-      await shown(host);
-      expect(find<HTMLInputElement>(host, `[aria-label="Clean of ${name}"]`).value).toBe(
-        "rm -rf target",
-      );
-    });
-
-    it("keeps a repo added since the request, and what is typed in it", async () => {
-      const { host, answer } = await pending();
-      await click(button(host, "Refresh from GitHub"));
-      await editCommandsOf(host, "web");
+      await click(button(host, "Edit web"));
       await type(host, "Clean of web", "rm -rf target");
-      answer.resolve(repos("next").filter((repo) => repo.id === "api"));
+      answer.resolve(answered(repos("next")));
       await shown(host);
       expect(find<HTMLInputElement>(host, '[aria-label="Clean of web"]').value).toBe(
         "rm -rf target",
@@ -954,9 +1027,9 @@ describe("a repo's base in Projects", () => {
 
     it("keeps the branch picked in the same editor opened again", async () => {
       const { host, answer } = await pending();
-      await click(button(host, "Save base"));
+      await click(button(host, "Save repo"));
       await click(button(host, "Cancel"));
-      await click(button(host, "Change the base of api"));
+      await click(button(host, "Edit api"));
       await until(() => !picker(host).disabled);
       await pick(host, "dev");
       answer.resolve(repos("next"));
@@ -970,7 +1043,7 @@ describe("a repo's base in Projects", () => {
       listRepoBranches: () => Promise.reject(badRequest("no remote named origin")),
     });
     expect(find(host, '[role="alert"]').textContent).toContain("no remote named origin");
-    expect(button(host, "Save base").disabled).toBe(true);
+    expect(button(host, "Save repo").disabled).toBe(true);
   });
 });
 
@@ -1045,9 +1118,9 @@ describe("sorting the tables of the settings", () => {
     const names = () => cells(host, "Repos");
     await until(() => names().length === 3);
     await expectSortCycle(host, "Repo", names, ["api", "infra", "web"], ["web", "infra", "api"]);
-    await clickHeader(host, "Base");
+    await clickHeader(host, "Branches");
     expect(names()).toEqual(["infra", "web", "api"]);
-    await clickHeader(host, "Base");
+    await clickHeader(host, "Branches");
     expect(names()).toEqual(["web", "infra", "api"]);
   });
 });

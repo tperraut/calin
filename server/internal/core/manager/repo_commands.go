@@ -14,23 +14,27 @@ import (
 	"calin/internal/proto"
 )
 
-func (m *Manager) SetRepoCommands(ctx context.Context, id string, commands proto.RepoCommands) (proto.RepoCommandsSaved, error) {
-	return m.writeCommands(context.WithoutCancel(ctx), id, []repos.Edit{
-		{Key: proto.RepoCommandKeySetup, Values: []string{orEmpty(commands.Setup)}},
-		{Key: proto.RepoCommandKeyChecks, Values: commands.Checks},
-		{Key: proto.RepoCommandKeyClean, Values: []string{orEmpty(commands.Clean)}},
-	})
+// SetRepoSettings replaces a declared repo's branches and commands in repos.yaml, with one write,
+// then reads the repo list again, so they apply at once. Missing for an unknown repo or a new
+// branch its clone does not have on origin, Conflict for a repo the home repo does not declare,
+// Invalid for a value that is not one command or no branch name.
+func (m *Manager) SetRepoSettings(ctx context.Context, id string, wanted proto.RepoSettings) (proto.RepoSettingsSaved, error) {
+	return m.writeEntry(context.WithoutCancel(ctx), id, []repos.Edit{
+		{Key: proto.RepoCommandKeySetup, Values: []string{orEmpty(wanted.Setup)}},
+		{Key: proto.RepoCommandKeyChecks, Values: wanted.Checks},
+		{Key: proto.RepoCommandKeyClean, Values: []string{orEmpty(wanted.Clean)}},
+	}, &repos.Branches{Default: wanted.DefaultBranch, Dev: wanted.DevBranch, Prod: wanted.ProdBranch})
 }
 
 func declaredRepo(repo *proto.Repo) error {
 	if !repo.Declared {
-		return conflict("%s is not declared in the home repo's .calin/repos.yaml, so it has no commands to set: add it there first", repo.Name)
+		return conflict("%s is not declared in the home repo's .calin/repos.yaml, so Calin has no entry to edit: add it there first", repo.Name)
 	}
 	return nil
 }
 
-func (m *Manager) writeCommands(ctx context.Context, id string, edits []repos.Edit) (proto.RepoCommandsSaved, error) {
-	var saved proto.RepoCommandsSaved
+func (m *Manager) writeEntry(ctx context.Context, id string, edits []repos.Edit, branches *repos.Branches) (proto.RepoSettingsSaved, error) {
+	var saved proto.RepoSettingsSaved
 	repo := m.repos.Get(id)
 	if repo == nil {
 		return saved, missing("no repo %s", id)
@@ -42,7 +46,14 @@ func (m *Manager) writeCommands(ctx context.Context, id string, edits []repos.Ed
 	if err != nil {
 		return saved, err
 	}
-	if err := repos.SetCommands(home, repo.Name, edits); err != nil {
+	if branches != nil {
+		checked, err := repos.CheckBranches(ctx, home, *repo, *branches)
+		if err != nil {
+			return saved, err
+		}
+		branches = &checked
+	}
+	if err := repos.SetEntry(home, repo.Name, edits, branches); err != nil {
 		return saved, err
 	}
 	saved.Repos, err = m.RefreshRepos(ctx)
@@ -131,7 +142,7 @@ func (m *Manager) keepProposals(repo proto.Repo, sessionID string, edits []repos
 	return core.WriteJSON(m.store.Home().RepoProposalsPath(), file)
 }
 
-func (m *Manager) AcceptRepoProposal(ctx context.Context, id string) (proto.RepoCommandsSaved, error) {
+func (m *Manager) AcceptRepoProposal(ctx context.Context, id string) (proto.RepoSettingsSaved, error) {
 	return m.decideProposal(context.WithoutCancel(ctx), id, true)
 }
 
@@ -140,10 +151,10 @@ func (m *Manager) RejectRepoProposal(id string) error {
 	return err
 }
 
-func (m *Manager) decideProposal(ctx context.Context, id string, accept bool) (proto.RepoCommandsSaved, error) {
+func (m *Manager) decideProposal(ctx context.Context, id string, accept bool) (proto.RepoSettingsSaved, error) {
 	m.proposals.Lock()
 	defer m.proposals.Unlock()
-	var saved proto.RepoCommandsSaved
+	var saved proto.RepoSettingsSaved
 	file, err := m.readProposals()
 	if err != nil {
 		return saved, err
@@ -154,7 +165,7 @@ func (m *Manager) decideProposal(ctx context.Context, id string, accept bool) (p
 	}
 	if accept {
 		p := file.Proposals[at]
-		saved, err = m.writeCommands(ctx, p.RepoID, []repos.Edit{{Key: p.Key, Values: p.Value}})
+		saved, err = m.writeEntry(ctx, p.RepoID, []repos.Edit{{Key: p.Key, Values: p.Value}}, nil)
 		if err != nil {
 			return saved, err
 		}

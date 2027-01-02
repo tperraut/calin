@@ -27,10 +27,11 @@ func TestReviewersAndBranches(t *testing.T) {
 	for _, s := range []string{"", "-x", "x-", "a b", "a;b", "acme/", "/core", "--admin", strings.Repeat("x", 40), "a/b/c"} {
 		equal(t, isReviewer(s), false)
 	}
-	check(t, sharedBranch("fix/x", new("main"), new("main")))
-	check(t, sharedBranch("fix/x", nil, nil))
-	for _, branch := range []string{"main", "release"} {
-		refused(t, sharedBranch(branch, new("release"), new("main")), core.Conflict, "")
+	repo := &proto.Repo{DefaultBranch: new("main"), DevBranch: new("qa"), ProdBranch: new("live")}
+	check(t, sharedBranch("fix/x", new("main"), repo))
+	check(t, sharedBranch("fix/x", nil, &proto.Repo{}))
+	for _, branch := range []string{"main", "release", "qa", "live"} {
+		refused(t, sharedBranch(branch, new("release"), repo), core.Conflict, "")
 	}
 }
 

@@ -3,7 +3,7 @@ import type { HomeStatus } from "./HomeStatus";
 import type { Repo } from "./Repo";
 
 /**
- * `PUT /repos/{id}/commands` and `POST /repo-proposals/{id}/accept`: the
+ * `PUT /repos/{id}/settings` and `POST /repo-proposals/{id}/accept`: the
  * repo list after `repos.yaml` was written, and whether it is committed.
  */
-export type RepoCommandsSaved = { repos: Array<Repo>, status: HomeStatus, };
+export type RepoSettingsSaved = { repos: Array<Repo>, status: HomeStatus, };

@@ -145,24 +145,29 @@ describe("Ctrl+S in the settings", () => {
   });
 
   describe("with several Save buttons on the page", () => {
-    const projects = async () => {
+    const projects = async (repo = REPO) => {
       const putSettings = stored();
-      const setRepoCommands = vi.fn(() => new Promise<never>(() => undefined));
+      const setRepoSettings = vi.fn(() => new Promise<never>(() => undefined));
       const setDefaultBranch = vi.fn(() => new Promise<never>(() => undefined));
       const { host } = await mountApp("/settings/projects", {
-        api: server({ putSettings, setRepoCommands, setDefaultBranch }),
+        api: server({
+          putSettings,
+          setRepoSettings,
+          setDefaultBranch,
+          listRepos: () => Promise.resolve([repo]),
+        }),
       });
-      await until(() => host.querySelector('button[aria-label^="Change the base"]') !== null);
+      await until(() => host.querySelector('button[aria-label="Edit api"]') !== null);
       await click(find(host, 'main input[type="checkbox"]'));
-      return { host, putSettings, setRepoCommands, setDefaultBranch };
+      return { host, putSettings, setRepoSettings, setDefaultBranch };
     };
 
-    it("saves the commands when the focus is in their form, else the page's settings", async () => {
-      const { host, putSettings, setRepoCommands } = await projects();
-      await click(button(host, "Edit"));
+    it("saves the repo when the focus is in their form, else the page's settings", async () => {
+      const { host, putSettings, setRepoSettings } = await projects();
+      await click(button(host, "Edit api"));
       type(find<HTMLInputElement>(host, 'input[aria-label="Set-up of api"]'), "make setup");
       await save();
-      expect(setRepoCommands).toHaveBeenCalledOnce();
+      expect(setRepoSettings).toHaveBeenCalledOnce();
       expect(putSettings).not.toHaveBeenCalled();
       // Its Save is disabled while it runs: the page's own must not take the key instead.
       await save();
@@ -170,16 +175,16 @@ describe("Ctrl+S in the settings", () => {
       (document.activeElement as HTMLElement).blur();
       await save();
       expect(putSettings).toHaveBeenCalledOnce();
-      expect(setRepoCommands).toHaveBeenCalledOnce();
+      expect(setRepoSettings).toHaveBeenCalledOnce();
     });
 
-    it("saves the base when the focus is in its form", async () => {
-      const { host, putSettings, setDefaultBranch } = await projects();
-      await click(find(host, 'button[aria-label^="Change the base"]'));
+    it("saves the default branch of a repo not in repos.yaml when the focus is in its form", async () => {
+      const { host, putSettings, setDefaultBranch } = await projects({ ...REPO, declared: false });
+      await click(find(host, 'button[aria-label="Edit api"]'));
       await until(
-        () => host.querySelectorAll('select[aria-label="Base of api"] option').length > 2,
+        () => host.querySelectorAll('select[aria-label="Default branch of api"] option').length > 2,
       );
-      find<HTMLSelectElement>(host, 'select[aria-label="Base of api"]').focus();
+      find<HTMLSelectElement>(host, 'select[aria-label="Default branch of api"]').focus();
       await save();
       expect(setDefaultBranch).toHaveBeenCalledWith(REPO.id, "main");
       expect(putSettings).not.toHaveBeenCalled();

@@ -19,9 +19,11 @@ func (m *Manager) SessionFromPullRequest(ctx context.Context, id string, n uint3
 	return m.startOnPullRequest(ctx, detail, request, "")
 }
 
-func sharedBranch(branch string, base, def *string) error {
-	if base != nil && *base == branch || def != nil && *def == branch {
-		return conflict("the pull request's branch is %s, which a session never works on: it is the base or the default branch", branch)
+func sharedBranch(branch string, base *string, repo *proto.Repo) error {
+	for _, shared := range []*string{base, repo.DefaultBranch, repo.DevBranch, repo.ProdBranch} {
+		if shared != nil && *shared == branch {
+			return conflict("the pull request's branch is %s, which a session never works on: it is the base, the default branch, or the branch of the test or production environment", branch)
+		}
 	}
 	return nil
 }
@@ -35,7 +37,7 @@ func (m *Manager) startOnPullRequest(ctx context.Context, detail proto.PullReque
 	if err != nil {
 		return nil, err
 	}
-	if err := sharedBranch(*p.Branch, p.Base, repo.DefaultBranch); err != nil {
+	if err := sharedBranch(*p.Branch, p.Base, repo); err != nil {
 		return nil, err
 	}
 	if !p.State.IsOpen() {

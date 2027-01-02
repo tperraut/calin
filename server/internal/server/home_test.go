@@ -114,20 +114,23 @@ func TestHomePull(t *testing.T) {
 	}
 }
 
-func TestRepoCommandsHTTP(t *testing.T) {
+func TestRepoSettingsHTTP(t *testing.T) {
 	m := manage(t, managedOptions{})
 	home := m.clone(t.TempDir(), "home")
 	m.write(home+"/.calin/repos.yaml", "repos:\n  api: {}\n")
 	m.configure(fmt.Sprintf(`{"home_repo":%q}`, home))
 	api := getList[proto.Repo](m, "/repos")[1]
-	path := "/repos/" + api.ID + "/commands"
-	saved := read[proto.RepoCommandsSaved](t, m.expect(200, "PUT", path, `{"checks":["test"],"setup":"true"}`), 200)
+	path := "/repos/" + api.ID + "/settings"
+	saved := read[proto.RepoSettingsSaved](t, m.expect(200, "PUT", path, `{"checks":["test"],"setup":"true","prod_branch":"live"}`), 200)
+	equal(t, *saved.Repos[1].ProdBranch, "live")
+	m.expect(400, "PUT", path, `{"dev_branch":"a b"}`)
+	m.expect(404, "PUT", "/repos/"+api.ID+"/commands", `{}`)
 	equal(t, *saved.Repos[1].Setup, "true")
 	equal(t, saved.Repos[1].Checks[0], "test")
 	m.write(m.home+"/repo_proposals.json", fmt.Sprintf(`{"proposals":[{"id":"a","key":"checks","repo_name":"api","repo_id":%q,"value":["true"],"session_id":"fixture","reason":"test","proposed_at":1},{"id":"b","key":"clean","repo_name":"api","repo_id":%q,"value":["clean"],"session_id":"fixture","reason":"other","proposed_at":2}]}`, api.ID, api.ID))
 	equal(t, len(getList[proto.RepoProposal](m, "/repo-proposals")), 2)
 	status(t, call(m, "POST", apiRoot+"/repo-proposals/a/accept", ""), 403)
-	equal(t, postOK[proto.RepoCommandsSaved](m, "/repo-proposals/a/accept", "").Repos[1].Checks[0], "true")
+	equal(t, postOK[proto.RepoSettingsSaved](m, "/repo-proposals/a/accept", "").Repos[1].Checks[0], "true")
 	m.expect(204, "DELETE", "/repo-proposals/b", "")
 	equal(t, len(getList[proto.RepoProposal](m, "/repo-proposals")), 0)
 }

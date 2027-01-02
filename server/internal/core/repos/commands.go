@@ -17,7 +17,8 @@ type Edit struct {
 	Values []string
 }
 
-func SetCommands(home, name string, edits []Edit) error {
+// SetEntry writes the commands and, when given, the three branches of one entry of repos.yaml.
+func SetEntry(home, name string, edits []Edit, branches *Branches) error {
 	src, hash, e := editable(home)
 	if e != nil {
 		return e
@@ -25,7 +26,7 @@ func SetCommands(home, name string, edits []Edit) error {
 	if hash == nil {
 		return core.Errorf(core.Conflict, "the home repo has no %s", HomeFilePath)
 	}
-	after, e := WithCommands(src, name, edits)
+	after, e := WithEntry(src, name, edits, branches)
 	if e != nil {
 		return e
 	}
@@ -59,7 +60,7 @@ func CheckCommands(key proto.RepoCommandKey, values []string) ([]string, error) 
 	}
 	return kept, nil
 }
-func WithCommands(src, name string, edits []Edit) (string, error) {
+func WithEntry(src, name string, edits []Edit, branches *Branches) (string, error) {
 	edits = slices.Clone(edits)
 	for i, e := range edits {
 		values, err := CheckCommands(e.Key, e.Values)
@@ -83,8 +84,18 @@ func WithCommands(src, name string, edits []Edit) (string, error) {
 		return "", err
 	}
 	d := &expected.Repos[i]
+	if branches != nil {
+		for _, k := range branches.keys() {
+			value := ""
+			if *k.branch != nil {
+				value = Scalar(**k.branch)
+			}
+			lines = setKey(lines, entry, len(b.indent), k.key, value)
+		}
+		d.Branches = *branches
+	}
 	for _, e := range edits {
-		lines = e.apply(lines, entry, len(b.indent))
+		lines = setKey(lines, entry, len(b.indent), string(e.Key), e.yaml())
 		var first *string
 		if len(e.Values) > 0 {
 			first = &e.Values[0]
@@ -149,7 +160,18 @@ func (b block) entry(lines []string, name string) (int, error) {
 	}
 	return 0, refuse("names " + name + " in a form Calin does not read line by line")
 }
-func (e Edit) apply(lines []string, entry, depth int) []string {
+func (e Edit) yaml() string {
+	switch {
+	case len(e.Values) == 0:
+		return ""
+	case e.Key == proto.RepoCommandKeyChecks:
+		return "[" + list(e.Values, Scalar) + "]"
+	}
+	return Scalar(e.Values[0])
+}
+
+// setKey writes key of the entry at line entry as value, or removes it when value is "".
+func setKey(lines []string, entry, depth int, key, value string) []string {
 	last, child := entry, 0
 	for i := entry + 1; i < len(lines); i++ {
 		trim := strings.TrimSpace(lines[i])
@@ -168,7 +190,7 @@ func (e Edit) apply(lines []string, entry, depth int) []string {
 	if child == 0 {
 		child = max(depth*2, depth+1)
 	}
-	head := string(e.Key) + ":"
+	head := key + ":"
 	start := entry + 1
 	for start <= last && !keyAt(lines[start], head, child) {
 		start++
@@ -185,12 +207,8 @@ func (e Edit) apply(lines []string, entry, depth int) []string {
 			end++
 		}
 	}
-	if len(e.Values) == 0 {
+	if value == "" {
 		return slices.Delete(lines, start, end)
-	}
-	value := Scalar(e.Values[0])
-	if e.Key == proto.RepoCommandKeyChecks {
-		value = "[" + list(e.Values, Scalar) + "]"
 	}
 	return slices.Replace(lines, start, end, strings.Repeat(" ", child)+head+" "+value)
 }

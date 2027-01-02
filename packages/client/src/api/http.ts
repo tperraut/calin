@@ -52,8 +52,8 @@ import type { RemoveWorktreesResult } from "../gen/RemoveWorktreesResult";
 import type { Repo } from "../gen/Repo";
 import type { RepoChanges } from "../gen/RepoChanges";
 import type { DefaultBranchRequest } from "../gen/DefaultBranchRequest";
-import type { RepoCommands } from "../gen/RepoCommands";
-import type { RepoCommandsSaved } from "../gen/RepoCommandsSaved";
+import type { RepoSettings } from "../gen/RepoSettings";
+import type { RepoSettingsSaved } from "../gen/RepoSettingsSaved";
 import type { RepoProposal } from "../gen/RepoProposal";
 import type { RepoSet } from "../gen/RepoSet";
 import type { ResolvePermissionRequest } from "../gen/ResolvePermissionRequest";
@@ -245,18 +245,18 @@ export interface Api {
   removeRepo(id: string): Promise<void>;
   /** The home repo's named groups of repos, in its order. */
   listRepoSets(): Promise<RepoSet[]>;
-  /** Writes a declared repo's setup, checks and clean to `repos.yaml`, keeping its comments; never commits. A paired browser only. */
-  setRepoCommands(id: string, body: RepoCommands): Promise<RepoCommandsSaved>;
+  /** Writes a declared repo's branches, setup, checks and clean to `repos.yaml`, keeping its comments; never commits. A paired browser only. */
+  setRepoSettings(id: string, body: RepoSettings): Promise<RepoSettingsSaved>;
   /** The branches a repo's default can be set to: those of `origin` its clone has fetched. */
   listRepoBranches(id: string): Promise<string[]>;
-  /** Sets the default branch in Calin's clone, never on GitHub, until the next refresh; answers with the repo list. A paired browser only. */
+  /** Sets the default branch in Calin's clone, never on GitHub, until the next refresh; answers with the repo list. 409 when `repos.yaml` declares it. A paired browser only. */
   setDefaultBranch(id: string, branch: string): Promise<Repo[]>;
-  /** Takes the default branch GitHub has now, over one set by hand; answers with the repo list. A paired browser only. */
+  /** Takes the default branch GitHub has now, over one set by hand; answers with the repo list. 409 when `repos.yaml` declares it. A paired browser only. */
   refreshDefaultBranch(id: string): Promise<Repo[]>;
   /** Commands agents proposed for repos, oldest first. */
   listRepoProposals(): Promise<RepoProposal[]>;
   /** Writes a proposal to `repos.yaml` and forgets it; 404 once decided or replaced. A paired browser only. */
-  acceptRepoProposal(id: string): Promise<RepoCommandsSaved>;
+  acceptRepoProposal(id: string): Promise<RepoSettingsSaved>;
   /** Forgets a proposal, writing nothing. A paired browser only. */
   rejectRepoProposal(id: string): Promise<void>;
   /**
@@ -796,7 +796,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     cloneRepo: (id) => empty("POST", `${repoPath(id)}/clone`),
     removeRepo: (id) => empty("DELETE", repoPath(id)),
     listRepoSets: () => json<RepoSet[]>("GET", "/repo-sets"),
-    setRepoCommands: (id, body) => json<RepoCommandsSaved>("PUT", `${repoPath(id)}/commands`, body),
+    setRepoSettings: (id, body) => json<RepoSettingsSaved>("PUT", `${repoPath(id)}/settings`, body),
     listRepoBranches: (id) => json<string[]>("GET", `${repoPath(id)}/branches`),
     setDefaultBranch: (id, branch) =>
       json<Repo[]>("PUT", `${repoPath(id)}/default-branch`, {
@@ -805,7 +805,7 @@ export function createApi(fetchFn: FetchLike = browserFetch, base: string = API_
     refreshDefaultBranch: (id) => json<Repo[]>("POST", `${repoPath(id)}/default-branch/refresh`),
     listRepoProposals: () => json<RepoProposal[]>("GET", "/repo-proposals"),
     acceptRepoProposal: (id) =>
-      json<RepoCommandsSaved>("POST", `/repo-proposals/${encodeURIComponent(id)}/accept`),
+      json<RepoSettingsSaved>("POST", `/repo-proposals/${encodeURIComponent(id)}/accept`),
     rejectRepoProposal: (id) => empty("DELETE", `/repo-proposals/${encodeURIComponent(id)}`),
     listIssues: (repoId, wanted) => json<Issue[]>("GET", issuesPath(repoId, wanted)),
     getIssue: (repoId, number) =>

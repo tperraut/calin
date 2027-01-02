@@ -107,7 +107,7 @@ const commandsFile = "# The repos.\nrepos:\n  # The API.\n  api:\n    url: \"git
 
 func TestCommands(t *testing.T) {
 	dir := homeWith(t, commandsFile)
-	must(t, SetCommands(dir, "api", []Edit{{proto.RepoCommandKeySetup, []string{"cargo fetch --locked"}}, {proto.RepoCommandKeyChecks, nil}, {proto.RepoCommandKeyClean, []string{"cargo clean"}}}))
+	must(t, SetEntry(dir, "api", []Edit{{proto.RepoCommandKeySetup, []string{"cargo fetch --locked"}}, {proto.RepoCommandKeyChecks, nil}, {proto.RepoCommandKeyClean, []string{"cargo clean"}}}, nil))
 	after := read(t, dir+"/"+HomeFilePath)
 	if want := strings.Replace(commandsFile, "    setup: \"cargo fetch\"\n    checks:\n      - cargo test\n      - cargo clippy\n", "    setup: \"cargo fetch --locked\"\n    clean: \"cargo clean\"\n", 1); after != want {
 		t.Fatal(after)
@@ -115,19 +115,19 @@ func TestCommands(t *testing.T) {
 	if a := parse(t, after).Repos[0]; *a.Setup != "cargo fetch --locked" || *a.Clean != "cargo clean" || len(a.Checks) != 0 {
 		t.Fatal(a)
 	}
-	after, e := WithCommands(commandsFile, "web", []Edit{{proto.RepoCommandKeyChecks, []string{"bun test", "bun run lint"}}})
+	after, e := WithEntry(commandsFile, "web", []Edit{{proto.RepoCommandKeyChecks, []string{"bun test", "bun run lint"}}}, nil)
 	must(t, e)
 	if !strings.Contains(after, "  web:\n    url: \"git@github.com:you/web.git\"\n    checks: [\"bun test\", \"bun run lint\"]\n\n# Named sets.") {
 		t.Fatal(after)
 	}
 }
 func TestFirstKey(t *testing.T) {
-	s, e := WithCommands("repos:\n  docs:\n  ui: {}  # later\n", "ui", []Edit{{proto.RepoCommandKeyClean, []string{"rm -rf dist"}}})
+	s, e := WithEntry("repos:\n  docs:\n  ui: {}  # later\n", "ui", []Edit{{proto.RepoCommandKeyClean, []string{"rm -rf dist"}}}, nil)
 	must(t, e)
 	if s != "repos:\n  docs:\n  ui:  # later\n    clean: \"rm -rf dist\"\n" {
 		t.Fatal(s)
 	}
-	s, e = WithCommands("repos:\n  docs:\n", "docs", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}})
+	s, e = WithEntry("repos:\n  docs:\n", "docs", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}}, nil)
 	must(t, e)
 	if s != "repos:\n  docs:\n    setup: make\n" {
 		t.Fatal(s)
@@ -135,7 +135,7 @@ func TestFirstKey(t *testing.T) {
 }
 func TestInjection(t *testing.T) {
 	for _, v := range []string{"x\"\n    clean: \"rm -rf /", "x\n  evil:\n    setup: pwned", "x\r    clean: y", "a\u2028  evil: {}", "a\u0085b", "rm -rf build\u202egnirts", "rm\u200b -rf x", "\"'#&*!|>{[%@`"} {
-		s, e := WithCommands(commandsFile, "web", []Edit{{proto.RepoCommandKeySetup, []string{v}}})
+		s, e := WithEntry(commandsFile, "web", []Edit{{proto.RepoCommandKeySetup, []string{v}}}, nil)
 		if e != nil {
 			if !core.IsKind(e, core.Invalid) || !strings.HasPrefix(v, "\"") && !strings.Contains(e.Error(), "visible") {
 				t.Error(e)
@@ -150,11 +150,11 @@ func TestInjection(t *testing.T) {
 func TestShape(t *testing.T) {
 	edits := []Edit{{proto.RepoCommandKeySetup, []string{"make all"}}}
 	for src, name := range map[string]string{"repos:\n  api: { url: x, setup: y }\n": "api", "repos: { api: {} }\n": "api", "repos:\n  api:\n    setup: |\n      make\n": "web", "repos:\n  \"api\":\n    setup: x\n": "api"} {
-		if _, e := WithCommands(src, name, edits); !core.IsKind(e, core.Conflict) {
+		if _, e := WithEntry(src, name, edits, nil); !core.IsKind(e, core.Conflict) {
 			t.Error(src, e)
 		}
 	}
-	s, e := WithCommands("repos:\n  api:\n    setup: |\n      make\n      make more\n    url: u\n", "api", edits)
+	s, e := WithEntry("repos:\n  api:\n    setup: |\n      make\n      make more\n    url: u\n", "api", edits, nil)
 	must(t, e)
 	if s != "repos:\n  api:\n    setup: \"make all\"\n    url: u\n" {
 		t.Fatal(s)
@@ -175,7 +175,7 @@ func TestCommandLimits(t *testing.T) {
 func TestEditsKeepOtherEntries(t *testing.T) {
 	for _, nl := range []string{"\n", "\r\n"} {
 		src := strings.ReplaceAll(commandsFile, "\n", nl)
-		got, err := WithCommands(src, "api", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}})
+		got, err := WithEntry(src, "api", []Edit{{proto.RepoCommandKeySetup, []string{"make"}}}, nil)
 		must(t, err)
 		if want := strings.Replace(commandsFile, "\"cargo fetch\"", "make", 1); got != want {
 			t.Errorf("%q", got)
@@ -187,7 +187,7 @@ func TestEditsKeepOtherEntries(t *testing.T) {
 			t.Errorf("%q", got)
 		}
 		src = strings.ReplaceAll("repos:\n  api:\n    setup: 'first\n    clean: inside\n    last'\n", "\n", nl)
-		if _, err := WithCommands(src, "api", []Edit{{proto.RepoCommandKeyClean, []string{"make"}}}); !core.IsKind(err, core.Conflict) {
+		if _, err := WithEntry(src, "api", []Edit{{proto.RepoCommandKeyClean, []string{"make"}}}, nil); !core.IsKind(err, core.Conflict) {
 			t.Errorf("changed setup: %v", err)
 		}
 		home = homeWith(t, src)
