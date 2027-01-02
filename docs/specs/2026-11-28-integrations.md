@@ -132,6 +132,11 @@ and:
   board. `POST /sessions/{id}/resume` runs the cut turn again on the current lead (a 409 unless
   the session waits on a limit). A message sent meanwhile starts a turn as usual.
 
+The limit can also stop a turn the CLI began by itself while the lead rested (a background command
+ended, a wakeup fell due). A session in `review` then goes on or waits the same way, and what it
+runs is "Continue where you stopped.": what the turn was about is in the lead's conversation. A
+session with any other status keeps it.
+
 ### Automatic resume (2026-12-08)
 
 A session that **waits** on a limit continues by itself when the limit has reset. Fallback keeps
@@ -147,8 +152,10 @@ priority: this applies only to the waiting case above.
   setting on. It fires at the refused window's reset time plus a margin of 45 seconds. When the
   runner gave no reset time, it fires after 30 minutes, at most 4 times in a row, and the session
   then stays waiting for the user. A timer never fires sooner than 60 seconds after it was armed,
-  so a turn that hits the limit again at once cannot loop. The timer is a tokio task, not a
-  thread, and is dropped when the session is resumed, messaged, or its setting turned off.
+  so a turn that hits the limit again at once cannot loop. The timer looks at
+  the clock every minute, since it stands still while the machine sleeps: a reset that passed
+  meanwhile is acted on within a minute of waking. It is dropped when the session is resumed,
+  messaged, or its setting turned off.
 - **What it does.** When the timer fires it first checks that the session still waits with the
   reason `limit`, is not archived and still has the setting on; otherwise it does nothing. Then
   it does what `POST /sessions/{id}/resume` does, through the manager: one code path. The

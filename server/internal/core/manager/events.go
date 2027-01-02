@@ -200,6 +200,9 @@ func (d *driver) onOutput(output agents.Output) error {
 	case agents.Limits:
 		return d.reportLimits(output)
 	case agents.LimitReached:
+		if !d.turn.running {
+			return d.ranOutAtRest(&output)
+		}
 		d.turn.limitHit = &output
 		return nil
 	case agents.InputTaken:

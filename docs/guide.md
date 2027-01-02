@@ -1487,7 +1487,8 @@ conversation when it waits. With it on, the transcript says "Calin will continue
 seconds, then runs the held turn, as **Resume now** would, and says "Usage is back: continued
 automatically." If the CLI gave no reset time, Calin tries again after 30 minutes, at most four
 times, then leaves the task waiting for you. A turn that hits the limit again waits again, never
-sooner than a minute. Resuming, messaging or stopping the task first cancels the timer. A task
+sooner than a minute. If the computer slept through the reset, the task continues within a minute of
+waking. Resuming, messaging or stopping the task first cancels the timer. A task
 that waits on a limit survives a server restart and is armed again. A child task takes its root's
 setting when an agent dispatches it. Fallback keeps priority: this only applies when the task
 waits.

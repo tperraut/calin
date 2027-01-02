@@ -84,6 +84,16 @@ func (d *driver) ranOut(hit *agents.LimitReached) error {
 	return nil
 }
 
+// ranOutAtRest is for a turn the agent began by itself, which has no end here. What it was about is in
+// the agent's conversation: the lead is asked to go on from there.
+func (d *driver) ranOutAtRest(hit *agents.LimitReached) error {
+	if d.status != proto.SessionStatusReview {
+		return nil
+	}
+	d.turn.text = nil
+	return d.ranOut(hit)
+}
+
 // pauseForReset has nothing to go on with: the session waits.
 func (d *driver) pauseForReset(reached string, held *pausedTurn) error {
 	when, err := d.m.autoResumeDue(d.ctx, d.id, d.m.knownReset(d.leadRunnerName()))

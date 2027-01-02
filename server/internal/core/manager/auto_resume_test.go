@@ -161,6 +161,42 @@ func TestAtTheDueTimeTheSessionContinuesByItselfAndSaysSo(t *testing.T) {
 	})
 }
 
+func TestAResetThatPassesWhileTheMachineSleepsContinuesTheSessionSoonAfterItWakes(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		clock := core.NewManualClock(limitsT0)
+		f := start(t, t.TempDir(), timedOn(clock, resumeMinDelay))
+		_, agent, _ := f.onLimit(nil, new(limitsT0+3*limitsHour))
+		agent.wantNothingLater(t)
+		// The timers of a sleeping machine stand still, and its clock does not.
+		clock.Advance(8 * limitsHour)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		agent.wantInput(t, agents.UserMessage("go"))
+	})
+}
+
+func TestALimitHitInATurnTheAgentBeganByItselfIsWaitedForAndTheLeadGoesOn(t *testing.T) {
+	onFakeTime(t, func(t *testing.T) {
+		f := start(t, t.TempDir(), timed(resumeMinDelay))
+		id, agent := f.puppet("go")
+		agent.emit(t, agents.TurnEnded{})
+		rested := lastSeq(f.until(id, 0, proto.SessionStatusReview))
+		// A background command ended and the CLI went on by itself: its driver passes on no end of
+		// such a turn.
+		hit := agents.LimitReached{Window: new("five_hour"), ResetsAt: new(limitsT0 + 100)}
+		agent.emit(t, hit)
+		waited := f.until(id, rested, proto.SessionStatusWaiting)
+		equal(t, *f.get(id).Session.Attention, proto.AttentionLimit)
+		f.wantDue(id, limitsT0+100+resumeMargin)
+		// It tries again meanwhile, and the session waits once.
+		agent.emit(t, hit)
+		agent.wantInput(t, agents.UserMessage("Continue where you stopped."))
+		agent.emit(t, agents.TurnEnded{})
+		after := f.until(id, lastSeq(waited), proto.SessionStatusReview)
+		wantCount(t, calinSaid(append(waited, after...)), "reached its 5-hour limit", 1)
+	})
+}
+
 func TestASessionWithTheSettingOffIsNeverArmed(t *testing.T) {
 	onFakeTime(t, func(t *testing.T) {
 		f := start(t, t.TempDir(), timed(resumeMinDelay))
