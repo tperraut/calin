@@ -203,3 +203,12 @@ func TestAcceptingAProposalKeepsTheBranches(t *testing.T) {
 	check(t, err)
 	equal(t, deliveryText(t, filepath.Join(home, repos.HomeFilePath)), "repos:\n  api:\n    prod_branch: main\n    setup: make\n")
 }
+
+func TestAnAgentIsToldTheBranchesOfItsRepos(t *testing.T) {
+	f, _, api := declaredClone(t, "    default_branch: dev\n    prod_branch: main\n")
+	wanted := request("start", "puppet")
+	wanted.Repos = []proto.AttachRepoRequest{attach(api)}
+	f.create(wanted)
+	agent := f.agent()
+	wantIn(t, *agent.params.SystemPrompt, "- api (write, primary) at "+agent.params.Cwd+" (pull requests target `dev`; production `main`)\n")
+}

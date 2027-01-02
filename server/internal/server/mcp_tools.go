@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"calin/internal/core"
+	"calin/internal/core/briefing"
 	"calin/internal/core/manager"
 	"calin/internal/core/repos"
 	"calin/internal/proto"
@@ -76,7 +77,7 @@ func (c toolCall) listRepos(ctx context.Context) (string, error) {
 	var out strings.Builder
 	out.WriteString("Repositories Calin knows:\n")
 	for _, repo := range known {
-		fmt.Fprintf(&out, "- %s: %s\n", repo.Repo.Name, repoState(&repo))
+		fmt.Fprintf(&out, "- %s: %s%s\n", repo.Repo.Name, repoState(&repo), briefing.Branches(repo.Repo))
 	}
 	return out.String(), nil
 }
@@ -110,21 +111,22 @@ func (c toolCall) attachRepo(ctx context.Context) (string, error) {
 			return "", toolError(fmt.Sprintf("`mode` must be \"write\" or \"read\", not %s.", c.args["mode"]))
 		}
 	}
-	repo, err := c.app.manager.AgentAttachRepo(ctx, c.agent, name, mode)
+	known, err := c.app.manager.AgentAttachRepo(ctx, c.agent, name, mode)
 	if core.IsKind(err, core.Missing) {
 		return "", toolError(fmt.Sprintf("No repository is named %s. Call list_repos to see the names.", name))
 	}
 	if err != nil {
 		return "", err
 	}
+	repo, branches := known.Attached, briefing.Branches(known.Repo)
 	if repo.Mode == proto.RepoModeRead {
-		return fmt.Sprintf("Attached %s read-only. Read it at: %s\nEdits there are refused: to edit it, call attach_repo again with mode write.", repo.Name, repo.Path), nil
+		return fmt.Sprintf("Attached %s%s read-only. Read it at: %s\nEdits there are refused: to edit it, call attach_repo again with mode write.", repo.Name, branches, repo.Path), nil
 	}
 	branch := ""
 	if repo.Branch != nil {
 		branch = " (" + *repo.Branch + ")"
 	}
-	return fmt.Sprintf("Attached %s in %s mode. Work in it at: %s\nIt is a git worktree on this session's branch%s. Edit the repository only there, never in the user's own checkout.", repo.Name, repo.Mode, repo.Path, branch), nil
+	return fmt.Sprintf("Attached %s%s in %s mode. Work in it at: %s\nIt is a git worktree on this session's branch%s. Edit the repository only there, never in the user's own checkout.", repo.Name, branches, repo.Mode, repo.Path, branch), nil
 }
 
 func (c toolCall) linkPullRequest(ctx context.Context) (string, error) {

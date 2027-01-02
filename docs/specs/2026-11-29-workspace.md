@@ -722,6 +722,12 @@ repos:
   from GitHub** shows only while `default_branch` is not declared.
 - **Shared branches.** A session never works on a pull request whose branch is the repo's default,
   test or production branch.
+- **Agents are told** the branches Calin knows beside each repo, in the session briefing, the attach
+  note and the answers of `list_repos` and `attach_repo`: "pull requests target `dev`; test
+  environment `dev`; production `main`", without what is not set. The briefing also says to open
+  pull requests against the default branch, and to target the production branch or merge into it
+  only when the user asks. No agent tool writes a branch: `propose_repo_commands` is limited to the
+  three commands.
 
 ### Repo commands (2026-12-10)
 

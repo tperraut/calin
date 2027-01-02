@@ -188,6 +188,24 @@ func TestRepoWithoutClone(t *testing.T) {
 	wantIn(t, a.refused("attach_repo", `{"name":"far"}`), "far has no clone on this machine yet")
 }
 
+func TestAgentsAreToldTheBranchesOfARepo(t *testing.T) {
+	p := play(t, managedOptions{})
+	home := p.newClone("home")
+	api := p.newClone("api")
+	p.git(api, "remote", "add", "origin", api)
+	p.git(api, "update-ref", "refs/remotes/origin/dev", "HEAD")
+	put(t, home, ".calin/repos.yaml", "repos:\n  api: { default_branch: dev, prod_branch: main }\n  far: { url: git@github.com:you/far.git, dev_branch: qa }\n")
+	p.setHome(home)
+	p.register(api)
+	p.expect(200, "POST", "/repos/refresh", "")
+	a := p.begin("work")
+	const branches = " (pull requests target `dev`; production `main`)"
+	wantIn(t, a.does("list_repos", "{}"), "- api: not attached; call attach_repo to work in it"+branches+"\n", "can be attached (test environment `qa`)\n")
+	wantStart(t, a.does("attach_repo", `{"name":"api","mode":"read"}`), "Attached api"+branches+" read-only. Read it at: ")
+	wantStart(t, a.does("attach_repo", `{"name":"api"}`), "Attached api"+branches+" in write mode. Work in it at: ")
+	wantIn(t, a.does("list_repos", "{}"), a.detail().Repos[0].Path+branches+"\n")
+}
+
 func TestNoRepos(t *testing.T) {
 	a := play(t, managedOptions{}).begin("work")
 	equal(t, a.does("list_repos", "{}"), "Calin knows no repository on this machine yet.")
