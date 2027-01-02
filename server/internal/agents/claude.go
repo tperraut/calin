@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"uuid"
 
 	"calin/internal/proto"
 )
@@ -94,9 +95,17 @@ func (c *claude) finish() []Output {
 
 func (c *claude) redact(s string) string { return s }
 
-func (c *claude) open(prompt string) []obj { return []obj{c.contextRequest(), claudeUser(prompt)} }
+func (c *claude) open(prompt string) []obj {
+	return append([]obj{c.contextRequest()}, c.userMessage(prompt)...)
+}
 
-func (c *claude) userMessage(text string) []obj { return []obj{claudeUser(text)} }
+// userMessage has an id: the CLI echoes each message it reads in one turn only when they have one
+// (fixtures/claude/2.1.352/merged-messages and merged-messages-without-ids).
+func (c *claude) userMessage(text string) []obj {
+	message := claudeUser(text)
+	message["uuid"] = uuid.NewV4().String()
+	return []obj{message}
+}
 
 func claudeUser(text string) obj {
 	return obj{"type": "user", "message": obj{"role": "user", "content": []obj{{"type": "text", "text": text}}}}

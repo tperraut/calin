@@ -35,6 +35,8 @@ real transcript is interpreted.
 | `parallel-subagents` | Two subagents the CLI launches in the background on its own: each `Agent` call returns at once (`async_launched`), their output interleaves, one ends with its `task_notification`, the other is still running when the turn ends |
 | `background-command` (2.1.333) | A `Bash` call with `run_in_background`: `task_started` (`task_type` `local_bash`, `is_backgrounded` true), the call returns at once, the turn ends, the process ends with the command still running |
 | `background-command-awaited` (2.1.333) | The same, then a foreground `sleep` waits: the command's `task_notification` (`status` `completed`) arrives mid-turn, and the foreground call has its own `task_started` and notification (`is_backgrounded` false) |
+| `merged-messages` (2.1.352) | Three messages with a `uuid` written after the turn's last call: the CLI reads them in one turn it starts by itself and echoes each |
+| `merged-messages-without-ids` (2.1.352) | The same without a `uuid`: one echo for the three |
 | `unknown-model` | The API refuses the model: an error result |
 | `resume-missing` | `--resume` of a conversation that does not exist: an error result, then the CLI exits |
 

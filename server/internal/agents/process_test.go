@@ -260,9 +260,9 @@ func TestProcessCompaction(t *testing.T) {
 	if len(got) != 7 {
 		t.Fatal(got)
 	}
-	for i, s := range []string{"first", "/compact", "second"} {
-		equalJSON(t, claudeUser(s), got[2*i+1])
-	}
+	equalUserMessage(t, "first", got[1])
+	equalJSON(t, claudeUser("/compact"), got[3])
+	equalUserMessage(t, "second", got[5])
 	for i := range 4 {
 		equalJSON(t, control(fmt.Sprintf("calin-context-%d", i+1), "get_context_usage"), got[2*i])
 	}
@@ -305,8 +305,8 @@ func TestProcessMidTurn(t *testing.T) {
 			t.Fatal(items)
 		}
 		inputs := lines(t, filepath.Dir(bin)+"/input")
-		equalJSON(t, claudeUser("first"), inputs[1])
-		equalJSON(t, claudeUser("second"), inputs[2])
+		equalUserMessage(t, "first", inputs[1])
+		equalUserMessage(t, "second", inputs[2])
 	}
 	h := fakeClaude(t, initLine+"\n"+successLine+"\n"+successLine)
 	if first := collectTurn(t, h, proto.PermissionDecisionAllow); len(first) != 4 || first[2] != (InputTaken{}) {
@@ -461,7 +461,7 @@ func TestProcessRecordings(t *testing.T) {
 				}
 			}
 			if !codex {
-				equalJSON(t, sent, string(raw(inputs)))
+				equalJSON(t, withoutIDs(t, sent...), string(raw(inputs)))
 			}
 			if strings.Contains(tc.file, "two-turns") {
 				equalJSON(t, contexts, "[true,false,false,true,false,true]")

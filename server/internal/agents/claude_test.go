@@ -35,7 +35,7 @@ func TestClaudeControls(t *testing.T) {
 	}
 	writes := c.open("hello")
 	equalJSON(t, writes[0], string(raw(control("calin-context-1", "get_context_usage"))))
-	equalJSON(t, writes[1], string(raw(claudeUser("hello"))))
+	equalUserMessage(t, "hello", string(raw(writes[1])))
 	init := obj{"type": "system", "subtype": "init", "session_id": "x", "slash_commands": []string{"compact"}}
 	if len(feed(c, init)) != 1 || len(feed(c, init)) != 0 {
 		t.Fatal("duplicate announcement")

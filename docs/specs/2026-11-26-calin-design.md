@@ -239,7 +239,11 @@ All of these flags exist in the installed CLI (2.1.332). It also passes `--repla
 the CLI echoes each user message when it reads it. A message written during a turn is read after
 the running tool call returns, in the same turn; one written after the last tool call is read in a
 turn the CLI starts by itself once the first ends (both observed on 2.1.333). The echo is how Calin
-knows a message was handed over (`input_handed`) and whether another turn follows.
+knows a message was handed over (`input_handed`) and whether another turn follows. Every message is
+written with a `uuid` of its own: when several wait at the end of a turn the CLI reads them all in
+one turn, and it echoes each of them only when they have one (`fixtures/claude/2.1.352/merged-messages`
+and `merged-messages-without-ids`). Counting one echo for several messages would leave Calin waiting
+for a turn that never comes.
 
 Calin does not write such a message at once. It holds it (`input_queued`, `next_step`) until a tool
 call of the lead's own runs, and writes it then (`input_queued` again, `written`): the CLI reads it

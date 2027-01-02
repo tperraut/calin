@@ -1,0 +1,163 @@
+{"native_session":{"id":"uuid-0003","model":"claude-haiku-5-5"}}
+"input_taken"
+{"event":{"item":{"content":{"input":{"command":"echo one","description":"Print the word one"},"kind":"tool","locations":[],"name":"Bash","output":null,"title":"echo one","tool_kind":"execute"},"id":"toolu-0001","status":"running"},"type":"item_started"}}
+{"limits":[{"name":"five_hour","refused":false,"resets_at":1800000000000,"used":0.1},{"name":"seven_day","refused":false,"resets_at":1800000000000,"used":0.1}]}
+{"event":{"item":{"content":{"input":{"command":"echo one","description":"Print the word one"},"kind":"tool","locations":[],"name":"Bash","output":"one","title":"echo one","tool_kind":"execute"},"id":"toolu-0001","status":"completed"},"type":"item_completed"}}
+{"event":{"item_id":"toolu-0001","model_bytes":3,"tool":"Bash","type":"tool_output_measured"}}
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-2","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"The comma"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nd printe"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"d `one`. "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"Here is t"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he story:"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"\n\nThe lig"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hthouse a"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t Grey Po"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"int had s"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"tood for "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ninety ye"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ars, and "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"for most "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"of that t"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ime Marta"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"'s family"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" had kept"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" its lamp"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":". Her gra"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ndfather "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"had climb"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ed the sp"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"iral stai"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"rs each d"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"usk. Her "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"mother ha"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"d done th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e same. N"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ow Marta "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"did it, w"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ith a fla"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"sk of tea"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" in her c"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"oat pocke"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t and a r"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ing of ke"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ys that r"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"attled on"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" every st"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ep.\n\nThe "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"storm cam"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e in on a"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" Tuesday."},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" By nine "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"o'clock t"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he sea wa"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"s throwin"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"g itself "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"against t"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he rocks,"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" and the "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"wind scre"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"amed thro"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ugh the g"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"allery ra"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ilings. M"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"arta woun"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"d the clo"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ckwork th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"at turned"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" the grea"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t lens, t"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hen check"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ed the oi"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"l, then c"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hecked it"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" again. H"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"er hands "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"shook, th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ough she "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"told hers"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"elf it wa"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"s only th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e cold.\n\n"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"Near midn"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ight, a s"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"mall ligh"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t appeare"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"d far out"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" on the b"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"lack wate"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"r. It fli"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ckered, v"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"anished, "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"and flick"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ered agai"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"n. A fish"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ing boat,"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" she thou"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ght, and "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"a lost on"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e.\n\nShe k"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ept the l"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"amp burni"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ng throug"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"h the nig"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ht, sweep"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ing its b"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"eam acros"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"s the wav"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"es in the"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" slow, st"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"eady rhyt"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"hm her gr"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"andfather"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" had taug"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ht her. *"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"Look here"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":". Come th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"is way. T"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"he rocks "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"are there"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":".*\n\nAt da"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"wn the st"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"orm blew "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"itself ou"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"t. The se"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"a settled"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" to a gre"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"y, heavin"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"g calm. B"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"elow the "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"cliff, a "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"battered "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"blue boat"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" bobbed i"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"nto the h"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"arbour mo"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"uth, its "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"engine co"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ughing. A"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" man rais"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"ed one ar"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"m from th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e wheel.\n"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"\nMarta li"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"fted her "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"tea to hi"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"m from th"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"e gallery"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" rail and"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" let the "},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"lamp keep"},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":" turning."},"item_id":"claude-7-2","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"The command printed `one`. Here is the story:\n\nThe lighthouse at Grey Point had stood for ninety years, and for most of that time Marta's family had kept its lamp. Her grandfather had climbed the spiral stairs each dusk. Her mother had done the same. Now Marta did it, with a flask of tea in her coat pocket and a ring of keys that rattled on every step.\n\nThe storm came in on a Tuesday. By nine o'clock the sea was throwing itself against the rocks, and the wind screamed through the gallery railings. Marta wound the clockwork that turned the great lens, then checked the oil, then checked it again. Her hands shook, though she told herself it was only the cold.\n\nNear midnight, a small light appeared far out on the black water. It flickered, vanished, and flickered again. A fishing boat, she thought, and a lost one.\n\nShe kept the lamp burning through the night, sweeping its beam across the waves in the slow, steady rhythm her grandfather had taught her. *Look here. Come this way. The rocks are there.*\n\nAt dawn the storm blew itself out. The sea settled to a grey, heaving calm. Below the cliff, a battered blue boat bobbed into the harbour mouth, its engine coughing. A man raised one arm from the wheel.\n\nMarta lifted her tea to him from the gallery rail and let the lamp keep turning."},"id":"claude-7-2","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":55011,"cache_write":22525,"cost_usd":0.00537401,"tokens_in":77540,"tokens_out":637,"type":"usage"}}
+"turn_ended"
+"input_taken"
+"input_taken"
+"input_taken"
+{"event":{"item":{"content":{"kind":"text","text":""},"id":"claude-7-4","status":"running"},"type":"item_started"}}
+{"event":{"delta":{"kind":"text","text":"red\ngre"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"delta":{"kind":"text","text":"en\nblue"},"item_id":"claude-7-4","type":"item_delta"}}
+{"event":{"item":{"content":{"kind":"text","text":"red\ngreen\nblue"},"id":"claude-7-4","status":"completed"},"type":"item_completed"}}
+{"event":{"cache_read":99242,"cache_write":24478,"cost_usd":0.00623612,"tokens_in":123726,"tokens_out":695,"type":"usage"}}
+"turn_ended"

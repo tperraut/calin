@@ -55,7 +55,7 @@ echo EOF >> input`)
 		t.Fatal(got)
 	}
 	equalJSON(t, control("calin-context-1", "get_context_usage"), got[0])
-	equalJSON(t, claudeUser("hello"), got[1])
+	equalUserMessage(t, "hello", got[1])
 	equalJSON(t, control("calin-interrupt-1", "interrupt"), got[2])
 }
 
