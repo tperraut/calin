@@ -190,10 +190,7 @@ func (d *driver) runPending() error {
 	}
 	next := waiting[0]
 	if held := d.inbox.first(inputHeld); held != nil && len(waiting) > 1 {
-		next = held
-		if err := d.nameCause(held); err != nil {
-			return err
-		}
+		return d.runHeldFirst(held)
 	}
 	if d.lead == nil {
 		// No agent ever saw the prompt (the session failed before one started), so the message
@@ -201,6 +198,25 @@ func (d *driver) runPending() error {
 		next.text = d.initialPrompt() + "\n\n" + next.text
 	}
 	return d.launch(next, nil)
+}
+
+// runHeldFirst runs the held turn before the messages that wait, the newest of which is not on record as waiting yet.
+func (d *driver) runHeldFirst(held *input) error {
+	if err := d.nameCause(held); err != nil {
+		return err
+	}
+	if err := d.launch(held, nil); err != nil {
+		return err
+	}
+	until, waits := d.inputWait()
+	for _, behind := range d.inbox.waiting() {
+		if waits && behind != held && behind.wait == nil {
+			if err := d.noteWait(behind, until); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // initialPrompt is what the first turn starts with.

@@ -52,6 +52,7 @@ var stormFound = []uint64{
 	1633, 2281, // the held turn taken back while it waits for a slot
 	15010, // a message taken back from a cut turn that holds another
 	26514, // both messages that wait for a slot taken back
+	39683, // a restart after a message that let others go first
 }
 
 type stormStep struct {

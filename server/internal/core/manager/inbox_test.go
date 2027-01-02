@@ -488,3 +488,24 @@ func TestTakingBackEveryMessageThatWaitsForASlotPutsTheSessionBackAsItWas(t *tes
 		})
 	}
 }
+
+func TestAMessageThatLetsOthersGoFirstIsOnRecordAsWaiting(t *testing.T) {
+	f := newFixture(t)
+	id, agent := f.puppet("first")
+	f.send(id, "second")
+	f.runsOut(agent, 0, new(farReset))
+	// Something waits behind the held turn: all run in their order.
+	f.send(id, "third")
+	agent.wantInput(t, agents.UserMessage("first"))
+	f.runsOut(agent, f.headOf(id), new(farReset))
+	f = f.restart(options{})
+	check(t, f.m.Resume(f.ctx, id))
+	again := f.agentOf(id)
+	equal(t, again.params.Prompt, "first")
+	for _, text := range []string{"second", "third"} {
+		again.emit(t, agents.TurnEnded{})
+		again.wantInput(t, agents.UserMessage(text))
+	}
+	f.settleTurn(again)
+	again.wantNoInput(t)
+}
