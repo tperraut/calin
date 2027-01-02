@@ -41,7 +41,7 @@ const (
 
 // AgentReport keeps summary as what the agent's child session reports when it next reaches `review`
 // or `failed`, and sends it at once when the session is in `review` already. Conflict when the session
-// was not dispatched by another, Invalid for a blank summary.
+// was not dispatched by another or is archived, Invalid for a blank summary.
 func (m *Manager) AgentReport(ctx context.Context, agent core.AgentRef, summary string) error {
 	summary = strings.TrimSpace(summary)
 	if summary == "" {
@@ -54,8 +54,11 @@ func (d *driver) keepReport(summary string) error {
 	if d.setup.Dispatch == nil {
 		return conflict("this session was not dispatched by another session, so there is nobody to report to. Say what you did in your answer to the user instead.")
 	}
+	if d.archived {
+		return conflict("this session is archived, so nobody waits for its report.")
+	}
 	d.child.report = &summary
-	if d.status == proto.SessionStatusReview && !d.archived {
+	if d.status == proto.SessionStatusReview {
 		defer d.m.messages.begin(d.rootSessionID)()
 		return d.sendReport(ending{how: endedRested})
 	}

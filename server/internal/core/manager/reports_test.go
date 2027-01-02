@@ -134,11 +134,17 @@ func TestWhatAnArchivedChildReportsWakesNobody(t *testing.T) {
 	f.stepOver(child.id)
 	before := f.head(f.root.id)
 
-	f.report(child, "The command ended.")
-	f.stepOver(child.id)
+	refused(t, f.m.AgentReport(f.ctx, child.ref, "The command ended."), core.Conflict, "")
 	f.stepOver(f.root.id)
 	f.root.wantNoInput(t)
 	equal(t, f.head(f.root.id), before)
+
+	check(t, f.m.SetArchived(f.ctx, child.id, false))
+	f.send(child.id, "go on")
+	child.message()
+	child.say("t1", "A new result.")
+	child.endLastTurn()
+	contains(t, f.root.message(), "A new result.")
 }
 
 // wantReportsDrawn checks that the graph and the timeline tell of a child that was dispatched and
